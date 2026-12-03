@@ -1,0 +1,5 @@
+{
+  "normal": { "latencyMs": 40, "downloadKbps": 10000, "uploadKbps": 5000, "cpuSlowdown": 1 },
+  "slow": { "latencyMs": 150, "downloadKbps": 1600, "uploadKbps": 750, "cpuSlowdown": 4 },
+  "highResolutionDataset": { "images": 24, "originalWidth": 6000, "originalHeight": 4000, "originalBytesEach": 12000000, "requiredCardWidths": [320, 640, 1280], "requiredDetailWidth": 1920 }
+}

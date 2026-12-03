@@ -1,0 +1,376 @@
+import React, { useEffect, useRef, useState } from 'react';
+import { ChevronLeft, ChevronRight } from 'lucide-react';
+import { AnimatePresence, motion } from 'framer-motion';
+import { galleryRepository } from '../../services/galleryRepository';
+import { mediaRepository } from '../../services/mediaRepository';
+import { mediaVariantUrl, type MediaVariantUsage } from '../../services/mediaVariants';
+import type { GalleryDisplayRecord, ResolvedDisplaySource } from '../../domain/media';
+import { useDisplayAutoplay } from '../gallery/DisplayRuntime';
+
+const HOME_PHOTO_LIMIT = 24;
+const uniquePhotoUrls = (urls: string[]) => [...new Set(urls.filter(url => url.startsWith('/api/library/') || /^https?:\/\//i.test(url)))].slice(0, HOME_PHOTO_LIMIT);
+
+/** Resolve a bounded, context-appropriate photo list without pulling an album's full history. */
+const resolveDisplayPhotos = async (display: GalleryDisplayRecord, usage: Extract<MediaVariantUsage, 'card' | 'display'>): Promise<string[]> => {
+    const sources = display.behavior?.resolvedSources as ResolvedDisplaySource[] | undefined;
+    if (Array.isArray(sources)) {
+        const needsVariantHydration = Number(display.behavior?.manifestVersion || 1) < 2
+            || sources.some(source => source.items.some(item => item.fileId && !(usage === 'display' ? item.displayUrl : item.cardUrl)));
+        const fileIds = needsVariantHydration
+            ? Array.from(new Set(sources.flatMap(source => source.items.flatMap(item => item.fileId ? [item.fileId] : []))))
+            : [];
+        const files = fileIds.length ? await mediaRepository.getFilesByIds(fileIds) : [];
+        const filesById = new Map(files.map(file => [file.id, file]));
+        return uniquePhotoUrls(sources.flatMap(source => source.items.map(item => {
+            const file = item.fileId ? filesById.get(item.fileId) : null;
+            return file
+                ? mediaVariantUrl(file, usage)
+                : (usage === 'display' ? item.displayUrl : item.cardUrl) || item.url;
+        })));
+    }
+
+    const resolved: string[] = [];
+    const directIds = Array.from(new Set(display.sourceFileIds || [])).slice(0, HOME_PHOTO_LIMIT);
+    if (directIds.length) {
+        const filesById = new Map((await mediaRepository.getFilesByIds(directIds)).map(file => [file.id, file]));
+        directIds.forEach(fileId => {
+            const file = filesById.get(fileId);
+            if (file) resolved.push(mediaVariantUrl(file, usage));
+        });
+    }
+
+    const remaining = Math.max(0, HOME_PHOTO_LIMIT - resolved.length);
+    if (remaining && display.sourceAlbumIds?.length) {
+        const pages = await Promise.all(display.sourceAlbumIds.map(albumId => galleryRepository.listItems(albumId, remaining)));
+        const albumItems = pages.flatMap(page => page.items).slice(0, remaining);
+        const filesById = new Map((await mediaRepository.getFilesByIds(
+            albumItems.flatMap(item => item.fileId ? [item.fileId] : []),
+        )).map(file => [file.id, file]));
+        albumItems.forEach(item => {
+            const file = item.fileId ? filesById.get(item.fileId) : null;
+            resolved.push(file ? mediaVariantUrl(file, usage) : item.externalUrl || '');
+        });
+    }
+
+    if (display.behavior?.externalUrls && Array.isArray(display.behavior.externalUrls)) {
+        resolved.push(...display.behavior.externalUrls.map(String));
+    }
+    return uniquePhotoUrls(resolved);
+};
+
+export const HomeSmartSlider: React.FC<{ display?: GalleryDisplayRecord | null }> = ({ display }) => {
+    const [sliderAlbum, setSliderAlbum] = useState<any>(() => display ? { ...display, photos: [], columns: display.behavior?.columns || 6, designStyle: display.behavior?.designStyle || 'classic' } : null);
+    const [offset, setOffset] = useState(0);
+    const sliderRef = useRef<HTMLDivElement>(null);
+    const autoplayActive = useDisplayAutoplay(display, sliderRef);
+
+    const load = async () => {
+        try {
+            const activeSlider = display === undefined
+                ? (await galleryRepository.listActiveDisplays()).find(d => (d.placement === 'home_showcase' || d.kind === 'slider') && d.status === 'active')
+                : display;
+            
+            if (activeSlider) {
+                const resolvedPhotos = await resolveDisplayPhotos(activeSlider, 'card');
+
+                setSliderAlbum({
+                    ...activeSlider,
+                    photos: resolvedPhotos,
+                    columns: activeSlider.behavior?.columns || 6,
+                    designStyle: activeSlider.behavior?.designStyle || 'classic'
+                });
+            } else {
+                setSliderAlbum(null);
+            }
+        } catch (e) {
+            console.error("Failed to load smart slider", e);
+        }
+    };
+
+    useEffect(() => {
+        load();
+    }, [display]);
+
+    useEffect(() => {
+        if (!sliderAlbum || sliderAlbum.photos.length === 0 || !autoplayActive) return;
+
+        const interval = setInterval(() => {
+            setOffset(prev => (prev + 1) % sliderAlbum.photos.length);
+        }, 6000);
+
+        return () => clearInterval(interval);
+    }, [sliderAlbum, autoplayActive]);
+
+    if (!sliderAlbum || sliderAlbum.photos.length === 0) {
+        return (
+            <div ref={sliderRef} className="w-full bg-slate-50 py-10 border border-slate-100 flex items-center justify-center rounded-2xl">
+                <p className="text-slate-400 font-bold text-xs uppercase tracking-wider">No active slider photos loaded</p>
+            </div>
+        );
+    }
+
+    const cols = sliderAlbum.columns || 6;
+    const stylePreset = sliderAlbum.designStyle || 'classic';
+
+    const gridClass = 
+        cols === 4 ? 'grid-cols-2 sm:grid-cols-2 md:grid-cols-4 gap-5' :
+        cols === 5 ? 'grid-cols-2 sm:grid-cols-3 md:grid-cols-5 gap-4' :
+        'grid-cols-2 sm:grid-cols-3 md:grid-cols-6 gap-4';
+
+    const totalPhotos = sliderAlbum.photos.length;
+    const visiblePhotos: Array<{ url: string; sourceIndex: number }> = [];
+    for (let i = 0; i < cols; i++) {
+        const photoIndex = (offset + i) % totalPhotos;
+        if (sliderAlbum.photos[photoIndex]) {
+            visiblePhotos.push({ url: sliderAlbum.photos[photoIndex], sourceIndex: photoIndex });
+        }
+    }
+
+    return (
+        <div ref={sliderRef} className="w-full relative py-6 overflow-hidden">
+            <div className="max-w-7xl mx-auto px-4 relative z-10">
+                <div className={`grid ${gridClass}`}>
+                    <AnimatePresence mode="sync">
+                        {visiblePhotos.map(({ url: photo, sourceIndex }, index) => {
+                            let containerClass = "";
+                            let imageClass = "";
+                            let overlayClass = "";
+                            
+                            let initial: any = {};
+                            let animate: any = {};
+                            let exit: any = {};
+                            let transition: any = { duration: 0.8, delay: index * 0.1, ease: [0.16, 1, 0.3, 1] };
+                            
+                            switch (stylePreset) {
+                                case 'glassmorphism':
+                                    containerClass = "relative aspect-[4/3] rounded-3xl overflow-hidden bg-white/30 backdrop-blur-xl border border-white/50 shadow-[0_8px_32px_rgba(0,0,0,0.08)] p-2 group";
+                                    imageClass = "w-full h-full rounded-2xl object-cover transition-transform duration-700 group-hover:scale-110";
+                                    overlayClass = "absolute inset-0 bg-gradient-to-tr from-white/20 to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-500 rounded-3xl pointer-events-none";
+                                    initial = { opacity: 0, y: 30, scale: 0.9 };
+                                    animate = { opacity: 1, y: 0, scale: 1 };
+                                    exit = { opacity: 0, y: -30, scale: 0.9 };
+                                    break;
+                                case 'modern-card':
+                                    containerClass = "relative aspect-[4/3] rounded-2xl overflow-hidden bg-slate-200 group shadow-lg";
+                                    imageClass = "w-full h-full object-cover transition-transform duration-1000 group-hover:scale-110";
+                                    overlayClass = "absolute inset-0 bg-gradient-to-tr from-orange-600/20 via-purple-600/10 to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-500 pointer-events-none ring-2 ring-transparent group-hover:ring-orange-500/50";
+                                    initial = { opacity: 0, x: 40, scale: 0.95 };
+                                    animate = { opacity: 1, x: 0, scale: 1 };
+                                    exit = { opacity: 0, x: -40, scale: 0.95 };
+                                    break;
+                                case 'cinematic':
+                                    containerClass = "relative aspect-[4/3] rounded-lg overflow-hidden bg-slate-700 group shadow-2xl";
+                                    imageClass = "w-full h-full object-cover transition-all duration-700 transform group-hover:scale-105";
+                                    overlayClass = "absolute inset-0 bg-gradient-to-t from-black/50 via-transparent to-transparent pointer-events-none transition-opacity duration-500 group-hover:opacity-60";
+                                    initial = { opacity: 0, rotateX: 15, scale: 0.85 };
+                                    animate = { opacity: 1, rotateX: 0, scale: 1 };
+                                    exit = { opacity: 0, rotateX: -15, scale: 0.85 };
+                                    transition = { duration: 1, delay: index * 0.12, ease: "easeOut" };
+                                    break;
+                                case 'classic':
+                                default:
+                                    containerClass = "relative aspect-[4/3] rounded-2xl overflow-hidden bg-slate-100 shadow-sm border border-slate-200/60 group hover:shadow-xl transition-shadow duration-500";
+                                    imageClass = "w-full h-full object-cover transition-transform duration-700 group-hover:scale-110";
+                                    overlayClass = "absolute inset-0 bg-slate-900/0 group-hover:bg-slate-900/5 transition-colors duration-300 pointer-events-none";
+                                    initial = { opacity: 0, scale: 0.8 };
+                                    animate = { opacity: 1, scale: 1 };
+                                    exit = { opacity: 0, scale: 0.8 };
+                                    break;
+                            }
+
+                            const fpUrlRaw = (sliderAlbum.behavior?.focalPointsByUrl as Record<string, string> | undefined)?.[photo];
+                            let scale = 1;
+                            let objectPosition = 'center 35%';
+                            if (fpUrlRaw) {
+                                const match = fpUrlRaw.match(/\|scale=([0-9.]+)/);
+                                if (match) scale = parseFloat(match[1]);
+                                objectPosition = fpUrlRaw.replace(/\|scale=[0-9.]+/, '').replace('|smart', '');
+                            }
+                            const cropStyle = { objectPosition, transform: `scale(${scale})` };
+
+                            return (
+                                <motion.div
+                                    key={`${sourceIndex}:${index}:${photo}`}
+                                    initial={initial}
+                                    animate={animate}
+                                    exit={exit}
+                                    transition={transition}
+                                    className={containerClass}
+                                    style={stylePreset === 'cinematic' ? { perspective: 1000 } : undefined}
+                                >
+                                    <img 
+                                        src={photo} 
+                                        alt={`Slider ${index}`}
+                                        className={imageClass}
+                                        style={cropStyle}
+                                        loading={index === 0 ? 'eager' : 'lazy'}
+                                        decoding="async"
+                                        onError={(e) => {
+                                            (e.target as HTMLImageElement).src = 'data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" width="200" height="150" viewBox="0 0 200 150"><rect width="200" height="150" fill="%23f1f5f9"/><text x="50%" y="50%" dominant-baseline="middle" text-anchor="middle" font-family="sans-serif" font-weight="bold" font-size="10" fill="%2394a3b8">No Image</text></svg>';
+                                        }}
+                                    />
+                                    <div className={`${overlayClass} z-20`} />
+                                </motion.div>
+                            );
+                        })}
+                    </AnimatePresence>
+                </div>
+            </div>
+        </div>
+    );
+};
+
+export const HomeWideSlider: React.FC<{ display?: GalleryDisplayRecord | null; fluid?: boolean }> = ({ display, fluid = false }) => {
+    const [slider, setSlider] = useState<any>(() => display ? { ...display, photos: [], designStyle: String(display.behavior?.designStyle || 'classic'), transitionEffect: display.behavior?.transitionEffect || 'slide', speed: display.behavior?.speed || 5000, width: Number(display.behavior?.width) || 870, height: Number(display.behavior?.height) || 260, focalPoint: display.behavior?.focalPoint || 'center' } : null);
+    const [currentIndex, setCurrentIndex] = useState(0);
+    const sliderRef = useRef<HTMLDivElement>(null);
+    const autoplayActive = useDisplayAutoplay(display, sliderRef);
+
+    const load = async () => {
+        try {
+            const activeWide = display === undefined
+                ? (await galleryRepository.listActiveDisplays()).find(d => (d.placement === 'home_hero' || d.kind === 'wide_slider') && d.status === 'active')
+                : display;
+            
+            if (activeWide) {
+                const resolvedPhotos = await resolveDisplayPhotos(activeWide, 'display');
+
+                setSlider({
+                    ...activeWide,
+                    photos: resolvedPhotos,
+                    designStyle: String(activeWide.behavior?.designStyle || 'classic'),
+                    transitionEffect: activeWide.behavior?.transitionEffect || 'slide',
+                    speed: activeWide.behavior?.speed || 5000,
+                    width: Math.max(320, Number(activeWide.behavior?.width) || 870),
+                    height: Math.max(120, Number(activeWide.behavior?.height) || 260),
+                    focalPoint: activeWide.behavior?.focalPoint || 'center'
+                });
+                setCurrentIndex(0);
+            } else {
+                setSlider(null);
+            }
+        } catch (e) {
+            console.error("Failed to load wide slider", e);
+        }
+    };
+
+    useEffect(() => {
+        load();
+    }, [display]);
+
+    useEffect(() => {
+        if (!slider || slider.photos.length <= 1 || !autoplayActive) return;
+        const interval = setInterval(() => {
+            setCurrentIndex(prev => (prev + 1) % slider.photos.length);
+        }, slider.speed);
+        return () => clearInterval(interval);
+    }, [slider, autoplayActive]);
+
+    if (!slider || slider.photos.length === 0) return <div ref={sliderRef} className="contents" aria-hidden="true" />;
+
+    const aspectRatio = `${slider.width} / ${slider.height}`;
+    const frameStyle = fluid
+        ? { '--banner-ratio': aspectRatio, aspectRatio: 'var(--home-banner-ratio)' } as React.CSSProperties
+        : { aspectRatio };
+
+    const designStyle = (slider.designStyle || 'classic') as 'classic' | 'cinematic' | 'glass-frame' | 'editorial';
+    const isCinematic = designStyle === 'cinematic';
+    const isGlass = designStyle === 'glass-frame';
+    const isEditorial = designStyle === 'editorial';
+
+    const outerWrapperClass = isGlass
+        ? 'rounded-2xl md:rounded-[2.25rem] border border-white/80 bg-white/70 p-1.5 sm:p-2.5 shadow-card backdrop-blur-md ring-1 ring-slate-200/70'
+        : '';
+
+    const frameClass = isCinematic
+        ? 'bg-slate-950 shadow-2xl ring-1 ring-slate-800 md:rounded-[2rem]'
+        : isEditorial
+            ? 'bg-slate-100 shadow-card ring-1 ring-slate-200/90 md:rounded-3xl'
+            : 'bg-slate-100 shadow-[0_18px_45px_-22px_rgba(15,23,42,.35)] ring-1 ring-slate-200 md:rounded-[2rem]';
+
+    const arrowClass = isCinematic
+        ? 'border-white/20 bg-slate-900/70 text-white backdrop-blur-md hover:bg-orange-600 hover:border-orange-500'
+        : isGlass
+            ? 'border-white/70 bg-white/80 text-slate-800 backdrop-blur-md hover:bg-white hover:text-orange-600'
+            : 'border-slate-200 bg-white/95 text-slate-700 hover:text-orange-600';
+
+    return (
+        <div ref={sliderRef} className={`mx-auto my-5 w-full ${fluid ? 'public-page-inset' : ''}`} style={fluid ? undefined : { maxWidth: `${slider.width}px` }} aria-label={slider.name}>
+            <div className={outerWrapperClass}>
+                <div className={`group relative isolate w-full overflow-hidden ${frameClass} ${fluid ? 'home-banner-frame rounded-xl' : ''}`} style={frameStyle}>
+                    <AnimatePresence initial={false} mode="sync">
+                        {(() => {
+                            const photo = slider.photos[currentIndex] ?? slider.photos[0];
+                            const fpUrlRaw = (slider.behavior?.focalPointsByUrl as Record<string, string> | undefined)?.[photo];
+                            let scale = 1;
+                            let objectPosition = slider.focalPoint || 'center 35%';
+                            if (fpUrlRaw) {
+                                const match = fpUrlRaw.match(/\|scale=([0-9.]+)/);
+                                if (match) scale = parseFloat(match[1]);
+                                objectPosition = fpUrlRaw.replace(/\|scale=[0-9.]+/, '').replace('|smart', '');
+                            }
+                            const cropStyle = { objectPosition, transform: `scale(${scale})` };
+
+                            return (
+                                <motion.div
+                                    key={currentIndex}
+                                    initial={{ opacity: 0, x: slider.transitionEffect === 'slide' ? '5%' : 0, scale: slider.transitionEffect === 'cards' ? 0.98 : isCinematic ? 1.03 : 1 }}
+                                    animate={{ opacity: 1, x: 0, scale: 1 }}
+                                    exit={{ opacity: 0, x: slider.transitionEffect === 'slide' ? '-5%' : 0, scale: slider.transitionEffect === 'cards' ? 1.01 : 1 }}
+                                    transition={{ duration: isCinematic ? 0.9 : 0.7, ease: [0.22, 1, 0.36, 1] }}
+                                    className="absolute inset-0 h-full w-full overflow-hidden"
+                                >
+                                    <img
+                                        src={photo}
+                                        className="absolute inset-0 h-full w-full object-cover"
+                                        style={cropStyle}
+                                        loading="eager"
+                                        decoding="async"
+                                        alt={slider.name || 'Slider image'}
+                                    />
+                                    {isCinematic && (
+                                        <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-slate-950/45 via-transparent to-slate-950/15" />
+                                    )}
+                                </motion.div>
+                            );
+                        })()}
+                    </AnimatePresence>
+
+                    {isEditorial && slider.photos.length > 1 && (
+                        <div className="pointer-events-none absolute right-3 top-3 z-10 rounded-full border border-white/30 bg-slate-900/75 px-3 py-1 text-[11px] font-bold tracking-wider text-white backdrop-blur-md">
+                            {String(currentIndex + 1).padStart(2, '0')} / {String(slider.photos.length).padStart(2, '0')}
+                        </div>
+                    )}
+
+                    {slider.photos.length > 1 && (
+                        <>
+                            <button type="button" onClick={() => setCurrentIndex(index => (index - 1 + slider.photos.length) % slider.photos.length)} aria-label="Previous wide slide" className={`absolute left-3 top-1/2 z-10 flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-full border opacity-0 shadow-lg transition-all group-hover:opacity-100 hover:scale-105 ${arrowClass}`}>
+                                <ChevronLeft size={19} />
+                            </button>
+                            <button type="button" onClick={() => setCurrentIndex(index => (index + 1) % slider.photos.length)} aria-label="Next wide slide" className={`absolute right-3 top-1/2 z-10 flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-full border opacity-0 shadow-lg transition-all group-hover:opacity-100 hover:scale-105 ${arrowClass}`}>
+                                <ChevronRight size={19} />
+                            </button>
+                        </>
+                    )}
+                </div>
+            </div>
+
+            {slider.photos.length > 1 && (
+                <div className="mt-3 flex justify-center gap-2" aria-label="Wide slider navigation">
+                    {slider.photos.map((_, idx) => (
+                        <button
+                            key={idx}
+                            onClick={() => setCurrentIndex(idx)}
+                            className={`h-2 rounded-full transition-all duration-300 ${
+                                idx === currentIndex
+                                    ? isCinematic ? 'w-8 bg-orange-500 shadow-glow' : 'w-7 bg-orange-500'
+                                    : 'w-2 bg-slate-300 hover:bg-slate-400'
+                            }`}
+                            aria-label={`Go to slide ${idx + 1}`}
+                        />
+                    ))}
+                </div>
+            )}
+        </div>
+    );
+};

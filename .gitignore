@@ -1,0 +1,44 @@
+# Logs
+logs
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+lerna-debug.log*
+
+node_modules
+dist
+dist-ssr
+.next/
+*.local
+.env
+.env.*
+!.env.example
+
+# Local deployment/browser artifacts
+.playwright-cli/
+.tmp-screens/
+.tmp-screens-admin/
+
+# Editor directories and files
+.vscode/*
+!.vscode/extensions.json
+.idea
+.DS_Store
+*.suo
+*.ntvs*
+*.njsproj
+*.sln
+*.sw?
+.agents/
+.junie/
+.knowlegge_prio/
+AGENTS.md
+tsconfig.tsbuildinfo
+next-env.d.ts
+server/generated/
+.media-data/
+CHANGELOG.md
+README.md
+PROJECT_INDEX.md

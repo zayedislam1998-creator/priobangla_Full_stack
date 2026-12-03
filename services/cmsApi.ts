@@ -1,0 +1,104 @@
+import { localRequest } from './libraryApi';
+
+export type CmsKind = 'site' | 'layout' | 'sections' | 'display' | 'post-gadget' | 'project-gadget';
+type Publication = 'publish' | 'draft' | 'unpublish';
+const route = (kind: CmsKind, id?: string, manage?: boolean) => '/api/cms/' + kind + (id ? '/' + encodeURIComponent(id) : '') + (manage ? '?manage=1' : '');
+
+const SYNC_CHANNEL = 'prio-cms-sync';
+const SYNC_STORAGE_KEY = 'prio-cms-sync-event';
+const kindSyncEvent: Record<CmsKind, string> = {
+  site: 'prio-site-changed',
+  layout: 'prio-layout-changed',
+  sections: 'prio-page-sections-changed',
+  display: 'prio-displays-changed',
+  'post-gadget': 'prio-post-gadgets-changed',
+  'project-gadget': 'prio-project-gadgets-changed',
+};
+
+let syncChannel: BroadcastChannel | null = null;
+let syncListenerRegistered = false;
+
+function dispatchLocalEvent(event: string) {
+  if (typeof window === 'undefined' || !event) return;
+  window.dispatchEvent(new Event(event));
+}
+
+function ensureSyncListener() {
+  if (typeof window === 'undefined' || syncListenerRegistered) return;
+  syncListenerRegistered = true;
+
+  if (typeof BroadcastChannel !== 'undefined') {
+    try {
+      syncChannel = new BroadcastChannel(SYNC_CHANNEL);
+      syncChannel.addEventListener('message', message => {
+        const eventName = typeof message.data?.event === 'string' ? message.data.event : '';
+        if (eventName) dispatchLocalEvent(eventName);
+      });
+    } catch {
+      syncChannel = null;
+    }
+  }
+
+  window.addEventListener('storage', storageEvent => {
+    if (storageEvent.key !== SYNC_STORAGE_KEY || !storageEvent.newValue) return;
+    try {
+      const parsed = JSON.parse(storageEvent.newValue) as { event?: string };
+      if (typeof parsed.event === 'string' && parsed.event) dispatchLocalEvent(parsed.event);
+    } catch {
+      // Ignore malformed cross-tab sync payloads.
+    }
+  });
+}
+
+function broadcastRemoteSync(event: string) {
+  if (typeof window === 'undefined' || !event) return;
+  ensureSyncListener();
+  const payload = { event, at: Date.now(), nonce: Math.random().toString(36).slice(2, 8) };
+  try {
+    syncChannel?.postMessage(payload);
+  } catch {
+    // Fallback to storage event below.
+  }
+  try {
+    window.localStorage.setItem(SYNC_STORAGE_KEY, JSON.stringify(payload));
+  } catch {
+    // Ignore storage quota/privacy restrictions.
+  }
+}
+
+/** Notify both the current tab and any other open tabs/windows immediately. */
+export function emitCmsSync(event: string) {
+  dispatchLocalEvent(event);
+  broadcastRemoteSync(event);
+}
+
+ensureSyncListener();
+
+export const cmsApi = {
+  list: <T>(kind: CmsKind, manage = false) => localRequest<T[]>(route(kind, undefined, manage)),
+  get: <T>(kind: CmsKind, id: string, manage = false) => localRequest<T | null>(route(kind, id, manage)),
+  async put<T>(kind: CmsKind, id: string, data: T, publication: Publication) {
+    const result = await localRequest<T>(route(kind, id), 'PUT', { data, publication });
+    broadcastRemoteSync(kindSyncEvent[kind]);
+    return result;
+  },
+  async remove(kind: CmsKind, id: string) {
+    const result = await localRequest<null>(route(kind, id), 'DELETE');
+    broadcastRemoteSync(kindSyncEvent[kind]);
+    return result;
+  },
+};
+
+export function subscribeCms<T>(load: () => Promise<T>, change: (value: T) => void, onError?: (cause: Error) => void, event?: string) {
+  ensureSyncListener();
+  let request = 0;
+  let active = true;
+  const refresh = () => {
+    const current = ++request;
+    load().then(value => { if (active && current === request) change(value); })
+      .catch(cause => { if (active && current === request) onError?.(cause); });
+  };
+  refresh();
+  if (event && typeof window !== 'undefined') window.addEventListener(event, refresh);
+  return () => { active = false; if (event && typeof window !== 'undefined') window.removeEventListener(event, refresh); };
+}

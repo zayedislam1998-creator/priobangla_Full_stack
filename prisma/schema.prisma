@@ -1,0 +1,683 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../server/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum AccountStatus {
+  ACTIVE
+  DISABLED
+}
+
+enum PublicationStatus {
+  DRAFT
+  PUBLISHED
+  ARCHIVED
+}
+
+enum MediaKind {
+  IMAGE
+  VIDEO
+  OTHER
+}
+
+enum MediaState {
+  PROCESSING
+  READY
+  FAILED
+  TRASHED
+}
+
+enum ProjectKind {
+  GENERAL
+  MEDICAL_SUPPORT
+}
+
+enum ApplicationStatus {
+  SUBMITTED
+  IN_REVIEW
+  APPROVED
+  REJECTED
+  WITHDRAWN
+}
+
+enum JobStatus {
+  QUEUED
+  RUNNING
+  COMPLETED
+  FAILED
+}
+
+enum SupportTicketStatus {
+  OPEN
+  IN_PROGRESS
+  RESOLVED
+}
+
+enum TicketPriority {
+  LOW
+  MEDIUM
+  HIGH
+}
+
+enum SupportMessageSender {
+  MEMBER
+  STAFF
+}
+
+enum ContactSubmissionStatus {
+  NEW
+  REVIEWED
+  RESOLVED
+}
+
+enum DonationStatus {
+  PENDING
+  PAID
+  CANCELLED
+  FAILED
+}
+
+model MembershipPlan {
+  id           String              @id @default(uuid()) @db.Uuid
+  name         String              @unique @db.VarChar(160)
+  price        Decimal             @db.Decimal(10, 2)
+  billingCycle String              @db.VarChar(20)
+  maxEvents    Int
+  features     String[]
+  colorTheme   String              @db.VarChar(24)
+  active       Boolean             @default(true)
+  memberships  Membership[]
+  requests     MembershipRequest[]
+}
+
+model Membership {
+  accountId String         @id @db.Uuid
+  number    String         @unique @db.VarChar(32)
+  planId    String         @db.Uuid
+  startedAt DateTime       @default(now()) @db.Timestamptz(3)
+  expiresAt DateTime?      @db.Timestamptz(3)
+  account   Account        @relation(fields: [accountId], references: [id], onDelete: Restrict)
+  plan      MembershipPlan @relation(fields: [planId], references: [id], onDelete: Restrict)
+
+  @@index([planId])
+}
+
+model MembershipRequest {
+  id          String            @id @default(uuid()) @db.Uuid
+  accountId   String            @db.Uuid
+  planId      String            @db.Uuid
+  kind        String            @db.VarChar(20)
+  status      ApplicationStatus @default(SUBMITTED)
+  submittedAt DateTime          @default(now()) @db.Timestamptz(3)
+  reviewedAt  DateTime?         @db.Timestamptz(3)
+  account     Account           @relation(fields: [accountId], references: [id], onDelete: Restrict)
+  plan        MembershipPlan    @relation(fields: [planId], references: [id], onDelete: Restrict)
+
+  @@index([status, submittedAt, id])
+  @@index([accountId, submittedAt])
+  @@index([planId])
+}
+
+model MemberDocument {
+  id          String   @id @default(uuid()) @db.Uuid
+  accountId   String   @db.Uuid
+  name        String   @db.VarChar(240)
+  contentType String   @db.VarChar(80)
+  byteSize    Int
+  createdAt   DateTime @default(now()) @db.Timestamptz(3)
+  account     Account  @relation(fields: [accountId], references: [id], onDelete: Restrict)
+
+  @@index([accountId, createdAt])
+}
+
+model CmsEntry {
+  key       String   @id @db.VarChar(180)
+  kind      String   @db.VarChar(40)
+  draft     Json
+  published Json?
+  updatedAt DateTime @updatedAt @db.Timestamptz(3)
+
+  assets CmsAsset[]
+
+  @@index([kind, key])
+}
+
+model CmsAsset {
+  entryKey String     @db.VarChar(180)
+  assetId  String     @db.Uuid
+  entry    CmsEntry   @relation(fields: [entryKey], references: [key], onDelete: Cascade)
+  asset    MediaAsset @relation(fields: [assetId], references: [id], onDelete: Restrict)
+
+  @@id([entryKey, assetId])
+  @@index([assetId])
+}
+
+model Account {
+  id                 String               @id @default(uuid()) @db.Uuid
+  email              String               @unique @db.VarChar(254)
+  passwordHash       String
+  status             AccountStatus        @default(ACTIVE)
+  createdAt          DateTime             @default(now()) @db.Timestamptz(3)
+  updatedAt          DateTime             @updatedAt @db.Timestamptz(3)
+  profile            Profile?
+  membership         Membership?
+  membershipRequests MembershipRequest[]
+  memberDocuments    MemberDocument[]
+  sessions           Session[]
+  roles              AccountRole[]
+  files              MediaAsset[]
+  posts              Post[]
+  revisions          PostRevision[]
+  applications       ProjectApplication[]
+  auditEvents        AuditEvent[]
+  supportTickets     SupportTicket[]
+  supportMessages    SupportTicketMessage[]
+  sentMessages       DirectMessage[]       @relation("DirectMessageFrom")
+  receivedMessages  DirectMessage[]       @relation("DirectMessageTo")
+  siteSettingsUpdated SiteSetting[]       @relation("SiteSettingUpdatedBy")
+  reviewedContacts    ContactSubmission[] @relation("ContactReviewedBy")
+}
+
+model Profile {
+  accountId   String      @id @db.Uuid
+  displayName String      @db.VarChar(160)
+  bio         String?
+  phone       String?     @db.VarChar(50)
+  address     String?     @db.VarChar(300)
+  avatarId    String?     @db.Uuid
+  account     Account     @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  avatar      MediaAsset? @relation(fields: [avatarId], references: [id], onDelete: SetNull)
+
+  @@index([avatarId])
+}
+
+model Session {
+  id        String    @id @default(uuid()) @db.Uuid
+  accountId String    @db.Uuid
+  tokenHash String    @unique
+  createdAt DateTime  @default(now()) @db.Timestamptz(3)
+  expiresAt DateTime  @db.Timestamptz(3)
+  revokedAt DateTime? @db.Timestamptz(3)
+  account   Account   @relation(fields: [accountId], references: [id], onDelete: Cascade)
+
+  @@index([accountId])
+  @@index([expiresAt])
+}
+
+model Role {
+  id          String           @id @default(uuid()) @db.Uuid
+  key         String           @unique @db.VarChar(80)
+  label       String           @db.VarChar(120)
+  accounts    AccountRole[]
+  permissions RolePermission[]
+}
+
+model Permission {
+  id    String           @id @default(uuid()) @db.Uuid
+  key   String           @unique @db.VarChar(120)
+  roles RolePermission[]
+}
+
+model AccountRole {
+  accountId String  @db.Uuid
+  roleId    String  @db.Uuid
+  account   Account @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  role      Role    @relation(fields: [roleId], references: [id], onDelete: Cascade)
+
+  @@id([accountId, roleId])
+  @@index([roleId])
+}
+
+model RolePermission {
+  roleId       String     @db.Uuid
+  permissionId String     @db.Uuid
+  role         Role       @relation(fields: [roleId], references: [id], onDelete: Cascade)
+  permission   Permission @relation(fields: [permissionId], references: [id], onDelete: Cascade)
+
+  @@id([roleId, permissionId])
+  @@index([permissionId])
+}
+
+model MediaFolder {
+  id        String        @id @default(uuid()) @db.Uuid
+  parentId  String?       @db.Uuid
+  slug      String        @db.VarChar(120)
+  name      String        @db.VarChar(255)
+  createdAt DateTime      @default(now()) @db.Timestamptz(3)
+  trashedAt DateTime?     @db.Timestamptz(3)
+  parent    MediaFolder?  @relation("FolderHierarchy", fields: [parentId], references: [id], onDelete: Restrict)
+  children  MediaFolder[] @relation("FolderHierarchy")
+  assets    MediaAsset[]
+
+  @@unique([parentId, slug])
+}
+
+model MediaAsset {
+  id            String         @id @default(uuid()) @db.Uuid
+  ownerId       String         @db.Uuid
+  folderId      String?        @db.Uuid
+  storageKey    String         @unique
+  filename      String         @db.VarChar(255)
+  contentType   String         @db.VarChar(127)
+  kind          MediaKind
+  state         MediaState     @default(PROCESSING)
+  isPublic      Boolean        @default(false)
+  byteSize      BigInt
+  checksum      String?        @db.Char(64)
+  altText       String?
+  createdAt     DateTime       @default(now()) @db.Timestamptz(3)
+  updatedAt     DateTime       @updatedAt @db.Timestamptz(3)
+  trashedAt     DateTime?      @db.Timestamptz(3)
+  owner         Account        @relation(fields: [ownerId], references: [id], onDelete: Restrict)
+  folder        MediaFolder?   @relation(fields: [folderId], references: [id], onDelete: Restrict)
+  variants      MediaVariant[]
+  albumItems    AlbumItem[]
+  sectionUses   SectionMedia[]
+  postBlocks    PostBlock[]
+  covers        Album[]
+  postCovers    Post[]
+  eventCovers   Event[]
+  projectCovers Project[]
+  projectImages ProjectImage[]
+  profiles      Profile[]
+  teamPhotos    TeamMember[]
+  jobs          MediaJob[]
+
+  cmsUses CmsAsset[]
+
+  @@index([ownerId])
+  @@index([folderId, state, createdAt, id])
+}
+
+model MediaVariant {
+  id          String     @id @default(uuid()) @db.Uuid
+  assetId     String     @db.Uuid
+  name        String     @db.VarChar(80)
+  storageKey  String     @unique
+  contentType String     @db.VarChar(127)
+  byteSize    BigInt
+  width       Int?
+  height      Int?
+  asset       MediaAsset @relation(fields: [assetId], references: [id], onDelete: Cascade)
+
+  @@unique([assetId, name])
+}
+
+model MediaJob {
+  id          String     @id @default(uuid()) @db.Uuid
+  assetId     String     @db.Uuid
+  kind        String     @db.VarChar(80)
+  status      JobStatus  @default(QUEUED)
+  attempts    Int        @default(0)
+  runAfter    DateTime   @default(now()) @db.Timestamptz(3)
+  lockedUntil DateTime?  @db.Timestamptz(3)
+  lastError   String?
+  asset       MediaAsset @relation(fields: [assetId], references: [id], onDelete: Cascade)
+
+  @@index([status, runAfter])
+  @@index([assetId])
+}
+
+model Album {
+  id          String            @id @default(uuid()) @db.Uuid
+  slug        String            @unique @db.VarChar(160)
+  title       String            @db.VarChar(255)
+  description String?
+  kind        MediaKind
+  status      PublicationStatus @default(DRAFT)
+  coverId     String?           @db.Uuid
+  eventId     String?           @db.Uuid
+  createdAt   DateTime          @default(now()) @db.Timestamptz(3)
+  updatedAt   DateTime          @updatedAt @db.Timestamptz(3)
+  cover       MediaAsset?       @relation(fields: [coverId], references: [id], onDelete: SetNull)
+  event       Event?            @relation(fields: [eventId], references: [id], onDelete: SetNull)
+  items       AlbumItem[]
+  sectionUses SectionAlbum[]
+  projects    ProjectAlbum[]
+
+  @@index([status, kind, createdAt, id])
+  @@index([coverId])
+  @@index([eventId])
+}
+
+model AlbumItem {
+  id       String     @id @default(uuid()) @db.Uuid
+  albumId  String     @db.Uuid
+  assetId  String     @db.Uuid
+  position Int
+  caption  String?
+  album    Album      @relation(fields: [albumId], references: [id], onDelete: Cascade)
+  asset    MediaAsset @relation(fields: [assetId], references: [id], onDelete: Restrict)
+
+  @@unique([albumId, position])
+  @@index([assetId])
+}
+
+model Page {
+  id        String            @id @default(uuid()) @db.Uuid
+  slug      String            @unique @db.VarChar(160)
+  title     String            @db.VarChar(255)
+  status    PublicationStatus @default(DRAFT)
+  sections  PageSection[]
+  updatedAt DateTime          @updatedAt @db.Timestamptz(3)
+}
+
+model PageSection {
+  id       String            @id @default(uuid()) @db.Uuid
+  pageId   String            @db.Uuid
+  kind     String            @db.VarChar(80)
+  title    String?
+  position Int
+  status   PublicationStatus @default(DRAFT)
+  settings Json              @default("{}")
+  page     Page              @relation(fields: [pageId], references: [id], onDelete: Cascade)
+  media    SectionMedia[]
+  albums   SectionAlbum[]
+
+  @@unique([pageId, position])
+}
+
+model SectionMedia {
+  sectionId String      @db.Uuid
+  assetId   String      @db.Uuid
+  position  Int
+  section   PageSection @relation(fields: [sectionId], references: [id], onDelete: Cascade)
+  asset     MediaAsset  @relation(fields: [assetId], references: [id], onDelete: Restrict)
+
+  @@id([sectionId, assetId])
+  @@unique([sectionId, position])
+  @@index([assetId])
+}
+
+model SectionAlbum {
+  sectionId String      @db.Uuid
+  albumId   String      @db.Uuid
+  position  Int
+  section   PageSection @relation(fields: [sectionId], references: [id], onDelete: Cascade)
+  album     Album       @relation(fields: [albumId], references: [id], onDelete: Restrict)
+
+  @@id([sectionId, albumId])
+  @@unique([sectionId, position])
+  @@index([albumId])
+}
+
+model Post {
+  id          String            @id @default(uuid()) @db.Uuid
+  authorId    String            @db.Uuid
+  coverId     String?           @db.Uuid
+  slug        String            @unique @db.VarChar(160)
+  metadata    Json              @default("{}")
+  title       String            @db.VarChar(255)
+  summary     String?
+  status      PublicationStatus @default(DRAFT)
+  publishedAt DateTime?         @db.Timestamptz(3)
+  createdAt   DateTime          @default(now()) @db.Timestamptz(3)
+  updatedAt   DateTime          @updatedAt @db.Timestamptz(3)
+  author      Account           @relation(fields: [authorId], references: [id], onDelete: Restrict)
+  cover       MediaAsset?       @relation(fields: [coverId], references: [id], onDelete: SetNull)
+  blocks      PostBlock[]
+  terms       PostTaxonomy[]
+  revisions   PostRevision[]
+
+  @@index([status, publishedAt, id])
+  @@index([authorId])
+  @@index([coverId])
+}
+
+model PostBlock {
+  id       String      @id @default(uuid()) @db.Uuid
+  postId   String      @db.Uuid
+  assetId  String?     @db.Uuid
+  kind     String      @db.VarChar(80)
+  position Int
+  content  Json        @default("{}")
+  post     Post        @relation(fields: [postId], references: [id], onDelete: Cascade)
+  asset    MediaAsset? @relation(fields: [assetId], references: [id], onDelete: Restrict)
+
+  @@unique([postId, position])
+  @@index([assetId])
+}
+
+model TaxonomyTerm {
+  id          String         @id @default(uuid()) @db.Uuid
+  kind        String         @db.VarChar(40)
+  slug        String         @db.VarChar(160)
+  label       String         @db.VarChar(160)
+  description String         @default("")
+  color       String         @default("#f97316") @db.VarChar(16)
+  posts       PostTaxonomy[]
+
+  @@unique([kind, slug])
+}
+
+model PostTaxonomy {
+  postId String       @db.Uuid
+  termId String       @db.Uuid
+  post   Post         @relation(fields: [postId], references: [id], onDelete: Cascade)
+  term   TaxonomyTerm @relation(fields: [termId], references: [id], onDelete: Cascade)
+
+  @@id([postId, termId])
+  @@index([termId])
+}
+
+model PostRevision {
+  id        String   @id @default(uuid()) @db.Uuid
+  postId    String   @db.Uuid
+  editorId  String?  @db.Uuid
+  version   Int
+  snapshot  Json
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  post      Post     @relation(fields: [postId], references: [id], onDelete: Cascade)
+  editor    Account? @relation(fields: [editorId], references: [id], onDelete: SetNull)
+
+  @@unique([postId, version])
+  @@index([editorId])
+}
+
+model Event {
+  id          String            @id @default(uuid()) @db.Uuid
+  slug        String            @unique @db.VarChar(160)
+  title       String            @db.VarChar(255)
+  description String?
+  location    String?
+  startsAt    DateTime          @db.Timestamptz(3)
+  endsAt      DateTime?         @db.Timestamptz(3)
+  timeZone    String            @db.VarChar(80)
+  status      PublicationStatus @default(DRAFT)
+  coverId     String?           @db.Uuid
+  cover       MediaAsset?       @relation(fields: [coverId], references: [id], onDelete: SetNull)
+  albums      Album[]
+
+  @@index([status, startsAt, id])
+  @@index([coverId])
+}
+
+model Team {
+  id          String           @id @default(uuid()) @db.Uuid
+  slug        String           @unique @db.VarChar(160)
+  name        String           @db.VarChar(160)
+  memberships TeamMembership[]
+}
+
+model TeamMember {
+  id          String           @id @default(uuid()) @db.Uuid
+  name        String           @db.VarChar(160)
+  bio         String?
+  photoId     String?          @db.Uuid
+  photo       MediaAsset?      @relation(fields: [photoId], references: [id], onDelete: SetNull)
+  memberships TeamMembership[]
+
+  @@index([photoId])
+}
+
+model TeamMembership {
+  teamId   String     @db.Uuid
+  memberId String     @db.Uuid
+  title    String?
+  position Int
+  team     Team       @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  member   TeamMember @relation(fields: [memberId], references: [id], onDelete: Cascade)
+
+  @@id([teamId, memberId])
+  @@unique([teamId, position])
+  @@index([memberId])
+}
+
+model Project {
+  id                    String               @id @default(uuid()) @db.Uuid
+  slug                  String               @unique @db.VarChar(160)
+  title                 String               @db.VarChar(255)
+  description           String?
+  kind                  ProjectKind          @default(GENERAL)
+  status                PublicationStatus    @default(DRAFT)
+  acceptingApplications Boolean              @default(false)
+  coverId               String?              @db.Uuid
+  cover                 MediaAsset?          @relation(fields: [coverId], references: [id], onDelete: Restrict)
+  images                ProjectImage[]
+  albums                ProjectAlbum[]
+  applications          ProjectApplication[]
+
+  @@index([status, title, id])
+  @@index([coverId])
+}
+
+model ProjectImage {
+  projectId String     @db.Uuid
+  assetId   String     @db.Uuid
+  position  Int
+  project   Project    @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  asset     MediaAsset @relation(fields: [assetId], references: [id], onDelete: Restrict)
+
+  @@id([projectId, assetId])
+  @@unique([projectId, position])
+  @@index([assetId])
+}
+
+model ProjectAlbum {
+  projectId String  @db.Uuid
+  albumId   String  @db.Uuid
+  position  Int
+  project   Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  album     Album   @relation(fields: [albumId], references: [id], onDelete: Restrict)
+
+  @@id([projectId, albumId])
+  @@unique([projectId, position])
+  @@index([albumId])
+}
+
+model ProjectApplication {
+  id          String            @id @default(uuid()) @db.Uuid
+  projectId   String            @db.Uuid
+  accountId   String?           @db.Uuid
+  name        String            @db.VarChar(160)
+  email       String            @db.VarChar(254)
+  status      ApplicationStatus @default(SUBMITTED)
+  answers     Json              @default("{}")
+  consentedAt DateTime          @db.Timestamptz(3)
+  submittedAt DateTime          @default(now()) @db.Timestamptz(3)
+  updatedAt   DateTime          @updatedAt @db.Timestamptz(3)
+  project     Project           @relation(fields: [projectId], references: [id], onDelete: Restrict)
+  account     Account?          @relation(fields: [accountId], references: [id], onDelete: SetNull)
+
+  @@index([projectId, status, submittedAt, id])
+  @@index([accountId])
+}
+
+model SupportTicket {
+  id        String               @id @default(uuid()) @db.Uuid
+  ownerId   String               @db.Uuid
+  subject   String               @db.VarChar(160)
+  status    SupportTicketStatus  @default(OPEN)
+  priority  TicketPriority       @default(MEDIUM)
+  createdAt DateTime             @default(now()) @db.Timestamptz(3)
+  updatedAt DateTime             @updatedAt @db.Timestamptz(3)
+  owner     Account              @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  messages  SupportTicketMessage[]
+
+  @@index([ownerId, updatedAt, id])
+  @@index([status, updatedAt, id])
+}
+
+model SupportTicketMessage {
+  id         String               @id @default(uuid()) @db.Uuid
+  ticketId   String               @db.Uuid
+  senderId   String               @db.Uuid
+  senderType SupportMessageSender @default(MEMBER)
+  text       String               @db.VarChar(4000)
+  createdAt  DateTime             @default(now()) @db.Timestamptz(3)
+  ticket     SupportTicket        @relation(fields: [ticketId], references: [id], onDelete: Cascade)
+  sender     Account              @relation(fields: [senderId], references: [id], onDelete: Cascade)
+
+  @@index([ticketId, createdAt, id])
+  @@index([senderId, createdAt])
+}
+
+model DirectMessage {
+  id        String   @id @default(uuid()) @db.Uuid
+  fromId    String   @db.Uuid
+  toId      String   @db.Uuid
+  text      String   @db.VarChar(4000)
+  read      Boolean  @default(false)
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  from      Account  @relation("DirectMessageFrom", fields: [fromId], references: [id], onDelete: Cascade)
+  to        Account  @relation("DirectMessageTo", fields: [toId], references: [id], onDelete: Cascade)
+
+  @@index([fromId, toId, createdAt, id])
+  @@index([toId, fromId, createdAt, id])
+}
+
+model SiteSetting {
+  key       String   @id @db.VarChar(120)
+  value     Json
+  updatedBy String?  @db.Uuid
+  updatedAt DateTime @updatedAt @db.Timestamptz(3)
+  actor     Account? @relation("SiteSettingUpdatedBy", fields: [updatedBy], references: [id], onDelete: SetNull)
+
+  @@index([updatedBy, updatedAt])
+}
+
+model ContactSubmission {
+  id         String                  @id @default(uuid()) @db.Uuid
+  name       String                  @db.VarChar(160)
+  email      String                  @db.VarChar(254)
+  message    String                  @db.VarChar(5000)
+  status     ContactSubmissionStatus @default(NEW)
+  createdAt  DateTime                @default(now()) @db.Timestamptz(3)
+  reviewedAt DateTime?               @db.Timestamptz(3)
+  reviewedBy String?                 @db.Uuid
+  reviewer   Account?                @relation("ContactReviewedBy", fields: [reviewedBy], references: [id], onDelete: SetNull)
+
+  @@index([status, createdAt, id])
+  @@index([reviewedBy, reviewedAt])
+}
+
+model Donation {
+  id              String         @id @default(uuid()) @db.Uuid
+  amount          Decimal        @db.Decimal(10, 2)
+  currency        String         @default("USD") @db.Char(3)
+  status          DonationStatus @default(PENDING)
+  paypalOrderId   String?        @unique @db.VarChar(128)
+  paypalCaptureId String?        @unique @db.VarChar(128)
+  createdAt       DateTime       @default(now()) @db.Timestamptz(3)
+  paidAt          DateTime?      @db.Timestamptz(3)
+
+  @@index([status, createdAt, id])
+}
+
+model AuditEvent {
+  id         String   @id @default(uuid()) @db.Uuid
+  actorId    String?  @db.Uuid
+  action     String   @db.VarChar(120)
+  targetType String   @db.VarChar(80)
+  targetId   String?
+  details    Json?
+  occurredAt DateTime @default(now()) @db.Timestamptz(3)
+  actor      Account? @relation(fields: [actorId], references: [id], onDelete: SetNull)
+
+  @@index([actorId, occurredAt])
+  @@index([targetType, targetId, occurredAt])
+}
