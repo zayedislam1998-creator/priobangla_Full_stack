@@ -18,7 +18,8 @@
     "db:generate": "prisma generate",
     "db:status": "prisma migrate status",
     "postinstall": "prisma generate",
-    "admin:create": "node server/create-admin.ts"
+    "admin:create": "node server/create-admin.ts",
+    "admin:create:vps": "node server/create-admin.ts --vps"
   },
   "dependencies": {
     "@dnd-kit/core": "^6.3.1",
@@ -51,6 +52,12 @@
   "overrides": {
     "@prisma/config": {
       "effect": "^3.22.5"
+    },
+    "prisma": {
+      "mysql2": "3.26.1"
+    },
+    "readdir-glob": {
+      "minimatch": "11.0.8"
     }
   }
 }
