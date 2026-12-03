@@ -131,6 +131,13 @@ export function sameLocalOrigin(req: Request) {
   const host = req.headers.get('host');
   if (!origin || !host) return false;
   try {
+    // A reverse proxy can give Next.js an internal URL and Host.
+    const configured = process.env.APP_ORIGIN?.trim();
+    if (configured) {
+      const site = new URL(configured);
+      if (site.protocol !== 'https:' || (configured !== site.origin && configured !== site.origin + '/')) return false;
+      return origin === site.origin;
+    }
     const requestUrl = new URL(req.url);
     const originUrl = new URL(origin);
     return originUrl.origin === requestUrl.origin && originUrl.host.toLowerCase() === host.toLowerCase();
