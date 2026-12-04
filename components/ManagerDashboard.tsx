@@ -128,7 +128,7 @@ const ManagerDashboard: React.FC<Props> = ({ user, onLogout }) => {
       case 'menus': return <MenuManager notify={notify}/>;
       case 'projects': return <ProjectsManager notify={notify}/>;
       case 'events': return <EventManager notify={notify}/>;
-      case 'file-manager': return <MediaManager notify={notify}/>;
+      case 'file-manager': return <MediaManager notify={notify} canSync={user.role === 'Administrator'}/>;
       case 'photo-gallery': return <AlbumManager key="photo" type="photo" notify={notify}/>;
       case 'video-gallery': return <AlbumManager key="video" type="video" notify={notify}/>;
       case 'ui-builder': return <GalleryManager notify={notify}/>;

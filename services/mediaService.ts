@@ -1,4 +1,5 @@
 import { libraryChanged } from './librarySync';
+import { directMediaUploadLimitMb, mediaUploadLimitMb } from '../domain/media';
 import type {
   ImageEditOptions,
   MediaFileRecord,
@@ -10,7 +11,7 @@ import type {
   OptimizeOptions,
   OptimizePreviewItem,
 } from '../domain/media';
-import { libraryQuery, libraryRequest } from './libraryApi';
+import { libraryQuery, libraryRequest, localRequest } from './libraryApi';
 import { mediaRepository, type MediaPage } from './mediaRepository';
 
 export interface MediaFolder {
@@ -80,6 +81,18 @@ export const mediaService = {
     return folderView(await libraryRequest('folders', 'POST', { name, parentId }));
   },
 
+  async syncStorage() {
+    return libraryRequest<{ organized: number; imported: number; folders: number; skipped: number; missing: number }>('sync', 'POST', {});
+  },
+
+  async moveFolder(id: string, parentId: string | null) {
+    return libraryRequest('folders/' + id, 'PATCH', { parentId });
+  },
+
+  async copyFile(id: string, folderId: string) {
+    return libraryRequest('files/' + id + '/copy', 'POST', { folderId });
+  },
+
   async renameFolder(id: string, name: string) { return libraryRequest('folders/' + id, 'PATCH', { name }); },
 
   async deleteFolder(folderId: string): Promise<void> { await mediaRepository.markFolderTrash(folderId); },
@@ -108,21 +121,32 @@ export const mediaService = {
   },
 
   async uploadFile(file: File, folderSlug?: string, onProgress?: (pct: number) => void, signal?: AbortSignal): Promise<MediaFile> {
+    const mb = 1024 * 1024;
+    if (file.size > mediaUploadLimitMb * mb) throw new Error(`A file cannot exceed ${mediaUploadLimitMb} MB.`);
     const folder = await resolveFolder(folderSlug ?? '', true);
     if (signal?.aborted) throw new DOMException('Upload cancelled.', 'AbortError');
-    if (file.size > 4 * 1024 * 1024) {
+    if (file.size > directMediaUploadLimitMb * mb) {
       return this.uploadFileChunked(file, folder, onProgress, signal);
     }
-    return new Promise((resolve, reject) => {
+    const uploaded = await new Promise<MediaFile | null>((resolve, reject) => {
       const request = new XMLHttpRequest();
       const abort = () => request.abort();
       request.open('POST', '/api/library/files' + libraryQuery({ name: file.name, folder }));
       request.setRequestHeader('Content-Type', 'application/octet-stream');
       request.responseType = 'json';
-      request.upload.onprogress = event => event.lengthComputable && onProgress?.(Math.floor(event.loaded * 100 / event.total));
+      request.upload.onprogress = event => {
+        if (event.lengthComputable && event.total) onProgress?.(Math.min(99, Math.floor(event.loaded * 100 / event.total)));
+      };
       request.onload = () => {
-        if (request.status === 201 && request.response) { libraryChanged('files'); resolve(fileView(request.response)); }
-        else reject(new Error(request.response?.error || 'Upload failed.'));
+        if (request.status === 201 && request.response?.id) {
+          libraryChanged('files');
+          resolve(fileView(request.response));
+        } else if (request.status === 413 && !request.response?.error) {
+          resolve(null);
+        } else {
+          const message = request.status === 408 || request.status === 504 ? 'The hosting request timed out. Please try the upload again.' : `Upload failed (HTTP ${request.status}).`;
+          reject(new Error(request.response?.error || message));
+        }
       };
       request.onerror = () => reject(new Error('Upload could not reach the server.'));
       request.onabort = () => reject(new DOMException('Upload cancelled.', 'AbortError'));
@@ -130,6 +154,12 @@ export const mediaService = {
       signal?.addEventListener('abort', abort, { once: true });
       request.send(file);
     });
+    if (uploaded) {
+      onProgress?.(100);
+      return uploaded;
+    }
+    onProgress?.(0);
+    return this.uploadFileChunked(file, folder, onProgress, signal);
   },
 
   async uploadFileChunked(file: File, folderId: string | null, onProgress?: (pct: number) => void, signal?: AbortSignal): Promise<MediaFile> {
@@ -139,7 +169,8 @@ export const mediaService = {
       { filename: file.name, folderId, totalBytes: file.size },
       signal,
     );
-    const chunkSize = Math.max(1024 * 1024, init.chunkSizeBytes || 8 * 1024 * 1024);
+    const minimumChunkSize = 1024 * 1024;
+    let chunkSize = Math.max(minimumChunkSize, init.chunkSizeBytes || 8 * minimumChunkSize);
     let offset = 0;
     try {
       while (offset < file.size) {
@@ -153,7 +184,11 @@ export const mediaService = {
           signal,
         });
         const result = await response.json().catch(() => null);
-        if (!response.ok) throw new Error(result?.error || 'Chunk upload failed.');
+        if (response.status === 413 && !result?.error && chunkSize > minimumChunkSize) {
+          chunkSize = Math.max(minimumChunkSize, Math.floor(chunkSize / 2));
+          continue;
+        }
+        if (!response.ok) throw new Error(result?.error || `Chunk upload failed (HTTP ${response.status}).`);
         offset = end;
         onProgress?.(Math.min(99, Math.floor((offset * 100) / file.size)));
       }
@@ -208,8 +243,8 @@ export const mediaService = {
     return fileView(updated);
   },
 
-  async previewOptimize(ids: string[], options: OptimizeOptions) {
-    return libraryRequest<{ items: OptimizePreviewItem[] }>('files/optimize-preview', 'POST', { ids, ...options });
+  async previewOptimize(ids: string[], options: OptimizeOptions, signal?: AbortSignal) {
+    return localRequest<{ items: OptimizePreviewItem[] }>('/api/library/files/optimize-preview', 'POST', { ids, ...options }, signal);
   },
 
   async optimizeFiles(ids: string[], options: OptimizeOptions, mode: OptimizeMode, deleteOriginals = false) {

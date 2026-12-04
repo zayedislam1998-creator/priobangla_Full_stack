@@ -1,7 +1,8 @@
+import { diskName, storageWarning, storePath, treeWrite } from './media-tree.ts';
 import { getDatabase } from './database.ts';
 import type { MediaAsset, MediaVariant as StoredVariant, MediaFolder, Prisma } from './generated/prisma/client.ts';
 import type { MediaFileRecord, MediaFolderRecord, MediaLibraryStats } from '../domain/media';
-import { cleanFilename, getMediaPolicy, stageAssetDeletion } from './media-storage.ts';
+import { cleanFilename, getMediaPolicy } from './media-storage.ts';
 import { MediaError, optionalId, text } from './media-http.ts';
 
 export const publicAsset = (): Prisma.MediaAssetWhereInput => ({
@@ -36,7 +37,7 @@ export function folderRecord(folder: MediaFolder): MediaFolderRecord {
 }
 
 export function folderName(value: unknown) {
-  const name = text(value, 120, 'folder name');
+  const name = diskName(text(value, 120, 'folder name'));
   const slug = name.normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '-').replace(/^-|-$/g, '');
   if (!slug) throw new MediaError(400, 'Use a folder name with letters or numbers.');
   return { name, slug: slug.slice(0, 120) };
@@ -48,15 +49,15 @@ export async function lockFolder(tx: Prisma.TransactionClient, id: string | null
   if (!rows.length) throw new MediaError(404, 'Destination folder was not found.');
 }
 
-export async function updateAsset(assetId: string, patch: Record<string, unknown>) {
-  const db = getDatabase();
-  return db.$transaction(async tx => {
+export async function updateAsset(assetId: string, patch: Record<string, unknown>, organize = false) {
+  return treeWrite(async (tx, changes) => {
     const folderId = patch.folderId === undefined ? undefined : optionalId(patch.folderId);
     if (folderId !== undefined) await lockFolder(tx, folderId);
     const rows = await tx.$queryRaw<{ id: string }[]>`SELECT id FROM "MediaAsset" WHERE id = ${assetId}::uuid FOR UPDATE`;
     if (!rows.length) throw new MediaError(404, 'File was not found.');
     const asset = await tx.mediaAsset.findUniqueOrThrow({ where: { id: assetId } });
     if (asset.state !== 'READY' && asset.state !== 'TRASHED') throw new MediaError(409, 'The file is being processed.');
+    if (organize && asset.storageKey !== asset.id + '/original') return tx.mediaAsset.findUniqueOrThrow({ where: { id: assetId }, include: { variants: true } });
     const data: Prisma.MediaAssetUncheckedUpdateInput = { folderId };
     if (patch.action === 'trash') {
       const impact = await assetImpact(tx, assetId);
@@ -72,6 +73,18 @@ export async function updateAsset(assetId: string, patch: Record<string, unknown
     if (patch.isPublic !== undefined) {
       if (typeof patch.isPublic !== 'boolean') throw new MediaError(400, 'Invalid file visibility.');
       data.isPublic = patch.isPublic;
+    }
+    if (folderId !== undefined || data.filename !== undefined || data.state !== undefined || organize) {
+      const trashed = (data.state ?? asset.state) === 'TRASHED';
+      const source = storePath(asset.storageKey);
+      const destination = await changes.place(tx, source, folderId === undefined ? asset.folderId : folderId,
+        typeof data.filename === 'string' ? data.filename : asset.filename, trashed ? asset.id : undefined,
+        patch.action === 'restore' || organize || (folderId !== undefined && folderId !== asset.folderId));
+      if (asset.storageKey !== destination.storageKey) {
+        if (!asset.storageKey.startsWith('library/')) changes.prune(source);
+        await changes.retireVariants(tx, assetId);
+      }
+      Object.assign(data, destination);
     }
     return tx.mediaAsset.update({ where: { id: assetId }, data, include: { variants: true } });
   });
@@ -93,44 +106,21 @@ export async function assetImpact(tx: Prisma.TransactionClient, id: string) {
   return { albumItems, displays, total: albumItems + displays };
 }
 
-export async function deleteAsset(assetId: string) {
-  const db = getDatabase();
-  let deletion: Awaited<ReturnType<typeof stageAssetDeletion>> | undefined;
-  try {
-    await db.$transaction(async tx => {
-      const rows = await tx.$queryRaw<{ id: string }[]>`SELECT id FROM "MediaAsset" WHERE id = ${assetId}::uuid FOR UPDATE`;
-      if (!rows.length) throw new MediaError(404, 'File was not found.');
-      const asset = await tx.mediaAsset.findUniqueOrThrow({ where: { id: assetId } });
-      if (asset.state !== 'TRASHED') throw new MediaError(409, 'Move this file to trash first.');
-      if ((await assetImpact(tx, assetId)).total) throw new MediaError(409, 'This file is still referenced.');
-      deletion = await stageAssetDeletion(asset.storageKey);
-      await tx.mediaAsset.delete({ where: { id: assetId } });
-    });
-  } catch (error) {
-    await deletion?.undo();
-    throw error;
-  }
-  await deletion?.commit();
+async function removeAsset(assetId: string, requireTrash: boolean) {
+  await treeWrite(async (tx, changes) => {
+    const rows = await tx.$queryRaw`SELECT id FROM "MediaAsset" WHERE id = ${assetId}::uuid FOR UPDATE` as { id: string }[];
+    if (!rows.length) throw new MediaError(404, 'File was not found.');
+    const asset = await tx.mediaAsset.findUniqueOrThrow({ where: { id: assetId } });
+    if (requireTrash && asset.state !== 'TRASHED') throw new MediaError(409, 'Move this file to trash first.');
+    if ((await assetImpact(tx, assetId)).total) throw new MediaError(409, 'This file is still referenced.');
+    await changes.discard(asset.storageKey);
+    await changes.retireVariants(tx, assetId);
+    await tx.mediaAsset.delete({ where: { id: assetId } });
+  });
 }
 
-export async function deleteDirectlyIfUnused(assetId: string) {
-  const db = getDatabase();
-  let deletion: Awaited<ReturnType<typeof stageAssetDeletion>> | undefined;
-  try {
-    await db.$transaction(async tx => {
-      const rows = await tx.$queryRaw<{ id: string }[]>`SELECT id FROM "MediaAsset" WHERE id = ${assetId}::uuid FOR UPDATE`;
-      if (!rows.length) throw new MediaError(404, 'File was not found.');
-      const asset = await tx.mediaAsset.findUniqueOrThrow({ where: { id: assetId } });
-      if ((await assetImpact(tx, assetId)).total) throw new MediaError(409, 'This file is still referenced in content.');
-      deletion = await stageAssetDeletion(asset.storageKey);
-      await tx.mediaAsset.delete({ where: { id: assetId } });
-    });
-  } catch (error) {
-    await deletion?.undo();
-    throw error;
-  }
-  await deletion?.commit();
-}
+export const deleteAsset = (id: string) => removeAsset(id, true);
+export const deleteDirectlyIfUnused = (id: string) => removeAsset(id, false);
 
 export async function libraryStats(): Promise<MediaLibraryStats> {
   const db = getDatabase();
@@ -143,6 +133,7 @@ export async function libraryStats(): Promise<MediaLibraryStats> {
   ]);
   const kindCount = (kind: string) => byKind.find(row => row.kind === kind)?._count.id ?? 0;
   return {
+    storageWarning: await storageWarning(),
     totalFiles: readyAgg._count.id,
     totalBytes: Number(readyAgg._sum.byteSize ?? 0),
     trashFiles: trashAgg._count.id,

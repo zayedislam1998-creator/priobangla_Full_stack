@@ -1,13 +1,25 @@
 import assert from 'node:assert/strict';
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { existsSync } from 'node:fs';
-import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { after, before, test } from 'node:test';
 import { loadEnvFile } from 'node:process';
 import sharp from 'sharp';
+import { hostingerMediaDirectory } from '../server/media-tree.ts';
+
+test('Hostinger media directory is stable across releases and scoped to the installed site', () => {
+  const site = '/home/u123/domains/sample.example';
+  assert.equal(hostingerMediaDirectory(`${site}/hbuilds/current/nodejs`), `${site}/media`);
+  assert.equal(hostingerMediaDirectory(`${site}/hbuilds/versions/build-a/nodejs`), `${site}/media`);
+  assert.equal(hostingerMediaDirectory(`${site}/hbuilds/versions/build-b/nodejs/app`), `${site}/media`);
+  assert.equal(hostingerMediaDirectory(`${site}/nodejs`), `${site}/media`);
+  assert.equal(hostingerMediaDirectory('/home/u123/domains/other.example/hbuilds/current/nodejs'), '/home/u123/domains/other.example/media');
+  assert.equal(hostingerMediaDirectory('/srv/apps/sample/current'), undefined);
+  assert.equal(hostingerMediaDirectory(`${site}/public_html/nodejs`), undefined);
+});
 
 const root = path.resolve(fileURLToPath(new URL('..', import.meta.url)));
 if (existsSync(path.join(root, '.env.local'))) loadEnvFile(path.join(root, '.env.local'));
@@ -29,6 +41,8 @@ if (!shadowUrl || !/shadow/i.test(shadowName) || shadowUrl === configured.url) {
   let adminAccount;
   let adminCookie = '';
   const createdAssetIds = [];
+  const createdFolderIds = [];
+  delete process.env.APP_ORIGIN;
 
   before(async () => {
     temporaryStorage = await mkdtemp(path.join(tmpdir(), 'priobangla-sfm-'));
@@ -59,6 +73,7 @@ if (!shadowUrl || !/shadow/i.test(shadowName) || shadowUrl === configured.url) {
       if (createdAssetIds.length) {
         await db.mediaAsset.deleteMany({ where: { id: { in: createdAssetIds } } }).catch(() => {});
       }
+      for (const id of createdFolderIds.reverse()) await db.mediaFolder.deleteMany({ where: { id } });
       if (adminAccount) {
         await db.account.delete({ where: { id: adminAccount.id } }).catch(() => {});
       }
@@ -120,6 +135,10 @@ if (!shadowUrl || !/shadow/i.test(shadowName) || shadowUrl === configured.url) {
     assert.equal(uploaded.mime, 'image/jpeg');
     assert.equal(uploaded.bytes, largeJpeg.byteLength);
 
+    const library = path.join(temporaryStorage, 'library');
+    assert.deepEqual(await readdir(library), ['festival-photo.jpg']);
+    assert.deepEqual(await readFile(path.join(library, uploaded.name)), largeJpeg);
+
     // 3. Optimize Preview keeping JPEG format
     const previewRes = await handleLocalApiRequest(jsonReq('/api/library/files/optimize-preview', 'POST', {
       ids: [uploaded.id],
@@ -132,6 +151,7 @@ if (!shadowUrl || !/shadow/i.test(shadowName) || shadowUrl === configured.url) {
     assert.equal(previewData.items.length, 1);
     assert.equal(previewData.items[0].targetMime, 'image/jpeg');
     assert.ok(previewData.items[0].optimizedBytes < largeJpeg.byteLength);
+    assert.deepEqual(await readFile(path.join(library, uploaded.name)), largeJpeg);
 
     // 4. Apply optimize in-place (keeps same file ID!)
     const optRes = await handleLocalApiRequest(jsonReq('/api/library/files/optimize', 'POST', {
@@ -146,6 +166,11 @@ if (!shadowUrl || !/shadow/i.test(shadowName) || shadowUrl === configured.url) {
     assert.equal(optData.results[0].id, uploaded.id);
     assert.equal(optData.results[0].file.mime, 'image/jpeg');
     assert.ok(optData.results[0].optimizedBytes < largeJpeg.byteLength);
+
+    assert.deepEqual(await readdir(library), ['festival-photo.jpg']);
+    assert.deepEqual(await readdir(path.join(temporaryStorage, '.tmp')), []);
+    assert.equal(await db.mediaVariant.count({ where: { assetId: uploaded.id } }), 0);
+    assert.equal((await readFile(path.join(library, uploaded.name))).length, optData.results[0].optimizedBytes);
 
     // 5. Pro Photo Editor (crop + rotate + save as copy)
     const editRes = await handleLocalApiRequest(jsonReq(`/api/library/files/${uploaded.id}/edit`, 'POST', {
@@ -176,9 +201,9 @@ if (!shadowUrl || !/shadow/i.test(shadowName) || shadowUrl === configured.url) {
     assert.equal(statsRes.status, 200);
     const stats = await statsRes.json();
     assert.ok(stats.totalFiles >= 2);
-    assert.equal(stats.policy.maxFileSizeMb, 0);
+    assert.equal(stats.policy.maxFileSizeMb, 512);
 
-    // 8. Admin-configurable limit enforcement in Site Settings (set 1 MB, verify 2 MB init rejected, restore 0)
+    // Lower per-file limits still apply, while a legacy Unlimited value maps to 512 MB.
     const setLimit = await handleLocalApiRequest(jsonReq('/api/settings/site', 'PUT', {
       contentDensity: 'compact',
       defaultPublishState: 'published',
@@ -197,7 +222,7 @@ if (!shadowUrl || !/shadow/i.test(shadowName) || shadowUrl === configured.url) {
     }));
     assert.equal(rejectedInit.status, 413);
 
-    await handleLocalApiRequest(jsonReq('/api/settings/site', 'PUT', {
+    const restored = await handleLocalApiRequest(jsonReq('/api/settings/site', 'PUT', {
       contentDensity: 'compact',
       defaultPublishState: 'published',
       notificationMode: 'standard',
@@ -206,5 +231,106 @@ if (!shadowUrl || !/shadow/i.test(shadowName) || shadowUrl === configured.url) {
       mediaChunkSizeMb: 8,
       mediaDefaultOptimizeQuality: 82,
     }));
+    assert.equal((await restored.json()).mediaMaxFileSizeMb, 512);
+  });
+
+  test('direct uploads preserve 5, 10 and 20 MB JPEGs and reject files above the hard cap', async () => {
+    const photo = await sharp({ create: { width: 128, height: 128, channels: 3, background: 'orange' } }).jpeg().toBuffer();
+    const mb = 1024 * 1024;
+    for (const size of [5, 10, 20]) {
+      const original = Buffer.alloc(size * mb);
+      photo.copy(original);
+      const response = await handleLocalApiRequest(new Request(`http://127.0.0.1/api/library/files?name=original-${size}.jpg`, {
+        method: 'POST',
+        headers: { host: '127.0.0.1', origin: 'http://127.0.0.1', cookie: adminCookie, 'content-type': 'application/octet-stream' },
+        body: original,
+      }));
+      assert.equal(response.status, 201);
+      const file = await response.json();
+      createdAssetIds.push(file.id);
+      assert.equal(file.bytes, original.byteLength);
+      assert.deepEqual(await readFile(path.join(temporaryStorage, 'library', file.name)), original);
+    }
+    const rejected = await handleLocalApiRequest(jsonReq('/api/library/uploads/init', 'POST', {
+      filename: 'too-big.mp4', totalBytes: 512 * mb + 1,
+    }));
+    assert.equal(rejected.status, 413);
+  });
+
+  test('named folders, legacy migration, sync, conflicts, trash, replace and stable URLs', async () => {
+    const api = async (route, method, value, status = 200) => {
+      const response = await handleLocalApiRequest(jsonReq('/api/library/' + route, method, value));
+      const data = await response.json();
+      assert.equal(response.status, status, JSON.stringify(data));
+      return data;
+    };
+    const library = path.join(temporaryStorage, 'library');
+    const name = 'Festival_' + randomUUID();
+    const folder = await api('folders', 'POST', { name }, 201);
+    createdFolderIds.push(folder.id);
+    const child = await api('folders', 'POST', { name: 'Photos', parentId: folder.id }, 201);
+    createdFolderIds.push(child.id);
+    await api('folders', 'POST', { name: '../escape' }, 400);
+    await api('folders/' + folder.id, 'PATCH', { parentId: child.id }, 409);
+    const photo = await sharp({ create: { width: 60, height: 60, channels: 3, background: 'blue' } }).jpeg().toBuffer();
+    const disk = path.join(library, name, 'Photos');
+    await writeFile(path.join(disk, 'stage.jpg'), photo);
+    const oldId = randomUUID();
+    const legacy = path.join(temporaryStorage, oldId);
+    await mkdir(legacy);
+    await writeFile(path.join(legacy, 'original'), photo);
+    await writeFile(path.join(legacy, 'w320.webp'), photo);
+    await db.mediaAsset.create({ data: {
+      id: oldId, ownerId: adminAccount.id, folderId: child.id, filename: 'legacy.jpg', storageKey: oldId + '/original',
+      contentType: 'image/jpeg', kind: 'IMAGE', state: 'READY', byteSize: BigInt(photo.length),
+      variants: { create: { name: 'w320', storageKey: oldId + '/w320.webp', contentType: 'image/webp', byteSize: BigInt(photo.length) } },
+    } });
+    createdAssetIds.push(oldId);
+    const report = await api('sync', 'POST', {});
+    assert.equal(report.organized, 1);
+    assert.equal(report.imported, 1);
+    assert.equal(existsSync(legacy), false);
+    const file = await db.mediaAsset.findFirstOrThrow({ where: { folderId: child.id, filename: 'stage.jpg' } });
+    createdAssetIds.push(file.id);
+    assert.equal(file.isPublic, false);
+    assert.equal((await api('sync', 'POST', {})).imported, 0);
+    const route = 'files/' + file.id;
+    const duplicate = await api(route + '/copy', 'POST', { folderId: child.id }, 201);
+    createdAssetIds.push(duplicate.id);
+    assert.equal(duplicate.name, 'stage (1).jpg');
+    await api(route, 'PATCH', { name: 'legacy.jpg' }, 409);
+    await api(route, 'PATCH', { name: 'Concert.jpg' });
+    await api('folders/' + folder.id, 'PATCH', { name: name + '_new' });
+    const renamed = path.join(library, name + '_new', 'Photos');
+    assert.deepEqual(await readFile(path.join(renamed, 'Concert.jpg')), photo);
+    await api('folders/' + child.id, 'PATCH', { parentId: null });
+    assert.deepEqual(await readFile(path.join(library, 'Photos', 'Concert.jpg')), photo);
+    await api('folders/' + child.id, 'PATCH', { parentId: folder.id });
+    const content = await handleLocalApiRequest(jsonReq('/api/library/' + route + '/content?variant=w320'));
+    assert.equal(content.status, 200);
+    assert.deepEqual(Buffer.from(await content.arrayBuffer()), photo);
+    await api(route, 'PATCH', { folderId: null });
+    await api(route, 'PATCH', { action: 'trash' });
+    assert.equal(existsSync(path.join(library, 'Concert.jpg')), false);
+    assert.deepEqual(await readFile(path.join(temporaryStorage, '.trash', file.id, 'Concert.jpg')), photo);
+    await api(route, 'PATCH', { action: 'restore' });
+    const optimize = () => api('files/optimize', 'POST', { ids: [file.id], mode: 'replace', format: 'webp', quality: 75 });
+    await writeFile(path.join(library, 'Concert.webp'), 'keep');
+    await optimize();
+    assert.deepEqual(await readFile(path.join(library, 'Concert.jpg')), photo);
+    assert.equal(await readFile(path.join(library, 'Concert.webp'), 'utf8'), 'keep');
+    await rm(path.join(library, 'Concert.webp'));
+    await optimize();
+    assert.deepEqual((await readdir(library)).filter(item => item.startsWith('Concert')), ['Concert.webp']);
+    assert.equal((await sharp(path.join(library, 'Concert.webp')).metadata()).format, 'webp');
+    await api('files/' + duplicate.id, 'PATCH', { action: 'trash' });
+    await api('files/' + duplicate.id, 'DELETE');
+    assert.deepEqual(await readdir(renamed), ['legacy.jpg']);
+    await api('files/' + oldId, 'PATCH', { folderId: null });
+    await api('folders/' + child.id, 'DELETE');
+    assert.equal(existsSync(renamed), false);
+    await api('folders/' + folder.id, 'DELETE');
+    assert.equal(existsSync(path.dirname(renamed)), false);
+    assert.deepEqual(await readdir(path.join(temporaryStorage, '.tmp')), []);
   });
 }

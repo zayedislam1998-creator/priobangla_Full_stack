@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { useDroppable } from '@dnd-kit/core';
 import { ChevronDown, ChevronRight, Folder, FolderOpen, FolderPlus, HardDrive, Layers, Pencil, Trash2 } from 'lucide-react';
 import type { MediaLibraryStats } from '../../../domain/media';
+import { mediaUploadLimitMb } from '../../../domain/media';
 import type { MediaFolder } from '../../../services/mediaService';
 import { formatBytes } from './formatBytes';
 
@@ -221,14 +222,15 @@ export const FolderTreeSidebar: React.FC<SidebarProps> = ({
             <HardDrive size={15} className="text-orange-600" />
             <span>Storage Summary</span>
           </div>
-          <p className="mt-2 text-lg font-black text-slate-900">{formatBytes(stats.totalBytes)}</p>
+          <p className="mt-2 text-lg font-black text-slate-900">{formatBytes(stats.totalBytes + stats.trashBytes)}</p>
+          <p className="text-[11px] text-slate-600">Active {formatBytes(stats.totalBytes)} · Trash {formatBytes(stats.trashBytes)}</p>
           <p className="text-[11px] text-slate-500">
             {stats.totalFiles} files · {stats.photos} photos · {stats.videos} videos
           </p>
           <div className="mt-2.5 flex items-center justify-between border-t border-slate-100 pt-2 text-[11px]">
-            <span className="font-semibold text-slate-500">Upload limit</span>
-            <span className={`rounded-full px-2 py-0.5 font-black ${stats.policy.maxFileSizeMb === 0 ? 'bg-emerald-100 text-emerald-800' : 'bg-orange-100 text-orange-800'}`}>
-              {stats.policy.maxFileSizeMb === 0 ? 'Unlimited' : `${stats.policy.maxFileSizeMb} MB`}
+            <span className="font-semibold text-slate-500">Upload limits</span>
+            <span className="text-right font-semibold text-slate-700">
+              {stats.policy.maxFileSizeMb} MB per file<br />{mediaUploadLimitMb} MB per batch
             </span>
           </div>
         </div>

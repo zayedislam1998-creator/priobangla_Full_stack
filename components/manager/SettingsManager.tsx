@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { Check, Clock3, Edit2, LockKeyhole, Plus, Search, Settings2, ShieldCheck, Trash2, Users, X } from 'lucide-react';
 import type { MembershipPackage, User } from '../../types';
 import { authService } from '../../services/authService';
+import { effectiveMediaFileLimitMb, mediaUploadLimitMb } from '../../domain/media';
 import type { AppRole } from '../../services/authService';
 import {
   adminSettingsService,
@@ -158,26 +159,23 @@ export const SettingsManager: React.FC<Props> = ({ notify }) => {
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
             <h3 className="text-sm font-black text-slate-900">Smart File Manager Policy</h3>
-            <p className="text-xs text-slate-500">Set 0 MB for unlimited file uploads. Files upload sequentially in resilient chunks.</p>
+            <p className="text-xs text-slate-500">Each upload batch can contain up to {mediaUploadLimitMb} MB. Set a lower limit for individual files if needed.</p>
           </div>
-          <span className={`rounded-full px-2.5 py-1 text-[11px] font-black ${(siteSettings.mediaMaxFileSizeMb ?? 0) === 0 ? 'bg-emerald-100 text-emerald-800' : 'bg-orange-100 text-orange-800'}`}>
-            {(siteSettings.mediaMaxFileSizeMb ?? 0) === 0 ? 'Unlimited Mode' : `Limit: ${siteSettings.mediaMaxFileSizeMb} MB`}
-          </span>
         </div>
         <div className="mt-3 grid gap-3 md:grid-cols-3">
           <label className="rounded-xl border border-slate-200 bg-white p-3">
-            <span className="text-xs font-black uppercase tracking-wide text-slate-400">Max File Size (MB, 0 = Unlimited)</span>
-            <input type="number" min={0} max={102400} value={siteSettings.mediaMaxFileSizeMb ?? 0} onChange={event => setSiteSettings(current => ({ ...current, mediaMaxFileSizeMb: Math.max(0, Math.min(102400, Math.round(Number(event.target.value) || 0))) }))} className="mt-2 w-full rounded-lg border border-slate-200 bg-slate-50 p-2 text-sm font-bold" />
+            <span className="text-xs font-black uppercase tracking-wide text-slate-400">Max File Size (MB)</span>
+            <input type="number" min={1} max={mediaUploadLimitMb} value={siteSettings.mediaMaxFileSizeMb ?? mediaUploadLimitMb} onChange={event => setSiteSettings(current => ({ ...current, mediaMaxFileSizeMb: effectiveMediaFileLimitMb(event.target.value) }))} className="mt-2 w-full rounded-lg border border-slate-200 bg-slate-50 p-2 text-sm font-bold" />
             <div className="mt-2 flex flex-wrap gap-1.5">
-              {[{ label: 'Unlimited', value: 0 }, { label: '250 MB', value: 250 }, { label: '1 GB', value: 1024 }, { label: '5 GB', value: 5120 }].map(preset => (
-                <button key={preset.label} type="button" onClick={() => setSiteSettings(current => ({ ...current, mediaMaxFileSizeMb: preset.value }))} className={`rounded-md px-2 py-0.5 text-[11px] font-bold ${(siteSettings.mediaMaxFileSizeMb ?? 0) === preset.value ? 'bg-orange-600 text-white' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'}`}>{preset.label}</button>
+              {[100, 250, mediaUploadLimitMb].map(limit => (
+                <button key={limit} type="button" onClick={() => setSiteSettings(current => ({ ...current, mediaMaxFileSizeMb: limit }))} className={`rounded-md px-2 py-0.5 text-[11px] font-bold ${effectiveMediaFileLimitMb(siteSettings.mediaMaxFileSizeMb) === limit ? 'bg-orange-600 text-white' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'}`}>{limit} MB</button>
               ))}
             </div>
           </label>
           <label className="rounded-xl border border-slate-200 bg-white p-3">
             <span className="text-xs font-black uppercase tracking-wide text-slate-400">Upload Chunk Size (MB)</span>
             <input type="number" min={1} max={50} value={siteSettings.mediaChunkSizeMb ?? 8} onChange={event => setSiteSettings(current => ({ ...current, mediaChunkSizeMb: Math.max(1, Math.min(50, Math.round(Number(event.target.value) || 8))) }))} className="mt-2 w-full rounded-lg border border-slate-200 bg-slate-50 p-2 text-sm font-bold" />
-            <p className="mt-1.5 text-[11px] text-slate-500">Each file streams in chunks of this size (1–50 MB).</p>
+            <p className="mt-1.5 text-[11px] text-slate-500">Starting chunk size for large uploads (1–50 MB).</p>
           </label>
           <label className="rounded-xl border border-slate-200 bg-white p-3">
             <span className="text-xs font-black uppercase tracking-wide text-slate-400">Default Optimizer Quality (%)</span>

@@ -1,3 +1,6 @@
+import { createReadStream } from 'node:fs';
+import { syncLibrary } from './media-sync.ts';
+import { folderKey, removeFolder, renameTree, treeWrite } from './media-tree.ts';
 import { stat } from 'node:fs/promises';
 import { PassThrough, Readable } from 'node:stream';
 import { ZipArchive } from 'archiver';
@@ -121,7 +124,7 @@ async function files(req: Request, url: URL, segments: string[], adminId?: strin
 
   if (method === 'POST' && !rawId && adminId) {
     const policy = await getMediaPolicy();
-    const limitBytes = policy.maxFileSizeMb > 0 ? policy.maxFileSizeMb * 1024 * 1024 : Number.POSITIVE_INFINITY;
+    const limitBytes = policy.maxFileSizeMb * 1024 * 1024;
     const length = Number(req.headers.get('content-length'));
     if (Number.isFinite(length) && length > limitBytes) {
       throw new MediaError(413, `File exceeds your configured limit of ${policy.maxFileSizeMb} MB.`);
@@ -145,6 +148,7 @@ async function files(req: Request, url: URL, segments: string[], adminId?: strin
       const byId = new Map(assets.map(item => [item.id, item]));
       const items = [];
       for (const fileId of ids) {
+        if (req.signal.aborted) break;
         const asset = byId.get(fileId);
         if (!asset) continue;
         try {
@@ -303,6 +307,12 @@ async function files(req: Request, url: URL, segments: string[], adminId?: strin
     await deleteAsset(assetId);
     return json(200, null);
   }
+  if (method === 'POST' && command === 'copy') {
+    const file = await db.mediaAsset.findFirstOrThrow({ where: { id: assetId, state: 'READY' } });
+    const input = await body(req);
+    const result = await storeUpload(createReadStream(storePath(file.storageKey)), file.filename, optionalId(input.folderId), adminId);
+    return json(201, fileRecord(result.asset));
+  }
   if (method === 'POST' && command === 'edit') {
     const input = await body(req);
     const file = await db.mediaAsset.findFirst({ where: { id: assetId, state: 'READY', kind: 'IMAGE' } });
@@ -396,23 +406,35 @@ async function folders(req: Request, url: URL, rawId?: string): Promise<Response
   if (req.method === 'POST' && !rawId) {
     const value = await body(req);
     const parentId = optionalId(value.parentId);
-    const folder = await db.$transaction(async tx => {
+    const folder = await treeWrite(async (tx, changes) => {
       await lockFolder(tx, parentId);
-      return tx.mediaFolder.create({ data: { ...folderName(value.name), parentId } });
+      const data = folderName(value.name);
+      if (await tx.mediaFolder.findFirst({ where: { parentId, name: data.name } })) {
+        throw new MediaError(409, 'A folder with this name already exists.');
+      }
+      const created = await tx.mediaFolder.create({ data: { ...data, parentId } });
+      await changes.ensure(await folderKey(tx, created.id));
+      return created;
     });
     return json(201, folderRecord(folder));
   }
   const folderId = id(rawId);
   if (req.method === 'PATCH') {
     const value = await body(req);
-    const folder = await db.$transaction(async tx => {
+    const folder = await treeWrite(async (tx, changes) => {
       await lockFolder(tx, folderId);
-      return tx.mediaFolder.update({ where: { id: folderId }, data: folderName(value.name) });
+      const before = await folderKey(tx, folderId);
+      const data = value.name === undefined ? {} : folderName(value.name);
+      const parentId = value.parentId === undefined ? undefined : optionalId(value.parentId);
+      if (parentId !== undefined) await lockFolder(tx, parentId);
+      const updated = await tx.mediaFolder.update({ where: { id: folderId }, data: { ...data, parentId } });
+      await renameTree(tx, changes, before, await folderKey(tx, folderId));
+      return updated;
     });
     return json(200, folderRecord(folder));
   }
   if (req.method === 'DELETE') {
-    await db.$transaction(async tx => {
+    await treeWrite(async (tx, changes) => {
       await lockFolder(tx, folderId);
       const activeFiles = await tx.mediaAsset.count({ where: { folderId, state: { not: 'TRASHED' } } });
       const subfolders = await tx.mediaFolder.count({ where: { parentId: folderId, trashedAt: null } });
@@ -421,6 +443,7 @@ async function folders(req: Request, url: URL, rawId?: string): Promise<Response
       }
       // Detach trashed records from the folder so deleting an empty folder succeeds cleanly.
       await tx.mediaAsset.updateMany({ where: { folderId, state: 'TRASHED' }, data: { folderId: null } });
+      await removeFolder(changes, await folderKey(tx, folderId));
       await tx.mediaFolder.delete({ where: { id: folderId } });
     });
     return json(200, null);
@@ -494,6 +517,10 @@ export async function handleLibrary(req: Request): Promise<Response> {
     if (section === 'files') return await files(req, url, segments, staffId);
     if (section === 'albums') return await albums(req, url, segments, staffId);
     if (!staffId) throw new MediaError(401, 'Sign in as an administrator.');
+    if (section === 'sync' && !segments.length && req.method === 'POST') {
+      if (actor?.role !== 'Administrator') throw new MediaError(403, 'Administrator access required.');
+      return json(200, await syncLibrary(staffId));
+    }
     if (section === 'stats' && !segments.length && req.method === 'GET') return json(200, await libraryStats());
     if (section === 'uploads') return await uploads(req, url, segments, staffId);
     if (section === 'folders') return await folders(req, url, segments[0]);
@@ -516,6 +543,9 @@ export async function handleLibrary(req: Request): Promise<Response> {
   } catch (error) {
     if (error instanceof MediaError) return json(error.status, { error: error.message });
     const code = (error as { code?: string }).code;
+    if (code === 'ENOTEMPTY' || code === 'EEXIST') return json(409, { error: 'Folder is not empty or the name is already in use.' });
+    if (code === 'EACCES' || code === 'EROFS') return json(503, { error: 'Media storage is not writable. Check MEDIA_STORAGE_DIR permissions.' });
+    if (code === 'ENOSPC' || code === 'EDQUOT') return json(507, { error: 'Media storage is full.' });
     if (code === 'P2002') return json(409, { error: 'A record with this name already exists.' });
     if (code === 'P2003' || code === 'P2014') return json(409, { error: 'This record is still in use.' });
     if (code === 'P2025') return json(404, { error: 'The record was not found.' });

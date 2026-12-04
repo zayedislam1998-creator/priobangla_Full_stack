@@ -1,16 +1,19 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { createReadStream, createWriteStream } from 'node:fs';
-import { copyFile, mkdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import { fileTypeFromFile } from 'file-type';
 import sharp, { type Sharp } from 'sharp';
+import { effectiveMediaFileLimitMb, mediaUploadLimitMb } from '../domain/media.ts';
 import type { ImageEditOptions, MediaPolicy, OptimizeFormat, OptimizeOptions, OptimizePreviewItem } from '../domain/media';
 import { getDatabase } from './database.ts';
 import { MediaError } from './media-http.ts';
 
-export const uploadLimit = 150 * 1024 * 1024;
+import { diskName, folderKey, storageRoot, storePath, treeWrite } from './media-tree.ts';
+export { storageRoot, storePath } from './media-tree.ts';
+
 export const importLimit = 20 * 1024 * 1024;
 const images = new Set(['image/jpeg', 'image/png', 'image/webp', 'image/gif', 'image/avif']);
 const videos = new Set(['video/mp4', 'video/webm', 'video/quicktime']);
@@ -24,39 +27,15 @@ export async function getMediaPolicy(): Promise<MediaPolicy> {
   try {
     const row = await getDatabase().siteSetting.findUnique({ where: { key: 'admin' }, select: { value: true } });
     const value = (row?.value && typeof row.value === 'object' && !Array.isArray(row.value)) ? row.value as Record<string, unknown> : {};
-    const maxFileSizeMb = Number.isInteger(Number(value.mediaMaxFileSizeMb)) && Number(value.mediaMaxFileSizeMb) >= 0
-      ? Number(value.mediaMaxFileSizeMb) : 0;
+    const maxFileSizeMb = effectiveMediaFileLimitMb(value.mediaMaxFileSizeMb);
     const chunkSizeMb = Number.isInteger(Number(value.mediaChunkSizeMb)) && Number(value.mediaChunkSizeMb) >= 1 && Number(value.mediaChunkSizeMb) <= 50
       ? Number(value.mediaChunkSizeMb) : 8;
     const defaultOptimizeQuality = Number.isInteger(Number(value.mediaDefaultOptimizeQuality)) && Number(value.mediaDefaultOptimizeQuality) >= 10 && Number(value.mediaDefaultOptimizeQuality) <= 100
       ? Number(value.mediaDefaultOptimizeQuality) : 82;
     return { maxFileSizeMb, chunkSizeMb, defaultOptimizeQuality };
   } catch {
-    return { maxFileSizeMb: 0, chunkSizeMb: 8, defaultOptimizeQuality: 82 };
+    return { maxFileSizeMb: mediaUploadLimitMb, chunkSizeMb: 8, defaultOptimizeQuality: 82 };
   }
-}
-
-export function storageRoot() {
-  const configured = process.env.MEDIA_STORAGE_DIR;
-  if (!configured && process.env.NODE_ENV === 'production') {
-    throw new Error('MEDIA_STORAGE_DIR must point to a persistent directory outside the application.');
-  }
-  const root = path.resolve(configured || '.media-data');
-  if (configured) {
-    const relative = path.relative(process.cwd(), root);
-    const outsideApplication = path.isAbsolute(relative) || relative === '..' || relative.startsWith('..' + path.sep);
-    if (!path.isAbsolute(configured) || !outsideApplication) {
-      throw new Error('MEDIA_STORAGE_DIR must be an absolute directory outside the application.');
-    }
-  }
-  return root;
-}
-
-export function storePath(key: string) {
-  if (!/^[0-9a-f-]{36}\/(original|w320\.webp|w640\.webp|w1280\.webp)$/.test(key)) {
-    throw new Error('Invalid storage key.');
-  }
-  return path.join(storageRoot(), key);
 }
 
 function chunkSessionDir(uploadId: string) {
@@ -69,16 +48,6 @@ function chunkSessionDir(uploadId: string) {
 export function cleanFilename(name: string) {
   const clean = name.split(/[\\/]/).at(-1)?.replace(/[\u0000-\u001f\u007f]/g, '').trim().slice(0, 240);
   return clean && clean !== '.' && clean !== '..' ? clean : 'untitled';
-}
-
-async function moveFileSafely(from: string, to: string) {
-  await mkdir(path.dirname(to), { recursive: true });
-  try {
-    await rename(from, to);
-  } catch {
-    await copyFile(from, to);
-    await rm(from, { force: true }).catch(() => {});
-  }
 }
 
 async function hashFile(filePath: string) {
@@ -105,6 +74,7 @@ async function ingestStoredFile(params: {
   imageOnly?: boolean;
   bytes: number;
   digest: string;
+  existingKey?: string;
 }) {
   const { sourcePath, filename, folderId, ownerId, imageOnly = false, bytes, digest } = params;
   const detected = await fileTypeFromFile(sourcePath).catch(() => undefined);
@@ -120,46 +90,42 @@ async function ingestStoredFile(params: {
   }
 
   const id = randomUUID();
-  const storageKey = id + '/original';
-  const original = storePath(storageKey);
-  const directory = path.dirname(original);
-  let saved = false;
-
-  try {
-    await mkdir(directory, { recursive: true });
-    if (images.has(mime)) await validateImageFile(sourcePath);
-    await moveFileSafely(sourcePath, original);
-
-    const result = await getDatabase().$transaction(async tx => {
-      if (folderId) {
-        const folders = await tx.$queryRaw<{ id: string }[]>`SELECT id FROM "MediaFolder" WHERE id = ${folderId}::uuid AND "trashedAt" IS NULL FOR UPDATE`;
-        if (!folders.length) throw new MediaError(404, 'Destination folder no longer exists.');
-      }
-      if (imageOnly) {
-        const scope = (folderId ?? 'root') + ':' + digest;
-        await tx.$queryRaw`SELECT 1 AS locked FROM pg_advisory_xact_lock(hashtextextended(${scope}, 0))`;
-        const existing = await tx.mediaAsset.findFirst({
-          where: { folderId, checksum: digest, state: 'READY' }, include: { variants: true },
-        });
-        if (existing) return { asset: existing, duplicate: true };
-      }
-      const asset = await tx.mediaAsset.create({
-        data: {
-          id, storageKey, filename: cleanFilename(filename), folderId, ownerId,
-          kind: images.has(mime) ? 'IMAGE' : videos.has(mime) ? 'VIDEO' : 'OTHER',
-          contentType: mime, state: 'READY', checksum: digest, byteSize: BigInt(bytes),
-        },
+  if (images.has(mime)) await validateImageFile(sourcePath);
+  return treeWrite(async (tx, changes) => {
+    if (imageOnly) {
+      const existing = await tx.mediaAsset.findFirst({
+        where: { folderId, checksum: digest, state: 'READY' }, include: { variants: true },
       });
-      return {
-        asset: await tx.mediaAsset.findUniqueOrThrow({ where: { id: asset.id }, include: { variants: true } }),
-        duplicate: false,
-      };
+      if (existing) return { asset: existing, duplicate: true };
+    }
+    if (params.existingKey) {
+      const expected = (await folderKey(tx, folderId)) + '/' + diskName(filename);
+      const info = await stat(storePath(expected));
+      if (expected !== params.existingKey || !info.isFile() || info.nlink !== 1 || info.size !== bytes || await hashFile(sourcePath) !== digest) {
+        throw new MediaError(409, 'The file changed during import.');
+      }
+    }
+    const location = await changes.place(tx, sourcePath, folderId, cleanFilename(filename), undefined, !params.existingKey);
+    const asset = await tx.mediaAsset.create({
+      data: {
+        id, ...location, folderId, ownerId,
+        kind: images.has(mime) ? 'IMAGE' : videos.has(mime) ? 'VIDEO' : 'OTHER',
+        contentType: mime, state: 'READY', checksum: digest, byteSize: BigInt(bytes),
+      },
+      include: { variants: true },
     });
-    saved = !result.duplicate;
-    return result;
-  } finally {
-    if (!saved) await rm(directory, { recursive: true, force: true, maxRetries: 4, retryDelay: 100 }).catch(() => {});
+    return { asset, duplicate: false };
+  });
+}
+
+export async function registerDiskFile(key: string, folderId: string | null, ownerId: string, limit: number) {
+  const sourcePath = storePath(key);
+  const filename = path.basename(sourcePath);
+  const info = await stat(sourcePath);
+  if (!info.isFile() || info.nlink !== 1 || info.size < 1 || info.size > limit || cleanFilename(filename) !== filename) {
+    throw new MediaError(400, 'Unsupported file name, size or type.');
   }
+  return ingestStoredFile({ sourcePath, filename, folderId, ownerId, bytes: info.size, digest: await hashFile(sourcePath), existingKey: key });
 }
 
 export async function storeUpload(
@@ -169,9 +135,9 @@ export async function storeUpload(
     if (imageOnly) stream.destroy();
     throw new MediaError(429, 'Too many simultaneous uploads. Retry shortly.');
   }
-  activeUploads++;
   const tempDir = path.join(storageRoot(), '.tmp');
   const tempPath = path.join(tempDir, randomUUID());
+  activeUploads++;
 
   try {
     if (folderId && !await getDatabase().mediaFolder.findFirst({ where: { id: folderId, trashedAt: null }, select: { id: true } })) {
@@ -180,7 +146,7 @@ export async function storeUpload(
     const policy = await getMediaPolicy();
     const limit = imageOnly
       ? importLimit
-      : (policy.maxFileSizeMb > 0 ? policy.maxFileSizeMb * 1024 * 1024 : Number.POSITIVE_INFINITY);
+      : policy.maxFileSizeMb * 1024 * 1024;
 
     await mkdir(tempDir, { recursive: true });
     const checksum = createHash('sha256');
@@ -230,12 +196,12 @@ interface ChunkUploadMeta {
 }
 
 export async function initChunkUpload(filename: string, folderId: string | null, totalBytes: number, ownerId: string) {
-  if (!Number.isFinite(totalBytes) || totalBytes <= 0) throw new MediaError(400, 'Invalid file size.');
+  if (!Number.isSafeInteger(totalBytes) || totalBytes <= 0) throw new MediaError(400, 'Invalid file size.');
   if (folderId && !await getDatabase().mediaFolder.findFirst({ where: { id: folderId, trashedAt: null }, select: { id: true } })) {
     throw new MediaError(404, 'Destination folder no longer exists.');
   }
   const policy = await getMediaPolicy();
-  const limitBytes = policy.maxFileSizeMb > 0 ? policy.maxFileSizeMb * 1024 * 1024 : Number.POSITIVE_INFINITY;
+  const limitBytes = policy.maxFileSizeMb * 1024 * 1024;
   if (totalBytes > limitBytes) {
     throw new MediaError(413, `File exceeds your configured limit of ${policy.maxFileSizeMb} MB.`);
   }
@@ -250,8 +216,13 @@ export async function initChunkUpload(filename: string, folderId: string | null,
     totalBytes,
     createdAt: new Date().toISOString(),
   };
-  await writeFile(path.join(dir, 'meta.json'), JSON.stringify(meta), 'utf8');
-  await writeFile(path.join(dir, 'data.part'), Buffer.alloc(0));
+  try {
+    await writeFile(path.join(dir, 'meta.json'), JSON.stringify(meta), 'utf8');
+    await writeFile(path.join(dir, 'data.part'), Buffer.alloc(0));
+  } catch (error) {
+    await rm(dir, { recursive: true, force: true });
+    throw error;
+  }
   return { uploadId, chunkSizeBytes: policy.chunkSizeMb * 1024 * 1024, maxFileSizeMb: policy.maxFileSizeMb };
 }
 
@@ -272,7 +243,7 @@ export async function writeUploadChunk(uploadId: string, ownerId: string, offset
     throw new MediaError(409, `Expected chunk offset ${current.size}, got ${offset}.`);
   }
   const policy = await getMediaPolicy();
-  const limitBytes = policy.maxFileSizeMb > 0 ? policy.maxFileSizeMb * 1024 * 1024 : Number.POSITIVE_INFINITY;
+  const limitBytes = policy.maxFileSizeMb * 1024 * 1024;
   let received = current.size;
   async function* bounded() {
     for await (const chunk of stream.iterator({ destroyOnReturn: false })) {
@@ -369,12 +340,18 @@ function buildOptimizePipeline(originalPath: string, currentMime: string, option
   return { pipeline: encodeSharpOutput(instance, targetMime, options.quality), targetMime };
 }
 
+async function optimizationMetadata(originalPath: string) {
+  const metadata = await sharp(originalPath, sharpOptions).metadata();
+  if ((metadata.pages ?? 1) > 1) throw new MediaError(422, 'Animated images are kept in their original form.');
+  return metadata;
+}
+
 export async function previewOptimizeAsset(
-  asset: { id: string; filename: string; storageKey: string; contentType: string; byteSize: bigint },
+  asset: { id: string; checksum: string | null; filename: string; storageKey: string; contentType: string; byteSize: bigint },
   options: OptimizeOptions,
 ): Promise<OptimizePreviewItem> {
   const originalPath = storePath(asset.storageKey);
-  const metadata = await sharp(originalPath, sharpOptions).metadata();
+  const metadata = await optimizationMetadata(originalPath);
   const currentWidth = metadata.width ?? 0;
   const currentHeight = metadata.height ?? 0;
   const currentBytes = Number(asset.byteSize);
@@ -401,6 +378,8 @@ export async function previewOptimizeAsset(
 
 async function replaceAssetInPlace(
   assetId: string,
+  expectedKey: string,
+  expectedChecksum: string | null,
   stagedDir: string,
   stagedOriginal: string,
   nextFilename: string,
@@ -408,50 +387,34 @@ async function replaceAssetInPlace(
   bytes: number,
   digest: string,
 ) {
-  const directory = path.join(storageRoot(), assetId);
-  const backupDir = directory + '.replacing-' + randomUUID();
-  let dbCommitted = false;
-
-  const updated = await getDatabase().$transaction(async tx => {
-    const rows = await tx.$queryRaw<{ id: string }[]>`SELECT id FROM "MediaAsset" WHERE id = ${assetId}::uuid FOR UPDATE`;
-    if (!rows.length) throw new MediaError(404, 'File was not found.');
-    await tx.mediaVariant.deleteMany({ where: { assetId } });
-    const result = await tx.mediaAsset.update({
-      where: { id: assetId },
-      data: {
-        filename: cleanFilename(nextFilename),
-        contentType: nextMime,
-        byteSize: BigInt(bytes),
-        checksum: digest,
-      },
-      include: { variants: true },
-    });
-    dbCommitted = true;
-    return result;
-  });
-
-  if (dbCommitted) {
-    if (await stat(directory).catch(() => null)) await rename(directory, backupDir);
-    try {
-      await rename(stagedDir, directory);
-      await rm(backupDir, { recursive: true, force: true, maxRetries: 4, retryDelay: 100 }).catch(() => {});
-    } catch (error) {
-      if (await stat(backupDir).catch(() => null) && !await stat(directory).catch(() => null)) {
-        await rename(backupDir, directory).catch(() => {});
+  try {
+    return await treeWrite(async (tx, changes) => {
+      const current = await tx.mediaAsset.findUniqueOrThrow({ where: { id: assetId } });
+      if (current.state !== 'READY' || current.storageKey !== expectedKey || current.checksum !== expectedChecksum) {
+        throw new MediaError(409, 'File changed. Refresh before editing again.');
       }
-      throw error;
-    }
+      await changes.discard(current.storageKey);
+      await changes.retireVariants(tx, assetId);
+      const location = await changes.place(tx, stagedOriginal, current.folderId, cleanFilename(nextFilename));
+      return tx.mediaAsset.update({
+        where: { id: assetId },
+        data: { ...location, contentType: nextMime, byteSize: BigInt(bytes), checksum: digest },
+        include: { variants: true },
+      });
+    });
+  } finally {
+    await rm(stagedDir, { recursive: true, force: true });
   }
-  return updated;
 }
 
 export async function applyOptimizeAsset(
-  asset: { id: string; filename: string; storageKey: string; contentType: string; byteSize: bigint; folderId: string | null },
+  asset: { id: string; checksum: string | null; filename: string; storageKey: string; contentType: string; byteSize: bigint; folderId: string | null },
   ownerId: string,
   options: OptimizeOptions,
   mode: 'replace' | 'copy',
 ) {
   const originalPath = storePath(asset.storageKey);
+  await optimizationMetadata(originalPath);
   const { pipeline: encoded, targetMime } = buildOptimizePipeline(originalPath, asset.contentType, options);
   const nextName = replaceExtension(asset.filename, targetMime, asset.contentType);
 
@@ -462,7 +425,7 @@ export async function applyOptimizeAsset(
     try {
       const info = await encoded.toFile(stagedOriginal);
       const digest = await hashFile(stagedOriginal);
-      return await replaceAssetInPlace(asset.id, stagedDir, stagedOriginal, nextName, targetMime, info.size, digest);
+      return await replaceAssetInPlace(asset.id, asset.storageKey, asset.checksum, stagedDir, stagedOriginal, nextName, targetMime, info.size, digest);
     } catch (error) {
       await rm(stagedDir, { recursive: true, force: true }).catch(() => {});
       throw error;
@@ -491,7 +454,7 @@ export async function applyOptimizeAsset(
 }
 
 export async function editImageAdvanced(
-  asset: { id: string; storageKey: string; filename: string; contentType: string; folderId: string | null },
+  asset: { id: string; checksum: string | null; storageKey: string; filename: string; contentType: string; folderId: string | null },
   ownerId: string,
   options: ImageEditOptions,
 ) {
@@ -555,7 +518,7 @@ export async function editImageAdvanced(
     try {
       const info = await encoded.toFile(stagedOriginal);
       const digest = await hashFile(stagedOriginal);
-      return await replaceAssetInPlace(asset.id, stagedDir, stagedOriginal, nextName, targetMime, info.size, digest);
+      return await replaceAssetInPlace(asset.id, asset.storageKey, asset.checksum, stagedDir, stagedOriginal, nextName, targetMime, info.size, digest);
     } catch (error) {
       await rm(stagedDir, { recursive: true, force: true }).catch(() => {});
       throw error;
@@ -593,16 +556,6 @@ export async function makeImageCopy(key: string, name: string, folderId: string 
     input.resize({ width: side, height: side, fit: 'cover' });
   }
   return storeUpload(input.webp({ quality: 90 }), name.replace(/\.[^.]+$/, '') + '-edited.webp', folderId, ownerId);
-}
-
-export async function stageAssetDeletion(storageKey: string) {
-  const directory = path.dirname(storePath(storageKey));
-  const quarantine = directory + '.deleting';
-  if (await stat(directory).catch(() => null)) await rename(directory, quarantine);
-  return {
-    async undo() { if (await stat(quarantine).catch(() => null)) await rename(quarantine, directory); },
-    async commit() { await rm(quarantine, { recursive: true, force: true, maxRetries: 4, retryDelay: 100 }); },
-  };
 }
 
 export async function streamFile(req: Request, asset: { storageKey: string; contentType: string }, filename: string, download: boolean): Promise<Response> {

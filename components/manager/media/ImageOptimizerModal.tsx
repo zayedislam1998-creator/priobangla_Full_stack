@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { CheckCircle2, Loader2, Sparkles, Trash2, X } from 'lucide-react';
 import type { OptimizeApplyResult, OptimizeFormat, OptimizeMode, OptimizeOptions, OptimizePreviewItem } from '../../../domain/media';
 import { mediaService, type MediaFile } from '../../../services/mediaService';
@@ -12,11 +12,12 @@ interface Props {
 }
 
 type PresetId = 'light' | 'balanced' | 'compact' | 'custom';
+const analysisBatchSize = 4;
 
 const presets: Array<{ id: PresetId; label: string; detail: string; options: OptimizeOptions }> = [
   {
     id: 'light',
-    label: 'Lossless Light',
+    label: 'Light',
     detail: '92% quality · Original dimensions · Minimal loss',
     options: { quality: 92, maxWidth: 0, format: 'keep', stripMetadata: true },
   },
@@ -35,7 +36,7 @@ const presets: Array<{ id: PresetId; label: string; detail: string; options: Opt
 ];
 
 export const ImageOptimizerModal: React.FC<Props> = ({ files, defaultQuality = 82, onClose, onComplete }) => {
-  const photos = useMemo(() => files.filter(file => file.type === 'photo').slice(0, 50), [files]);
+  const photos = useMemo(() => files.filter(file => file.type === 'photo'), [files]);
   const [preset, setPreset] = useState<PresetId>('balanced');
   const [options, setOptions] = useState<OptimizeOptions>({
     quality: defaultQuality,
@@ -50,26 +51,51 @@ export const ImageOptimizerModal: React.FC<Props> = ({ files, defaultQuality = 8
   const [previews, setPreviews] = useState<OptimizePreviewItem[]>([]);
   const [results, setResults] = useState<OptimizeApplyResult[] | null>(null);
   const [error, setError] = useState('');
+  const previewRequest = useRef<AbortController | null>(null);
 
   const ids = useMemo(() => photos.map(photo => photo.id), [photos]);
+  const candidates = previews.filter(item => !item.error && item.savedBytes > 0).map(item => item.id);
 
   const runPreview = async (nextOptions = options) => {
     if (!ids.length) return;
+    previewRequest.current?.abort();
+    const request = new AbortController();
+    previewRequest.current = request;
     setPreviewing(true);
+    setPreviews([]);
+    setResults(null);
     setError('');
     try {
-      const response = await mediaService.previewOptimize(ids, nextOptions);
-      setPreviews(response.items);
+      const items: OptimizePreviewItem[] = [];
+      for (let offset = 0; offset < ids.length; offset += analysisBatchSize) {
+        const response = await mediaService.previewOptimize(ids.slice(offset, offset + analysisBatchSize), nextOptions, request.signal);
+        if (request.signal.aborted) return;
+        items.push(...response.items);
+        setPreviews([...items]);
+      }
     } catch (cause) {
-      setError((cause as Error).message);
+      if (!request.signal.aborted) setError((cause as Error).message);
     } finally {
-      setPreviewing(false);
+      if (previewRequest.current === request) {
+        previewRequest.current = null;
+        setPreviewing(false);
+      }
     }
   };
 
   useEffect(() => {
     void runPreview(options);
+    return () => previewRequest.current?.abort();
   }, [ids.join(',')]);
+
+  const changeOptions = (changes: Partial<OptimizeOptions>) => {
+    previewRequest.current?.abort();
+    setPreset('custom');
+    setPreviews([]);
+    setResults(null);
+    setError('');
+    setOptions(current => ({ ...current, ...changes }));
+  };
 
   const choosePreset = (id: PresetId) => {
     setPreset(id);
@@ -89,17 +115,22 @@ export const ImageOptimizerModal: React.FC<Props> = ({ files, defaultQuality = 8
   }, [previews]);
 
   const applyOptimization = async () => {
-    if (!ids.length) return;
+    if (!candidates.length || previewing || applying) return;
     setApplying(true);
     setError('');
+    const applied: OptimizeApplyResult[] = [];
     try {
-      const response = await mediaService.optimizeFiles(ids, options, mode, mode === 'copy' && deleteOriginals);
-      setResults(response.results);
-      const savedTotal = response.results.reduce((sum, item) => sum + Math.max(0, item.savedBytes), 0);
-      onComplete(`Optimized ${response.results.filter(item => !item.error).length} image(s), saved ${formatBytes(savedTotal)}.`);
+      for (let offset = 0; offset < candidates.length; offset += analysisBatchSize) {
+        const batch = candidates.slice(offset, offset + analysisBatchSize);
+        const response = await mediaService.optimizeFiles(batch, options, mode, mode === 'copy' && deleteOriginals);
+        applied.push(...response.results);
+      }
     } catch (cause) {
       setError((cause as Error).message);
     } finally {
+      if (applied.length) setResults(applied);
+      const saved = applied.filter(item => !item.error);
+      if (saved.length) onComplete(`Optimized ${saved.length} image(s), saved ${formatBytes(saved.reduce((sum, item) => sum + item.savedBytes, 0))}.`);
       setApplying(false);
     }
   };
@@ -115,11 +146,11 @@ export const ImageOptimizerModal: React.FC<Props> = ({ files, defaultQuality = 8
             <div>
               <h2 className="text-lg font-black text-slate-900">Smart Image Optimizer</h2>
               <p className="text-xs text-slate-500">
-                Save only the single format and size you choose (no extra variant copies). Analyzing {photos.length} image(s).
+                {photos.length} image(s) · Review potential savings before saving changes.
               </p>
             </div>
           </div>
-          <button type="button" onClick={onClose} aria-label="Close optimizer" className="rounded-xl p-2 text-slate-500 hover:bg-slate-200">
+          <button type="button" onClick={onClose} disabled={applying} aria-label="Close optimizer" className="rounded-xl p-2 text-slate-500 hover:bg-slate-200 disabled:opacity-50">
             <X size={18} />
           </button>
         </header>
@@ -138,6 +169,7 @@ export const ImageOptimizerModal: React.FC<Props> = ({ files, defaultQuality = 8
                   <button
                     key={item.id}
                     type="button"
+                    disabled={applying}
                     onClick={() => choosePreset(item.id)}
                     className={`rounded-2xl border p-3.5 text-left transition ${
                       preset === item.id ? 'border-orange-500 bg-orange-50 ring-2 ring-orange-200' : 'border-slate-200 bg-white hover:border-slate-300'
@@ -149,7 +181,7 @@ export const ImageOptimizerModal: React.FC<Props> = ({ files, defaultQuality = 8
                 ))}
               </div>
 
-              <div className="grid gap-3 rounded-2xl border border-slate-200 bg-slate-50 p-4 sm:grid-cols-4">
+              <fieldset disabled={applying} className="grid gap-3 rounded-2xl border border-slate-200 bg-slate-50 p-4 sm:grid-cols-4">
                 <label className="text-xs font-bold text-slate-700">
                   Quality ({options.quality}%)
                   <input
@@ -157,10 +189,7 @@ export const ImageOptimizerModal: React.FC<Props> = ({ files, defaultQuality = 8
                     min={10}
                     max={100}
                     value={options.quality}
-                    onChange={event => {
-                      setPreset('custom');
-                      setOptions(current => ({ ...current, quality: Number(event.target.value) }));
-                    }}
+                    onChange={event => changeOptions({ quality: Number(event.target.value) })}
                     className="mt-2 w-full accent-orange-600"
                   />
                 </label>
@@ -169,14 +198,12 @@ export const ImageOptimizerModal: React.FC<Props> = ({ files, defaultQuality = 8
                   Max Width
                   <select
                     value={options.maxWidth}
-                    onChange={event => {
-                      setPreset('custom');
-                      setOptions(current => ({ ...current, maxWidth: Number(event.target.value) }));
-                    }}
+                    onChange={event => changeOptions({ maxWidth: Number(event.target.value) })}
                     className="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-bold"
                   >
                     <option value={0}>Keep original</option>
                     <option value={2560}>2560 px (2.5K)</option>
+                    <option value={2048}>2048 px</option>
                     <option value={1920}>1920 px (Full HD)</option>
                     <option value={1440}>1440 px</option>
                     <option value={1280}>1280 px</option>
@@ -187,10 +214,7 @@ export const ImageOptimizerModal: React.FC<Props> = ({ files, defaultQuality = 8
                   Output Format
                   <select
                     value={options.format}
-                    onChange={event => {
-                      setPreset('custom');
-                      setOptions(current => ({ ...current, format: event.target.value as OptimizeFormat }));
-                    }}
+                    onChange={event => changeOptions({ format: event.target.value as OptimizeFormat })}
                     className="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-bold"
                   >
                     <option value="keep">Keep original (JPEG / PNG)</option>
@@ -206,10 +230,7 @@ export const ImageOptimizerModal: React.FC<Props> = ({ files, defaultQuality = 8
                     <input
                       type="checkbox"
                       checked={options.stripMetadata !== false}
-                      onChange={event => {
-                        setPreset('custom');
-                        setOptions(current => ({ ...current, stripMetadata: event.target.checked }));
-                      }}
+                      onChange={event => changeOptions({ stripMetadata: event.target.checked })}
                     />
                     Strip camera EXIF
                   </label>
@@ -222,9 +243,9 @@ export const ImageOptimizerModal: React.FC<Props> = ({ files, defaultQuality = 8
                     {previewing ? 'Analyzing…' : 'Preview savings'}
                   </button>
                 </div>
-              </div>
+              </fieldset>
 
-              <div className="rounded-2xl border border-slate-200 bg-white p-4">
+              <fieldset disabled={applying} className="rounded-2xl border border-slate-200 bg-white p-4">
                 <p className="text-xs font-black uppercase tracking-wider text-slate-400">Save Mode</p>
                 <div className="mt-2.5 grid gap-3 sm:grid-cols-2">
                   <label className={`flex cursor-pointer items-start gap-2.5 rounded-xl border p-3 ${mode === 'replace' ? 'border-orange-500 bg-orange-50/70' : 'border-slate-200'}`}>
@@ -248,7 +269,7 @@ export const ImageOptimizerModal: React.FC<Props> = ({ files, defaultQuality = 8
                     <Trash2 size={14} /> Delete old unoptimized originals automatically (only if not referenced in posts/projects)
                   </label>
                 )}
-              </div>
+              </fieldset>
 
               {error && <p role="alert" className="rounded-xl bg-rose-50 p-3 text-xs font-bold text-rose-700">{error}</p>}
 
@@ -279,7 +300,7 @@ export const ImageOptimizerModal: React.FC<Props> = ({ files, defaultQuality = 8
                   <div className="flex flex-wrap items-center justify-between gap-2 bg-slate-900 px-4 py-2.5 text-xs text-white">
                     <span className="font-bold">Estimated Savings Preview</span>
                     {previewing ? (
-                      <span className="inline-flex items-center gap-1.5 text-orange-300"><Loader2 size={13} className="animate-spin" /> Calculating…</span>
+                      <span className="inline-flex items-center gap-1.5 text-orange-300"><Loader2 size={13} className="animate-spin" /> Analyzed {previews.length} of {photos.length}</span>
                     ) : (
                       <span className="font-black text-emerald-400">
                         {formatBytes(totals.before)} → {formatBytes(totals.after)} ({totals.percent}% smaller, saves {formatBytes(totals.saved)})
@@ -301,7 +322,7 @@ export const ImageOptimizerModal: React.FC<Props> = ({ files, defaultQuality = 8
                           <div className="text-right">
                             <span className="font-bold text-slate-700">{formatBytes(item.currentBytes)} → {formatBytes(item.optimizedBytes)}</span>
                             <span className={`ml-2 rounded-full px-2 py-0.5 text-[10px] font-black ${item.savedBytes > 0 ? 'bg-emerald-100 text-emerald-800' : 'bg-slate-100 text-slate-600'}`}>
-                              {item.savedBytes > 0 ? `-${item.savedPercent}%` : 'Already compact'}
+                              {item.savedBytes > 0 ? `-${item.savedPercent}%` : 'No savings with these settings'}
                             </span>
                           </div>
                         )}
@@ -315,18 +336,18 @@ export const ImageOptimizerModal: React.FC<Props> = ({ files, defaultQuality = 8
         </div>
 
         <footer className="flex flex-wrap items-center justify-end gap-2 border-t border-slate-200 bg-slate-50 px-6 py-4">
-          <button type="button" onClick={onClose} className="rounded-xl border border-slate-300 bg-white px-4 py-2 text-xs font-bold text-slate-700 hover:bg-slate-100">
+          <button type="button" onClick={onClose} disabled={applying} className="rounded-xl border border-slate-300 bg-white px-4 py-2 text-xs font-bold text-slate-700 hover:bg-slate-100 disabled:opacity-50">
             {results ? 'Done' : 'Cancel'}
           </button>
           {!results && photos.length > 0 && (
             <button
               type="button"
-              disabled={applying || previewing}
+              disabled={applying || previewing || candidates.length === 0}
               onClick={() => void applyOptimization()}
               className="inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-orange-600 to-rose-600 px-5 py-2 text-xs font-black text-white shadow-sm hover:opacity-95 disabled:opacity-50"
             >
               {applying ? <Loader2 size={14} className="animate-spin" /> : <Sparkles size={14} />}
-              {applying ? 'Optimizing…' : mode === 'replace' ? 'Optimize & Replace Originals' : 'Optimize & Save Copies'}
+              {applying ? 'Optimizing…' : mode === 'replace' ? `Optimize & replace (${candidates.length})` : `Save optimized copies (${candidates.length})`}
             </button>
           )}
         </footer>

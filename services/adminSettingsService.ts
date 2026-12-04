@@ -1,6 +1,7 @@
 import type { User } from '../types';
 import type { AppRole } from './authService';
 import { emitCmsSync } from './cmsApi';
+import { mediaUploadLimitMb } from '../domain/media';
 
 export type SiteSettingsDraft = {
   contentDensity: 'compact' | 'comfortable';
@@ -31,7 +32,7 @@ export const defaultSiteSettings: SiteSettingsDraft = {
   defaultPublishState: 'published',
   notificationMode: 'standard',
   accentTheme: 'orange',
-  mediaMaxFileSizeMb: 0,
+  mediaMaxFileSizeMb: mediaUploadLimitMb,
   mediaChunkSizeMb: 8,
   mediaDefaultOptimizeQuality: 82,
 };

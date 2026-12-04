@@ -39,6 +39,7 @@ import {
 } from 'lucide-react';
 import { useMediaLibrary } from '../../hooks/useMediaLibrary';
 import { mediaService, type MediaFile, type MediaFolder } from '../../services/mediaService';
+import { mediaUploadLimitMb } from '../../domain/media';
 import { FilePreview, libraryButton, libraryInput, libraryPrimary } from '../ui/MediaPicker';
 import { FolderTreeSidebar } from './media/FolderTreeSidebar';
 import { formatBytes } from './media/formatBytes';
@@ -46,7 +47,7 @@ import { ImageOptimizerModal } from './media/ImageOptimizerModal';
 import { PhotoEditorModal } from './media/PhotoEditorModal';
 import { SmartUploadQueue, type QueueTransfer } from './media/SmartUploadQueue';
 
-type Props = { notify?: (message: string, type?: 'success' | 'error' | 'info') => void };
+type Props = { canSync?: boolean; notify?: (message: string, type?: 'success' | 'error' | 'info') => void };
 type Destination = string | null;
 
 const compactControl =
@@ -231,7 +232,7 @@ function DraggableFileCard({
   );
 }
 
-export const MediaManager = ({ notify }: Props) => {
+export const MediaManager = ({ notify, canSync }: Props) => {
   const [folder, setFolder] = useState<Destination>(null);
   const [allFiles, setAllFiles] = useState(true);
   const [search, setSearch] = useState('');
@@ -241,6 +242,7 @@ export const MediaManager = ({ notify }: Props) => {
   const [layout, setLayout] = useState<'grid' | 'list'>('grid');
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
+  const [syncReport, setSyncReport] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [newFolderOpen, setNewFolderOpen] = useState(false);
@@ -250,7 +252,6 @@ export const MediaManager = ({ notify }: Props) => {
   const [links, setLinks] = useState('');
   const [transfers, setTransfers] = useState<QueueTransfer[]>([]);
   const [optimizerFiles, setOptimizerFiles] = useState<MediaFile[] | null>(null);
-  const [uploadSuggestionFiles, setUploadSuggestionFiles] = useState<MediaFile[]>([]);
   const [editorFile, setEditorFile] = useState<MediaFile | null>(null);
   const [previewFile, setPreviewFile] = useState<MediaFile | null>(null);
   const [draggingFile, setDraggingFile] = useState<MediaFile | null>(null);
@@ -290,6 +291,7 @@ export const MediaManager = ({ notify }: Props) => {
   for (let entry = current; entry; entry = folders.find(item => item.id === entry?.parentId)) breadcrumbs.unshift(entry);
 
   const visiblePhotos = useMemo(() => files.filter(file => file.type === 'photo'), [files]);
+  const isFolderView = !allFiles && !search.trim() && (!type || type === 'photo');
   const selectedFiles = useMemo(() => files.filter(file => selectedIds.includes(file.id)), [files, selectedIds]);
   const selectedPhotos = useMemo(() => selectedFiles.filter(file => file.type === 'photo'), [selectedFiles]);
   const folderOptions = useMemo(() => buildFolderOptions(folders), [folders]);
@@ -366,20 +368,38 @@ export const MediaManager = ({ notify }: Props) => {
 
   function upload(input: FileList | null) {
     if (!input?.length || trash || busy) return;
+    const chosen = Array.from(input);
+    if (chosen.reduce((bytes, file) => bytes + file.size, 0) > mediaUploadLimitMb * 1024 * 1024) {
+      setError(`This upload batch exceeds ${mediaUploadLimitMb} MB. Select fewer files and try again.`);
+      return;
+    }
     setSearch('');
     setType('');
     const destination = folder ?? '';
-    const uploadedPhotos: MediaFile[] = [];
     void runTransfers(
-      Array.from(input),
+      chosen,
       file => ({ label: file.name, size: file.size }),
       async (file, signal, progress) => {
-        const uploaded = await mediaService.uploadFile(file, destination, progress, signal);
-        if (uploaded.type === 'photo') uploadedPhotos.push(uploaded);
+        await mediaService.uploadFile(file, destination, progress, signal);
         return 'Uploaded';
       },
-    ).then(() => {
-      if (uploadedPhotos.length) setUploadSuggestionFiles(uploadedPhotos);
+    );
+  }
+
+  function analyzePhotos() {
+    if (selectedPhotos.length || !isFolderView) {
+      setOptimizerFiles(selectedPhotos.length ? selectedPhotos : visiblePhotos);
+      return;
+    }
+    void action(async () => {
+      const photos = new Map<string, MediaFile>();
+      let nextCursor: string | undefined;
+      do {
+        const page = await mediaService.browse({ folder, type: 'photo', limit: 100, cursor: nextCursor });
+        for (const photo of page.items) photos.set(photo.id, photo);
+        nextCursor = page.cursor ?? undefined;
+      } while (nextCursor);
+      setOptimizerFiles([...photos.values()]);
     });
   }
 
@@ -403,6 +423,19 @@ export const MediaManager = ({ notify }: Props) => {
       },
     );
   }
+
+  const syncStorage = () => {
+    if (!window.confirm('Organize existing originals into library folders, remove their generated previews and register new files from library/ as private? Missing records will be kept.')) return;
+    setSyncReport('');
+    void action(async () => {
+      const report = await mediaService.syncStorage();
+      setSyncReport([
+        report.organized + ' organized', report.imported + ' imported', report.folders + ' new folders',
+        report.skipped + ' skipped', report.missing + ' missing',
+      ].join(' · '));
+      refresh();
+    });
+  };
 
   const createFolder = () => {
     const name = folderName.trim();
@@ -514,19 +547,19 @@ export const MediaManager = ({ notify }: Props) => {
             <div>
               <div className="flex items-center gap-2">
                 <h2 className="text-lg font-black text-slate-900">Smart File Manager</h2>
-                {statsQuery.data && (
-                  <span className="rounded-full bg-slate-900 px-2.5 py-0.5 text-[10px] font-black text-white">
-                    {statsQuery.data.policy.maxFileSizeMb === 0 ? 'UNLIMITED' : `MAX ${statsQuery.data.policy.maxFileSizeMb} MB`}
-                  </span>
-                )}
               </div>
               <p className="text-xs text-slate-500">
-                {refreshing ? 'Syncing library…' : `${files.length}${cursor ? '+' : ''} loaded · ${folders.length} folders · Sequential chunked uploads`}
+                {refreshing ? 'Syncing library…' : `${files.length}${cursor ? '+' : ''} loaded · ${folders.length} folders · Storage: library/`}
               </p>
             </div>
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
+            {canSync && (
+              <button type="button" className={libraryButton} disabled={busy} onClick={syncStorage}>
+                <RefreshCw size={15} /> Sync storage
+              </button>
+            )}
             <button type="button" className={libraryButton} onClick={refresh} aria-label="Refresh files">
               <RefreshCw size={15} className={refreshing ? 'animate-spin' : ''} />
             </button>
@@ -536,14 +569,14 @@ export const MediaManager = ({ notify }: Props) => {
             <button type="button" className={libraryButton} disabled={trash || busy} onClick={() => setImportOpen(value => !value)}>
               <CloudDownload size={15} /> Remote Import
             </button>
-            {!trash && visiblePhotos.length > 0 && (
+            {!trash && (visiblePhotos.length > 0 || (isFolderView && cursor)) && (
               <button
                 type="button"
                 disabled={busy}
-                onClick={() => setOptimizerFiles(selectedPhotos.length ? selectedPhotos : visiblePhotos)}
+                onClick={analyzePhotos}
                 className="inline-flex items-center gap-1.5 rounded-xl border border-orange-300 bg-orange-50 px-3 py-2 text-xs font-black text-orange-800 hover:bg-orange-100 disabled:opacity-50"
               >
-                <Sparkles size={15} /> Optimize {selectedPhotos.length ? `(${selectedPhotos.length})` : 'Folder Photos'}
+                <Sparkles size={15} /> {selectedPhotos.length ? `Analyze selected (${selectedPhotos.length})` : isFolderView ? 'Analyze folder photos' : 'Analyze loaded photos'}
               </button>
             )}
             <button
@@ -632,46 +665,6 @@ export const MediaManager = ({ notify }: Props) => {
           onClear={() => setTransfers([])}
         />
 
-        {uploadSuggestionFiles.length > 0 && (
-          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-orange-200 bg-gradient-to-r from-orange-50 to-amber-50 px-5 py-3">
-            <div className="flex items-start gap-2.5">
-              <span className="mt-0.5 grid h-8 w-8 shrink-0 place-items-center rounded-xl bg-orange-600 text-white shadow-sm">
-                <Sparkles size={15} />
-              </span>
-              <div>
-                <p className="text-xs font-black text-slate-900">
-                  Smart Upload Suggestion · {uploadSuggestionFiles.length} photo(s) uploaded (
-                  {formatBytes(uploadSuggestionFiles.reduce((sum, item) => sum + item.size, 0))})
-                </p>
-                <p className="mt-0.5 text-[11px] font-medium text-slate-600">
-                  {uploadSuggestionFiles.some(item => item.size > 300 * 1024)
-                    ? `${uploadSuggestionFiles.filter(item => item.size > 300 * 1024).length} large photo(s) detected. Optimize to your chosen format & size and delete heavy originals, or keep them as-is.`
-                    : 'Keep originals as uploaded, or optimize to your chosen format & size (only the single file you choose is saved).'}
-                </p>
-              </div>
-            </div>
-            <div className="flex flex-wrap items-center gap-2">
-              <button
-                type="button"
-                className={libraryPrimary}
-                onClick={() => {
-                  setOptimizerFiles(uploadSuggestionFiles);
-                  setUploadSuggestionFiles([]);
-                }}
-              >
-                <Sparkles size={14} /> Smart Optimize &amp; Choose Format
-              </button>
-              <button
-                type="button"
-                className={libraryButton}
-                onClick={() => setUploadSuggestionFiles([])}
-              >
-                Keep Originals
-              </button>
-            </div>
-          </div>
-        )}
-
         {/* Hidden compatibility anchor in case queue is closed while contract test inspects Cancel batch */}
         <span className="sr-only">Cancel batch</span>
 
@@ -738,6 +731,19 @@ export const MediaManager = ({ notify }: Props) => {
                       </span>
                     ))}
                   </>
+                )}
+                {current && !trash && !allFiles && (
+                  <select aria-label="Move current folder" className="max-w-44 rounded-lg border bg-white px-2 py-1 text-xs" value="" disabled={busy}
+                    onChange={event => {
+                      const parent = event.target.value;
+                      if (parent) void action(() => mediaService.moveFolder(current.id, parent === 'root' ? null : parent), 'Folder moved.');
+                    }}>
+                    <option value="">Move folder to…</option>
+                    {current.parentId && <option value="root">Root</option>}
+                    {folderOptions.filter(item => item.id !== current.id && item.id !== current.parentId).map(item => (
+                      <option key={item.id} value={item.id}>{item.label}</option>
+                    ))}
+                  </select>
                 )}
               </nav>
 
@@ -885,6 +891,8 @@ export const MediaManager = ({ notify }: Props) => {
                 <button type="button" onClick={refresh} className={libraryButton}>Retry</button>
               </div>
             )}
+            {statsQuery.data?.storageWarning && <p role="alert" className="mx-4 mt-3 rounded-xl bg-amber-50 p-3 text-xs font-bold text-amber-900">{statsQuery.data.storageWarning}</p>}
+            {syncReport && <p role="status" className="mx-4 mt-3 text-xs font-semibold text-slate-700">{syncReport}</p>}
             {error && <p role="alert" className="mx-4 mt-3 rounded-xl bg-rose-50 p-3 text-xs font-bold text-rose-800">{error}</p>}
 
             <div className={`grid flex-1 ${selected ? 'xl:grid-cols-[minmax(0,1fr)_310px]' : ''}`}>
@@ -908,7 +916,7 @@ export const MediaManager = ({ notify }: Props) => {
                       </p>
                       {!trash && !search && (
                         <p className="mt-1 text-xs text-slate-500">
-                          Upload unlimited photos, videos, audio, PDFs, or ZIP archives sequentially.
+                          Add up to {mediaUploadLimitMb} MB of photos, videos, audio, PDFs, or ZIP archives per batch.
                         </p>
                       )}
                     </div>
@@ -1108,6 +1116,10 @@ function FileInspector({
             <button type="button" className={libraryButton + ' justify-center text-xs'} onClick={() => void copyLink()}>
               {copied ? <Check size={14} className="text-emerald-600" /> : <Copy size={14} />}
               {copied ? 'Copied' : 'Copy URL'}
+            </button>
+            <button type="button" className={libraryButton + ' justify-center text-xs'} disabled={busy}
+              onClick={() => void action(() => mediaService.copyFile(file.id, file.folderId), 'Copy saved in the same folder.')}>
+              <Copy size={14} /> Duplicate
             </button>
             <button
               type="button"

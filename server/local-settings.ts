@@ -5,6 +5,7 @@ import { accountView, memberFields } from './member-account.ts';
 import { administratorRole } from './bootstrap-admin.ts';
 import { localPermissionAreas, localPermissionsForAccount, readLocalUser, requireLocalPermission, sameLocalOrigin } from './local-auth.ts';
 import { body, id, json, MediaError, text } from './media-http.ts';
+import { effectiveMediaFileLimitMb, mediaUploadLimitMb } from '../domain/media.ts';
 
 const appRoles = ['administrator', 'manager', 'editor', 'member'] as const;
 type AppRole = typeof appRoles[number];
@@ -15,7 +16,7 @@ const defaultSiteSettings = {
   defaultPublishState: 'published' as const,
   notificationMode: 'standard' as const,
   accentTheme: 'orange' as const,
-  mediaMaxFileSizeMb: 0,
+  mediaMaxFileSizeMb: mediaUploadLimitMb,
   mediaChunkSizeMb: 8,
   mediaDefaultOptimizeQuality: 82,
 };
@@ -59,7 +60,7 @@ function validateSettings(value: unknown): SiteSettings {
     defaultPublishState: settings.defaultPublishState as SiteSettings['defaultPublishState'],
     notificationMode: settings.notificationMode as SiteSettings['notificationMode'],
     accentTheme: settings.accentTheme as SiteSettings['accentTheme'],
-    ...(hasMaxSize && { mediaMaxFileSizeMb: maxMb }),
+    ...(hasMaxSize && { mediaMaxFileSizeMb: effectiveMediaFileLimitMb(maxMb) }),
     ...(hasChunk && { mediaChunkSizeMb: chunkMb }),
     ...(hasQuality && { mediaDefaultOptimizeQuality: quality }),
   };

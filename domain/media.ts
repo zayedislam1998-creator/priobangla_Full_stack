@@ -124,6 +124,14 @@ export interface ReferenceHealth {
   missingFileIds: string[];
 }
 
+export const mediaUploadLimitMb = 512;
+export const directMediaUploadLimitMb = 20;
+
+export function effectiveMediaFileLimitMb(value: unknown) {
+  const limit = Number(value);
+  return Number.isInteger(limit) && limit > 0 ? Math.min(limit, mediaUploadLimitMb) : mediaUploadLimitMb;
+}
+
 export interface MediaPolicy {
   maxFileSizeMb: number;
   chunkSizeMb: number;
@@ -131,6 +139,7 @@ export interface MediaPolicy {
 }
 
 export interface MediaLibraryStats {
+  storageWarning?: string | null;
   totalFiles: number;
   totalBytes: number;
   trashFiles: number;
