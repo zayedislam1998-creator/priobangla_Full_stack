@@ -1,8 +1,9 @@
 import { getDatabase } from './database.ts';
-import { sameLocalOrigin } from './local-auth.ts';
+import { canUseCredentials, trustedProxyOrigin, verifiedRequestOrigin } from './local-auth.ts';
 import { body, json, MediaError, text } from './media-http.ts';
 import { rateLimit, requesterKey } from './rate-limit.ts';
-import { capturePayPalOrder, createPayPalOrder, payPalConfig, verifyPayPalWebhook } from './paypal.ts';
+import { capturePayPalOrder, createPayPalOrder, verifyPayPalWebhook, type PayPalConfig } from './paypal.ts';
+import { getPayPalRuntime } from './paypal-settings.ts';
 
 type PayPalCapture = { id?: string; status?: string; amount?: { currency_code?: string; value?: string } };
 
@@ -43,12 +44,11 @@ async function markDonationPaid(donationId: string, captureId: string) {
   });
 }
 
-async function captureOrder(orderId: string) {
+async function captureOrder(orderId: string, config: PayPalConfig | null) {
   const donation = await getDatabase().donation.findUnique({ where: { paypalOrderId: orderId } });
   if (!donation) throw new MediaError(404, 'Donation order was not found.');
   if (donation.status === 'PAID') return { status: 'PAID', amount: donation.amount.toFixed(2), currency: donation.currency };
   if (donation.status !== 'PENDING') throw new MediaError(409, 'This donation is not awaiting payment.');
-  const config = payPalConfig();
   if (!config) throw new MediaError(503, 'PayPal checkout is not configured.');
   const response = await capturePayPalOrder(config, orderId, donation.id);
   const capture = completedCapture(response, donation.id);
@@ -64,11 +64,14 @@ export async function handleDonations(req: Request): Promise<Response> {
     const [section, extra] = segments;
     if (extra !== undefined || !section) throw new MediaError(404, 'Donation route was not found.');
 
-    if (section === 'config' && req.method === 'GET') return json(200, { enabled: Boolean(payPalConfig()) });
+    if (section === 'config' && req.method === 'GET') {
+      const { enabled, mode } = await getPayPalRuntime();
+      const transport = trustedProxyOrigin(req) ?? url;
+      return json(200, { enabled: enabled && (transport.protocol === 'https:' || mode === 'sandbox' && canUseCredentials(transport)) });
+    }
 
     if (section === 'webhook' && req.method === 'POST') {
-      const config = payPalConfig();
-      const webhookId = process.env.PAYPAL_WEBHOOK_ID?.trim();
+      const { config, webhookId } = await getPayPalRuntime();
       if (!config || !webhookId) throw new MediaError(503, 'PayPal webhook verification is not configured.');
       const event = await body(req, 1024 * 1024);
       if (!await verifyPayPalWebhook(config, webhookId, req, event)) throw new MediaError(403, 'PayPal webhook signature is invalid.');
@@ -91,13 +94,17 @@ export async function handleDonations(req: Request): Promise<Response> {
     }
 
     if (req.method !== 'POST' || !['orders', 'capture'].includes(section)) throw new MediaError(404, 'Donation operation was not found.');
-    if (url.pathname !== '/api/donations/' + section || !sameLocalOrigin(req)) {
+    const origin = verifiedRequestOrigin(req);
+    if (url.pathname !== '/api/donations/' + section || !origin) {
       throw new MediaError(403, 'Request origin is not allowed.');
     }
-    const config = payPalConfig();
-    if (!config) throw new MediaError(503, 'PayPal checkout is not configured.');
+    const { config, enabled, mode } = await getPayPalRuntime();
+    if (!canUseCredentials(origin) || (mode === 'live' && origin.protocol !== 'https:')) {
+      throw new MediaError(403, 'Open the HTTPS address to use PayPal checkout.');
+    }
 
     if (section === 'orders') {
+      if (!enabled || !config) throw new MediaError(503, 'PayPal checkout is not configured.');
       rateLimit('donation-ip:' + requesterKey(req), 8, 60 * 60 * 1000);
       const input = await body(req);
       const amountValue = input.amount;
@@ -110,7 +117,7 @@ export async function handleDonations(req: Request): Promise<Response> {
       const amountText = (cents / 100).toFixed(2);
       const donation = await getDatabase().donation.create({ data: { amount: amountText, currency: 'USD' } });
       try {
-        const order = await createPayPalOrder(config, donation.id, amountText);
+        const order = await createPayPalOrder(config, origin.origin, donation.id, amountText);
         const approvalUrl = order.links?.find(link => link.rel === 'approve')?.href;
         if (!order.id || !approvalUrl || !/^https:\/\//.test(approvalUrl)) throw new Error('PayPal order response was incomplete.');
         await getDatabase().donation.update({ where: { id: donation.id }, data: { paypalOrderId: order.id } });
@@ -125,7 +132,7 @@ export async function handleDonations(req: Request): Promise<Response> {
     const input = await body(req);
     const orderId = text(input.orderId, 128, 'PayPal order ID');
     if (!/^[A-Za-z0-9-]{8,128}$/.test(orderId)) throw new MediaError(400, 'PayPal order ID is invalid.');
-    return json(200, await captureOrder(orderId));
+    return json(200, await captureOrder(orderId, config));
   } catch (error) {
     if (error instanceof MediaError) return json(error.status, { error: error.message });
     const code = (error as { code?: string })?.code;

@@ -7,6 +7,7 @@ import { hashPassword, verifyPassword } from './passwords.ts';
 
 const cookieName = 'priobangla_session';
 const sessionSeconds = 8 * 60 * 60;
+const loopbackHosts = new Set(['localhost', '127.0.0.1', '[::1]']);
 const adminFilter = { status: 'ACTIVE' as const, roles: { some: { role: { key: administratorRole } } } };
 const accountFilter = { status: 'ACTIVE' as const, roles: { some: { role: { key: { in: [administratorRole, 'manager', 'editor', 'member'] } } } } };
 export const localPermissionAreas = ['dashboard', 'content', 'posts', 'builder', 'pageSections', 'packages', 'people', 'settings'] as const;
@@ -22,9 +23,9 @@ function reply(status: number, responseBody: unknown, headers?: Record<string, s
   return json(status, responseBody, headers);
 }
 
-function sessionCookie(token: string, maxAge: number) {
+function sessionCookie(token: string, maxAge: number, origin: URL) {
   return cookieName + '=' + token + '; Path=/; HttpOnly; SameSite=Strict; Max-Age=' + maxAge
-    + (process.env.NODE_ENV === 'production' ? '; Secure' : '');
+    + (origin.protocol === 'https:' ? '; Secure' : '');
 }
 
 async function readCredentials(req: Request) {
@@ -43,7 +44,7 @@ let loginWindow = 0;
 let attempts = 0;
 let activeChecks = 0;
 
-async function signIn(req: Request, oldToken: string | null, register = false) {
+async function signIn(req: Request, oldToken: string | null, origin: URL, register = false) {
   const input = register ? await body(req) : null;
   const credentials = input ? { email: text(input.email, 254, 'email address').toLowerCase(), password: input.password } : await readCredentials(req);
   if (!credentials || typeof credentials.password !== 'string' || !credentials.password || credentials.password.length > 256) return reply(400, { error: 'Enter a valid email address and password.' });
@@ -91,7 +92,7 @@ async function signIn(req: Request, oldToken: string | null, register = false) {
         data: { tokenHash: hashToken(token), accountId: account.id, expiresAt: new Date(Date.now() + sessionSeconds * 1000) },
       });
     });
-    return reply(200, accountView(account), { 'Set-Cookie': sessionCookie(token, sessionSeconds) });
+    return reply(200, accountView(account), { 'Set-Cookie': sessionCookie(token, sessionSeconds, origin) });
   } finally {
     activeChecks--;
   }
@@ -126,24 +127,48 @@ export async function requireLocalPermission(req: Request, areas: readonly Local
   return actor;
 }
 
-export function sameLocalOrigin(req: Request) {
+function originFromHost(host: string | null, protocol: string): URL | null {
+  if (!host || !['http:', 'https:'].includes(protocol) || /[\s,\\/?#@]/.test(host)) return null;
+  const url = URL.parse(`${protocol}//${host}`);
+  return url?.hostname ? url : null;
+}
+
+export function trustedProxyOrigin(req: Request): URL | null {
+  if (process.env.TRUST_PROXY_HEADERS !== '1') return null;
+  return originFromHost(req.headers.get('x-forwarded-host'), `${req.headers.get('x-forwarded-proto')}:`);
+}
+
+export function verifiedRequestOrigin(req: Request): URL | null {
   const origin = req.headers.get('origin');
   const host = req.headers.get('host');
-  if (!origin || !host) return false;
+  if (!origin || !host) return null;
   try {
-    // A reverse proxy can give Next.js an internal URL and Host.
-    const configured = process.env.APP_ORIGIN?.trim();
-    if (configured) {
-      const site = new URL(configured);
-      if (site.protocol !== 'https:' || (configured !== site.origin && configured !== site.origin + '/')) return false;
-      return origin === site.origin;
-    }
+    const site = new URL(origin);
+    if (origin !== site.origin || !['http:', 'https:'].includes(site.protocol)) return null;
+    if (process.env.TRUST_PROXY_HEADERS === '1') return site.origin === trustedProxyOrigin(req)?.origin ? site : null;
     const requestUrl = new URL(req.url);
-    const originUrl = new URL(origin);
-    return originUrl.origin === requestUrl.origin && originUrl.host.toLowerCase() === host.toLowerCase();
+    const hostMatches = site.origin === originFromHost(host, site.protocol)?.origin;
+    // The proxy must preserve the incoming Host and protocol. Next can normalize the URL host internally.
+    if (hostMatches && site.protocol === requestUrl.protocol
+      && (!loopbackHosts.has(site.hostname) || loopbackHosts.has(requestUrl.hostname) && site.port === requestUrl.port)) return site;
+
+    // Compatibility for an existing proxy that replaces the public Host or terminates TLS.
+    const configured = process.env.APP_ORIGIN?.trim();
+    const internalHost = requestUrl.origin === originFromHost(host, requestUrl.protocol)?.origin
+      && (loopbackHosts.has(requestUrl.hostname) || !requestUrl.hostname.includes('.'));
+    return site.protocol === 'https:' && (configured === site.origin || configured === site.origin + '/')
+      && (hostMatches || internalHost) ? site : null;
   } catch {
-    return false;
+    return null;
   }
+}
+
+export function sameLocalOrigin(req: Request) {
+  return Boolean(verifiedRequestOrigin(req));
+}
+
+export function canUseCredentials(origin: URL) {
+  return origin.protocol === 'https:' || (origin.protocol === 'http:' && loopbackHosts.has(origin.hostname));
 }
 
 export async function handleLocalAuth(req: Request): Promise<Response> {
@@ -154,20 +179,22 @@ export async function handleLocalAuth(req: Request): Promise<Response> {
       return reply(200, await readLocalUser(req));
     }
     if ((route === '/api/auth/login' || route === '/api/auth/register' || route === '/api/auth/logout') && req.method === 'POST') {
-      if (!sameLocalOrigin(req)) {
+      const origin = verifiedRequestOrigin(req);
+      if (!origin) {
         return reply(403, { error: 'Request origin is not allowed.' });
       }
+      if (!canUseCredentials(origin)) return reply(403, { error: 'Open the HTTPS address to sign in or manage your session.' });
       if (req.headers.get('content-type')?.split(';')[0].trim() !== 'application/json') {
         return reply(415, { error: 'Expected a JSON request.' });
       }
-      if (route === '/api/auth/login' || route === '/api/auth/register') return await signIn(req, token, route.endsWith('/register'));
+      if (route === '/api/auth/login' || route === '/api/auth/register') return await signIn(req, token, origin, route.endsWith('/register'));
 
       if (token) {
         await getDatabase().session.updateMany({
           where: { tokenHash: hashToken(token), revokedAt: null }, data: { revokedAt: new Date() },
         });
       }
-      return reply(200, null, { 'Set-Cookie': sessionCookie('', 0) });
+      return reply(200, null, { 'Set-Cookie': sessionCookie('', 0, origin) });
     }
     return reply(404, { error: 'Authentication route not found.' });
   } catch (error) {

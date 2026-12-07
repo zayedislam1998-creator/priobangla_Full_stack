@@ -1,5 +1,6 @@
 import type { User } from '../types';
 import type { AppRole } from './authService';
+import { requireCredentialTransport } from './authService';
 import { emitCmsSync } from './cmsApi';
 import { mediaUploadLimitMb } from '../domain/media';
 
@@ -17,12 +18,51 @@ export type PermissionArea = 'dashboard' | 'content' | 'posts' | 'builder' | 'pa
 export type PermissionMatrix = Record<PermissionArea, Record<AppRole, boolean>>;
 export type AuditAction = string;
 
+export interface PayPalSettingsView {
+  enabled: boolean;
+  mode: 'sandbox' | 'live';
+  revision: string | null;
+  encryptionReady: boolean;
+  credentialsStored: boolean;
+  webhookConfigured: boolean;
+  locked: boolean;
+  source: 'dashboard' | 'environment' | 'none';
+}
+
 export interface AdminAuditEntry {
   id: string;
   action: AuditAction;
   actor: string;
   detail: string;
   createdAt: string;
+}
+
+export interface SitePerformanceSnapshot {
+  sampledAt: string;
+  uptimeSeconds: number;
+  nodeVersion: string;
+  platform: string;
+  memory: {
+    rssBytes: number;
+    heapUsedBytes: number;
+    heapTotalBytes: number;
+    heapLimitBytes: number;
+    externalBytes: number;
+  };
+  ram: {
+    totalBytes: number;
+    usedBytes: number;
+    freeBytes: number;
+    usedPercent: number;
+  };
+  cpu: {
+    cores: number;
+    processPercent: number;
+    systemPercent: number;
+    loadAvg1m: number;
+    loadAvg5m: number;
+    loadAvg15m: number;
+  };
 }
 
 const CHANGE_EVENT = 'pb-admin-settings-updated';
@@ -92,6 +132,11 @@ export const adminSettingsService = {
   getMyPermissions: () => request<PermissionArea[]>('/api/settings/access'),
   getSiteSettings: () => request<SiteSettingsDraft>('/api/settings/site'),
   saveSiteSettings: (settings: SiteSettingsDraft) => request<SiteSettingsDraft>('/api/settings/site', 'PUT', settings),
+  getPayPalSettings: () => request<PayPalSettingsView>('/api/settings/paypal'),
+  savePayPalSettings: async (settings: Pick<PayPalSettingsView, 'enabled' | 'mode' | 'revision'> & { clientId: string; clientSecret: string; webhookId: string }) => {
+    requireCredentialTransport();
+    return request<PayPalSettingsView>('/api/settings/paypal', 'PUT', settings);
+  },
   getPermissionMatrix: () => request<PermissionMatrix>('/api/settings/permissions'),
   savePermissionMatrix: async (matrix: PermissionMatrix) => {
     const saved = await request<PermissionMatrix>('/api/settings/permissions', 'PUT', matrix);
@@ -100,4 +145,5 @@ export const adminSettingsService = {
   },
   canAccess: (permissions: PermissionArea[], _role: User['role'] | string, area: PermissionArea) => permissions.includes(area),
   getAuditLog: () => request<AdminAuditEntry[]>('/api/settings/audit'),
+  getPerformance: () => request<SitePerformanceSnapshot>('/api/settings/performance'),
 };

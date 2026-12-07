@@ -1,38 +1,23 @@
 import { Buffer } from 'node:buffer';
+import { createHash } from 'node:crypto';
 
+export type PayPalMode = 'sandbox' | 'live';
+export type PayPalCredentials = { clientId: string; clientSecret: string; webhookId: string };
 export interface PayPalConfig {
   clientId: string;
   clientSecret: string;
   apiBase: string;
-  siteOrigin: string;
 }
 
-let cachedToken: { clientId: string; token: string; expiresAt: number } | null = null;
+let cachedToken: { credentialKey: string; token: string; expiresAt: number } | null = null;
 
-export function payPalConfig(): PayPalConfig | null {
-  const clientId = process.env.PAYPAL_CLIENT_ID?.trim();
-  const clientSecret = process.env.PAYPAL_CLIENT_SECRET?.trim();
-  const mode = process.env.PAYPAL_MODE?.trim() || 'sandbox';
-  const siteUrl = process.env.PAYPAL_SITE_URL?.trim();
-  if (!clientId || !clientSecret || !siteUrl || !['sandbox', 'live'].includes(mode)) return null;
-  try {
-    const parsed = new URL(siteUrl);
-    if (parsed.username || parsed.password || parsed.pathname !== '/' || parsed.search || parsed.hash) return null;
-    if ((mode === 'live' || process.env.NODE_ENV === 'production') && parsed.protocol !== 'https:') return null;
-    if (!['http:', 'https:'].includes(parsed.protocol)) return null;
-    return {
-      clientId,
-      clientSecret,
-      apiBase: mode === 'live' ? 'https://api-m.paypal.com' : 'https://api-m.sandbox.paypal.com',
-      siteOrigin: parsed.origin,
-    };
-  } catch {
-    return null;
-  }
+export function payPalConfig(mode: PayPalMode, { clientId, clientSecret }: PayPalCredentials): PayPalConfig {
+  return { clientId, clientSecret, apiBase: mode === 'live' ? 'https://api-m.paypal.com' : 'https://api-m.sandbox.paypal.com' };
 }
 
 async function accessToken(config: PayPalConfig, fetcher: typeof fetch) {
-  if (cachedToken?.clientId === config.clientId && cachedToken.expiresAt > Date.now() + 30_000) return cachedToken.token;
+  const credentialKey = createHash('sha256').update(JSON.stringify([config.apiBase, config.clientId, config.clientSecret])).digest('hex');
+  if (cachedToken?.credentialKey === credentialKey && cachedToken.expiresAt > Date.now() + 30_000) return cachedToken.token;
   const response = await fetcher(config.apiBase + '/v1/oauth2/token', {
     method: 'POST',
     headers: {
@@ -41,16 +26,21 @@ async function accessToken(config: PayPalConfig, fetcher: typeof fetch) {
     },
     body: 'grant_type=client_credentials',
     cache: 'no-store',
+    signal: AbortSignal.timeout(15_000),
   });
   if (!response.ok) throw new Error('PayPal authentication failed with status ' + response.status + '.');
   const result = await response.json() as { access_token?: string; expires_in?: number };
   if (!result.access_token) throw new Error('PayPal authentication response was incomplete.');
   cachedToken = {
-    clientId: config.clientId,
+    credentialKey,
     token: result.access_token,
     expiresAt: Date.now() + Math.max(60, result.expires_in ?? 300) * 1000,
   };
   return cachedToken.token;
+}
+
+export async function testPayPalCredentials(config: PayPalConfig) {
+  await accessToken(config, fetch);
 }
 
 export async function payPalRequest<T>(config: PayPalConfig, path: string, payload: unknown, requestId: string, fetcher: typeof fetch = fetch): Promise<T> {
@@ -64,12 +54,13 @@ export async function payPalRequest<T>(config: PayPalConfig, path: string, paylo
     },
     body: JSON.stringify(payload),
     cache: 'no-store',
+    signal: AbortSignal.timeout(25_000),
   });
   if (!response.ok) throw new Error('PayPal request failed with status ' + response.status + '.');
   return await response.json() as T;
 }
 
-export async function createPayPalOrder(config: PayPalConfig, donationId: string, amount: string, fetcher: typeof fetch = fetch) {
+export async function createPayPalOrder(config: PayPalConfig, siteOrigin: string, donationId: string, amount: string, fetcher: typeof fetch = fetch) {
   return payPalRequest<{ id?: string; links?: Array<{ rel: string; href: string }> }>(config, '/v2/checkout/orders', {
     intent: 'CAPTURE',
     purchase_units: [{
@@ -81,8 +72,8 @@ export async function createPayPalOrder(config: PayPalConfig, donationId: string
     application_context: {
       brand_name: 'Prio Bangla',
       user_action: 'PAY_NOW',
-      return_url: config.siteOrigin + '/paypal/return',
-      cancel_url: config.siteOrigin + '/paypal/return?cancelled=1',
+      return_url: siteOrigin + '/paypal/return',
+      cancel_url: siteOrigin + '/paypal/return?cancelled=1',
     },
   }, donationId, fetcher);
 }

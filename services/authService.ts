@@ -3,7 +3,14 @@ import type { User, MembershipPackage } from '../types';
 
 export type AppRole = 'administrator' | 'manager' | 'editor' | 'member';
 
+export function requireCredentialTransport() {
+  if (typeof window !== 'undefined' && !window.isSecureContext) {
+    throw new Error('Open the HTTPS address before sending account or payment credentials.');
+  }
+}
+
 async function authRequest<T>(route: string, body?: object): Promise<T> {
+  if (route === 'login' || route === 'register') requireCredentialTransport();
   const response = await fetch('/api/auth/' + route, {
     cache: 'no-store',
     ...(body && { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }),
@@ -48,7 +55,10 @@ export const authService = {
     name: updatedUser.name, email: updatedUser.email, role: updatedUser.role === 'Administrator' ? 'administrator' : updatedUser.role === 'Manager' ? 'manager' : updatedUser.role === 'Editor' ? 'editor' : 'member',
   }),
 
-  createAdminUser: (email: string, password: string, name: string, role: AppRole): Promise<User> => localRequest<User>('/api/settings/users', 'POST', { email, password, name, role }),
+  createAdminUser: async (email: string, password: string, name: string, role: AppRole): Promise<User> => {
+    requireCredentialTransport();
+    return localRequest<User>('/api/settings/users', 'POST', { email, password, name, role });
+  },
 
   getPackages: () => localRequest<MembershipPackage[]>('/api/membership/plans'),
 

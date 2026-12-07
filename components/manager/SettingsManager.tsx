@@ -1,8 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Check, Clock3, Edit2, LockKeyhole, Plus, Search, Settings2, ShieldCheck, Trash2, Users, X } from 'lucide-react';
+import { Activity, Check, Clock3, Cpu, Edit2, HardDrive, LockKeyhole, Plus, RefreshCw, Search, Server, Settings2, ShieldCheck, Trash2, Users, X } from 'lucide-react';
 import type { MembershipPackage, User } from '../../types';
 import { authService } from '../../services/authService';
-import { effectiveMediaFileLimitMb, mediaUploadLimitMb } from '../../domain/media';
 import type { AppRole } from '../../services/authService';
 import {
   adminSettingsService,
@@ -12,12 +11,16 @@ import {
   type AdminAuditEntry,
   type PermissionArea,
   type PermissionMatrix,
+  type SitePerformanceSnapshot,
   type SiteSettingsDraft,
 } from '../../services/adminSettingsService';
+import { formatBytes } from './media/formatBytes';
+import { effectiveMediaFileLimitMb, mediaUploadLimitMb } from '../../domain/media';
+import { PayPalSettings } from './PayPalSettings';
 
 interface Props { notify: (message: string, type?: 'success' | 'info' | 'error') => void }
 
-type SettingsTab = 'site' | 'users' | 'access' | 'membership' | 'audit';
+type SettingsTab = 'site' | 'users' | 'access' | 'membership' | 'audit' | 'performance' | 'payments';
 
 
 const roleNotes = [
@@ -44,8 +47,27 @@ export const SettingsManager: React.FC<Props> = ({ notify }) => {
   const [siteSettings, setSiteSettings] = useState<SiteSettingsDraft>(defaultSiteSettings);
   const [permissionMatrix, setPermissionMatrix] = useState<PermissionMatrix>(defaultPermissionMatrix);
   const [auditLog, setAuditLog] = useState<AdminAuditEntry[]>([]);
+  const [performance, setPerformance] = useState<SitePerformanceSnapshot | null>(null);
+  const [performanceLoading, setPerformanceLoading] = useState(false);
 
   const load = async () => setUsers(await authService.getManagedUsers());
+
+  const loadPerformance = async () => {
+    setPerformanceLoading(true);
+    try {
+      setPerformance(await adminSettingsService.getPerformance());
+    } catch (error) {
+      notify(error instanceof Error ? error.message : 'Performance metrics could not be loaded.', 'error');
+    } finally {
+      setPerformanceLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    if (activeTab === 'performance' && !performance && !performanceLoading) {
+      void loadPerformance();
+    }
+  }, [activeTab]);
 
   useEffect(() => {
     let active = true;
@@ -141,6 +163,8 @@ export const SettingsManager: React.FC<Props> = ({ notify }) => {
         <button onClick={() => setActiveTab('access')} className={tabClass('access')}><ShieldCheck size={17}/>Access Rules</button>
         <button onClick={() => setActiveTab('membership')} className={tabClass('membership')}><LockKeyhole size={17}/>Membership Rules</button>
         <button onClick={() => setActiveTab('audit')} className={tabClass('audit')}><Clock3 size={17}/>Audit Log</button>
+        <button onClick={() => setActiveTab('payments')} className={tabClass('payments')}>Payments</button>
+        <button onClick={() => setActiveTab('performance')} className={tabClass('performance')}><Activity size={17}/>Site Performance and Usages</button>
       </div>
     </div>
 
@@ -185,6 +209,8 @@ export const SettingsManager: React.FC<Props> = ({ notify }) => {
         </div>
       </div>
     </section>}
+
+    {activeTab === 'payments' && <PayPalSettings />}
 
     {activeTab === 'users' && <section className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -250,6 +276,103 @@ export const SettingsManager: React.FC<Props> = ({ notify }) => {
           <span className="text-xs text-slate-400 md:text-right">{item.createdAt}</span>
         </div>)}
       </div>
+    </section>}
+
+    {activeTab === 'performance' && <section className="space-y-4 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h2 className="text-lg font-black text-slate-900">Site Performance and Usages</h2>
+          <p className="text-sm text-slate-500">Live site process memory, server RAM, and CPU usage.</p>
+        </div>
+        <button
+          type="button"
+          disabled={performanceLoading}
+          onClick={() => void loadPerformance()}
+          className="inline-flex items-center gap-2 rounded-xl bg-orange-600 px-4 py-2 text-sm font-black text-white shadow-sm hover:bg-orange-500 disabled:opacity-60"
+        >
+          <RefreshCw size={15} className={performanceLoading ? 'animate-spin' : ''} />
+          {performanceLoading ? 'Refreshing…' : 'Refresh'}
+        </button>
+      </div>
+
+      {!performance ? (
+        <div className="rounded-xl bg-slate-50 p-6 text-center text-sm font-bold text-slate-500">
+          {performanceLoading ? 'Measuring live memory, RAM, and CPU usage…' : 'Click Refresh to load live metrics.'}
+        </div>
+      ) : (
+        <>
+          <div className="grid gap-3 md:grid-cols-3">
+            <div className="rounded-2xl border border-slate-200 bg-slate-50/70 p-4">
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-black uppercase tracking-wide text-slate-500">Site Memory (Node.js)</span>
+                <HardDrive size={17} className="text-orange-600" />
+              </div>
+              <p className="mt-2 text-2xl font-black text-slate-900">{formatBytes(performance.memory.rssBytes)}</p>
+              <p className="mt-1 text-xs font-semibold text-slate-600">
+                Heap: {formatBytes(performance.memory.heapUsedBytes)} / {formatBytes(performance.memory.heapTotalBytes)}
+              </p>
+              <div className="mt-3 h-2 w-full overflow-hidden rounded-full bg-slate-200">
+                <div
+                  className="h-full rounded-full bg-orange-500 transition-all"
+                  style={{ width: `${Math.min(100, Math.round((performance.memory.heapUsedBytes / Math.max(1, performance.memory.heapLimitBytes)) * 100))}%` }}
+                />
+              </div>
+              <p className="mt-1.5 text-[11px] text-slate-500">
+                Heap Limit: {formatBytes(performance.memory.heapLimitBytes)} · External: {formatBytes(performance.memory.externalBytes)}
+              </p>
+            </div>
+
+            <div className="rounded-2xl border border-slate-200 bg-slate-50/70 p-4">
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-black uppercase tracking-wide text-slate-500">Server RAM Usage</span>
+                <Server size={17} className="text-blue-600" />
+              </div>
+              <p className="mt-2 text-2xl font-black text-slate-900">
+                {formatBytes(performance.ram.usedBytes)} <span className="text-sm font-bold text-slate-500">({performance.ram.usedPercent}%)</span>
+              </p>
+              <p className="mt-1 text-xs font-semibold text-slate-600">
+                Total: {formatBytes(performance.ram.totalBytes)} · Free: {formatBytes(performance.ram.freeBytes)}
+              </p>
+              <div className="mt-3 h-2 w-full overflow-hidden rounded-full bg-slate-200">
+                <div
+                  className="h-full rounded-full bg-blue-600 transition-all"
+                  style={{ width: `${Math.min(100, performance.ram.usedPercent)}%` }}
+                />
+              </div>
+              <p className="mt-1.5 text-[11px] text-slate-500">
+                Platform: {performance.platform} · Node {performance.nodeVersion}
+              </p>
+            </div>
+
+            <div className="rounded-2xl border border-slate-200 bg-slate-50/70 p-4">
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-black uppercase tracking-wide text-slate-500">CPU Usage</span>
+                <Cpu size={17} className="text-emerald-600" />
+              </div>
+              <p className="mt-2 text-2xl font-black text-slate-900">
+                {performance.cpu.systemPercent}% <span className="text-sm font-bold text-slate-500">Server</span>
+              </p>
+              <p className="mt-1 text-xs font-semibold text-slate-600">
+                Site Process: {performance.cpu.processPercent}% · Cores: {performance.cpu.cores}
+              </p>
+              <div className="mt-3 h-2 w-full overflow-hidden rounded-full bg-slate-200">
+                <div
+                  className="h-full rounded-full bg-emerald-600 transition-all"
+                  style={{ width: `${Math.min(100, performance.cpu.systemPercent)}%` }}
+                />
+              </div>
+              <p className="mt-1.5 text-[11px] text-slate-500">
+                Load Avg (1m/5m/15m): {performance.cpu.loadAvg1m} / {performance.cpu.loadAvg5m} / {performance.cpu.loadAvg15m}
+              </p>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200 bg-slate-50 px-4 py-2.5 text-xs text-slate-500">
+            <span>Process Uptime: <strong className="text-slate-700">{Math.floor(performance.uptimeSeconds / 3600)}h {Math.floor((performance.uptimeSeconds % 3600) / 60)}m {performance.uptimeSeconds % 60}s</strong></span>
+            <span>Last Refreshed: <strong className="text-slate-700">{new Date(performance.sampledAt).toLocaleString()}</strong></span>
+          </div>
+        </>
+      )}
     </section>}
 
     {(editing || creating) && <div className="fixed inset-0 z-[100] grid place-items-center bg-slate-950/50 p-4">

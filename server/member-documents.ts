@@ -8,6 +8,7 @@ import { fileTypeFromFile } from 'file-type';
 import { getDatabase } from './database.ts';
 import { MediaError, json, requestStream } from './media-http.ts';
 import { cleanFilename, storageRoot } from './media-storage.ts';
+import { writableStorageRoot } from './media-tree.ts';
 
 const accepted = new Set(['application/pdf', 'image/jpeg', 'image/png']);
 const limit = 20 * 1024 * 1024;
@@ -18,7 +19,7 @@ export async function uploadMemberDocument(req: Request, accountId: string, file
   if (active >= 2) throw new MediaError(429, 'Uploads are busy. Try again soon.');
   if (Number(req.headers.get('content-length')) > limit) throw new MediaError(413, 'Documents may be up to 20 MB.');
   const id = randomUUID();
-  const path = resolve(root(), id);
+  const path = resolve(writableStorageRoot(), 'member-documents', id);
   const stream = requestStream(req);
   active++;
   let saved = false;

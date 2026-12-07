@@ -2,10 +2,11 @@ import { readdir } from 'node:fs/promises';
 import { getDatabase } from './database.ts';
 import { folderName, updateAsset } from './library-data.ts';
 import { getMediaPolicy, registerDiskFile } from './media-storage.ts';
-import { diskName, folderKey, storePath, treeWrite } from './media-tree.ts';
+import { diskName, folderKey, storePath, treeWrite, writableStorageRoot } from './media-tree.ts';
 
 // Only the administrator's explicit sync adopts files. Never infer deletions or publish imports.
 export async function syncLibrary(ownerId: string) {
+  writableStorageRoot();
   const db = getDatabase();
   const result = { organized: 0, imported: 0, folders: 0, skipped: 0, missing: 0 };
   const { maxFileSizeMb } = await getMediaPolicy();

@@ -251,6 +251,7 @@ export const MediaManager = ({ notify, canSync }: Props) => {
   const [importOpen, setImportOpen] = useState(false);
   const [links, setLinks] = useState('');
   const [transfers, setTransfers] = useState<QueueTransfer[]>([]);
+  const [transferFolder, setTransferFolder] = useState<Destination>(null);
   const [optimizerFiles, setOptimizerFiles] = useState<MediaFile[] | null>(null);
   const [editorFile, setEditorFile] = useState<MediaFile | null>(null);
   const [previewFile, setPreviewFile] = useState<MediaFile | null>(null);
@@ -295,6 +296,12 @@ export const MediaManager = ({ notify, canSync }: Props) => {
   const selectedFiles = useMemo(() => files.filter(file => selectedIds.includes(file.id)), [files, selectedIds]);
   const selectedPhotos = useMemo(() => selectedFiles.filter(file => file.type === 'photo'), [selectedFiles]);
   const folderOptions = useMemo(() => buildFolderOptions(folders), [folders]);
+  const showTransferProgress =
+    busy &&
+    !trash &&
+    !allFiles &&
+    transferFolder === folder &&
+    transfers.some(item => item.status === 'queued' || item.status === 'uploading');
 
   function navigate(id: Destination) {
     setError('');
@@ -320,6 +327,7 @@ export const MediaManager = ({ notify, canSync }: Props) => {
   }
 
   async function runTransfers<T>(
+    destination: Destination,
     values: T[],
     meta: (value: T) => { label: string; size?: number },
     transfer: (value: T, signal: AbortSignal, progress: (value: number) => void) => Promise<string>,
@@ -329,6 +337,7 @@ export const MediaManager = ({ notify, canSync }: Props) => {
     currentTransfer.current = abort;
     setBusy(true);
     setError('');
+    setTransferFolder(destination);
     const batch: QueueTransfer[] = values.map(value => ({
       id: crypto.randomUUID(),
       ...meta(value),
@@ -339,6 +348,7 @@ export const MediaManager = ({ notify, canSync }: Props) => {
       setTransfers(current => current.map(item => (item.id === id ? { ...item, ...fields } : item)));
 
     let successCount = 0;
+    const failures: string[] = [];
     try {
       for (const [index, value] of values.entries()) {
         const { id } = batch[index];
@@ -352,6 +362,7 @@ export const MediaManager = ({ notify, canSync }: Props) => {
           successCount++;
           update(id, { status: 'done', progress: 100, result });
         } catch (cause) {
+          if (!abort.signal.aborted) failures.push(`${batch[index].label}: ${(cause as Error).message}`);
           update(id, {
             status: abort.signal.aborted ? 'cancelled' : 'error',
             progress: undefined,
@@ -360,8 +371,14 @@ export const MediaManager = ({ notify, canSync }: Props) => {
         }
       }
       if (successCount > 0) notify?.(`${successCount} file(s) added to library.`, 'success');
+      if (failures.length) {
+        const details = failures.slice(0, 2).join('; ');
+        setError(`${failures.length} file(s) failed to upload. ${details}${failures.length > 2 ? '; …' : ''}`);
+      }
     } finally {
       currentTransfer.current = null;
+      setTransfers([]);
+      setTransferFolder(null);
       setBusy(false);
     }
   }
@@ -375,8 +392,10 @@ export const MediaManager = ({ notify, canSync }: Props) => {
     }
     setSearch('');
     setType('');
+    setAllFiles(false);
     const destination = folder ?? '';
     void runTransfers(
+      folder,
       chosen,
       file => ({ label: file.name, size: file.size }),
       async (file, signal, progress) => {
@@ -412,9 +431,11 @@ export const MediaManager = ({ notify, canSync }: Props) => {
     setSearch('');
     setType('');
     const destination = folder;
+    setAllFiles(false);
     setLinks('');
     setImportOpen(false);
     void runTransfers(
+      destination,
       urls,
       value => ({ label: value }),
       async (url, signal) => {
@@ -658,16 +679,6 @@ export const MediaManager = ({ notify, canSync }: Props) => {
           </form>
         )}
 
-        <SmartUploadQueue
-          transfers={transfers}
-          busy={busy}
-          onCancelBatch={() => currentTransfer.current?.abort()}
-          onClear={() => setTransfers([])}
-        />
-
-        {/* Hidden compatibility anchor in case queue is closed while contract test inspects Cancel batch */}
-        <span className="sr-only">Cancel batch</span>
-
         <div className="grid min-h-[560px] lg:grid-cols-[235px_minmax(0,1fr)]">
           <FolderTreeSidebar
             folders={folders}
@@ -905,9 +916,16 @@ export const MediaManager = ({ notify, canSync }: Props) => {
                   </div>
                 )}
 
+                {showTransferProgress && (
+                  <SmartUploadQueue
+                    transfers={transfers}
+                    onCancelBatch={() => currentTransfer.current?.abort()}
+                  />
+                )}
+
                 {loading && !files.length && <p className="text-sm text-slate-500">Loading files…</p>}
 
-                {!loading && !files.length && !loadError && !error && (trash || search || type || !children.length) && (
+                {!showTransferProgress && !loading && !files.length && !loadError && !error && (trash || search || type || !children.length) && (
                   <div className="grid min-h-60 place-items-center rounded-2xl border border-dashed border-slate-300 bg-slate-50/70 p-8 text-center">
                     <div>
                       <FolderOpen size={36} className="mx-auto mb-3 text-slate-400" />

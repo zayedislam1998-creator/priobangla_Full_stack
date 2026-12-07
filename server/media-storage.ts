@@ -11,7 +11,7 @@ import type { ImageEditOptions, MediaPolicy, OptimizeFormat, OptimizeOptions, Op
 import { getDatabase } from './database.ts';
 import { MediaError } from './media-http.ts';
 
-import { diskName, folderKey, storageRoot, storePath, treeWrite } from './media-tree.ts';
+import { diskName, folderKey, storageRoot, storePath, treeWrite, writableStorageRoot } from './media-tree.ts';
 export { storageRoot, storePath } from './media-tree.ts';
 
 export const importLimit = 20 * 1024 * 1024;
@@ -42,7 +42,7 @@ function chunkSessionDir(uploadId: string) {
   if (!/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(uploadId)) {
     throw new MediaError(400, 'Invalid upload session ID.');
   }
-  return path.join(storageRoot(), '.uploads', uploadId.toLowerCase());
+  return path.join(writableStorageRoot(), '.uploads', uploadId.toLowerCase());
 }
 
 export function cleanFilename(name: string) {
@@ -135,7 +135,7 @@ export async function storeUpload(
     if (imageOnly) stream.destroy();
     throw new MediaError(429, 'Too many simultaneous uploads. Retry shortly.');
   }
-  const tempDir = path.join(storageRoot(), '.tmp');
+  const tempDir = path.join(writableStorageRoot(), '.tmp');
   const tempPath = path.join(tempDir, randomUUID());
   activeUploads++;
 
@@ -413,6 +413,7 @@ export async function applyOptimizeAsset(
   options: OptimizeOptions,
   mode: 'replace' | 'copy',
 ) {
+  writableStorageRoot();
   const originalPath = storePath(asset.storageKey);
   await optimizationMetadata(originalPath);
   const { pipeline: encoded, targetMime } = buildOptimizePipeline(originalPath, asset.contentType, options);
@@ -458,6 +459,7 @@ export async function editImageAdvanced(
   ownerId: string,
   options: ImageEditOptions,
 ) {
+  writableStorageRoot();
   const originalPath = storePath(asset.storageKey);
   let pipelineInstance = sharp(originalPath, sharpOptions).autoOrient();
 

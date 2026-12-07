@@ -4,6 +4,7 @@ import { access, mkdir, rename, rm, rmdir } from 'node:fs/promises';
 import path from 'node:path';
 import type { Prisma } from './generated/prisma/client.ts';
 import { getDatabase } from './database.ts';
+import { databaseUrls } from './database-env.ts';
 import { MediaError } from './media-http.ts';
 
 export function hostingerMediaDirectory(cwd: string) {
@@ -33,8 +34,20 @@ export function storageRoot() {
   return root;
 }
 
+export function writableStorageRoot() {
+  if (process.env.NODE_ENV === 'development' && !process.env.MEDIA_STORAGE_DIR?.trim()) {
+    const { url } = databaseUrls();
+    const hostname = url ? URL.parse(url)?.hostname : undefined;
+    if (hostname && !['localhost', '127.0.0.1', '[::1]'].includes(hostname)) {
+      throw new MediaError(503, 'This local app uses a remote database. Manage files on the hosted app or set MEDIA_STORAGE_DIR to the shared media volume.');
+    }
+  }
+  return storageRoot();
+}
+
 export async function storageWarning() {
   try {
+    writableStorageRoot();
     let directory = storePath('library');
     while (!exists(directory)) directory = path.dirname(directory);
     if (!exists(directory)?.isDirectory()) return 'The library path is not a directory.';
@@ -163,6 +176,7 @@ class Changes {
 }
 
 export async function treeWrite<T>(work: (tx: Tx, changes: Changes) => Promise<T>) {
+  writableStorageRoot();
   const changes = new Changes();
   let result: T;
   try {

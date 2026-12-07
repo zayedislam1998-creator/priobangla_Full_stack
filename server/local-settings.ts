@@ -1,10 +1,13 @@
+import os from 'node:os';
+import v8 from 'node:v8';
 import type { Prisma } from './generated/prisma/client.ts';
 import { getDatabase } from './database.ts';
 import { hashPassword } from './passwords.ts';
 import { accountView, memberFields } from './member-account.ts';
 import { administratorRole } from './bootstrap-admin.ts';
-import { localPermissionAreas, localPermissionsForAccount, readLocalUser, requireLocalPermission, sameLocalOrigin } from './local-auth.ts';
+import { canUseCredentials, localPermissionAreas, localPermissionsForAccount, readLocalUser, requireLocalPermission, verifiedRequestOrigin } from './local-auth.ts';
 import { body, id, json, MediaError, text } from './media-http.ts';
+import { getPayPalAdminSettings, savePayPalSettings } from './paypal-settings.ts';
 import { effectiveMediaFileLimitMb, mediaUploadLimitMb } from '../domain/media.ts';
 
 const appRoles = ['administrator', 'manager', 'editor', 'member'] as const;
@@ -111,6 +114,80 @@ async function audit(tx: Prisma.TransactionClient, actorId: string, action: stri
   });
 }
 
+type CpuSnapshot = {
+  atNs: bigint;
+  procCpu: NodeJS.CpuUsage;
+  sys: { idle: number; total: number };
+};
+let lastCpuSample: CpuSnapshot | null = null;
+
+function readSystemCpuTotals() {
+  let idle = 0;
+  let total = 0;
+  for (const core of os.cpus()) {
+    idle += core.times.idle;
+    total += core.times.user + core.times.nice + core.times.sys + core.times.idle + core.times.irq;
+  }
+  return { idle, total };
+}
+
+async function samplePerformance() {
+  if (!lastCpuSample) {
+    lastCpuSample = { atNs: process.hrtime.bigint(), procCpu: process.cpuUsage(), sys: readSystemCpuTotals() };
+    await new Promise(resolve => setTimeout(resolve, 120));
+  }
+  const nowNs = process.hrtime.bigint();
+  const procNow = process.cpuUsage();
+  const sysNow = readSystemCpuTotals();
+  const elapsedUs = Math.max(1, Number(nowNs - lastCpuSample.atNs) / 1000);
+  const cores = Math.max(1, os.cpus().length);
+  const procUsedUs = (procNow.user - lastCpuSample.procCpu.user) + (procNow.system - lastCpuSample.procCpu.system);
+  const processCpuPercent = Math.min(100, Math.max(0, Number(((procUsedUs / (elapsedUs * cores)) * 100).toFixed(1))));
+
+  const sysTotalDelta = sysNow.total - lastCpuSample.sys.total;
+  const sysIdleDelta = sysNow.idle - lastCpuSample.sys.idle;
+  const systemCpuPercent = sysTotalDelta > 0
+    ? Math.min(100, Math.max(0, Number((((sysTotalDelta - sysIdleDelta) / sysTotalDelta) * 100).toFixed(1))))
+    : 0;
+
+  lastCpuSample = { atNs: nowNs, procCpu: procNow, sys: sysNow };
+
+  const mem = process.memoryUsage();
+  const heapStats = v8.getHeapStatistics();
+  const ramTotalBytes = os.totalmem();
+  const ramFreeBytes = os.freemem();
+  const ramUsedBytes = Math.max(0, ramTotalBytes - ramFreeBytes);
+  const [load1m, load5m, load15m] = os.loadavg();
+
+  return {
+    sampledAt: new Date().toISOString(),
+    uptimeSeconds: Math.round(process.uptime()),
+    nodeVersion: process.version,
+    platform: `${process.platform} (${process.arch})`,
+    memory: {
+      rssBytes: mem.rss,
+      heapUsedBytes: mem.heapUsed,
+      heapTotalBytes: mem.heapTotal,
+      heapLimitBytes: heapStats.heap_size_limit,
+      externalBytes: mem.external,
+    },
+    ram: {
+      totalBytes: ramTotalBytes,
+      usedBytes: ramUsedBytes,
+      freeBytes: ramFreeBytes,
+      usedPercent: ramTotalBytes > 0 ? Number(((ramUsedBytes / ramTotalBytes) * 100).toFixed(1)) : 0,
+    },
+    cpu: {
+      cores,
+      processPercent: processCpuPercent,
+      systemPercent: systemCpuPercent,
+      loadAvg1m: Number(load1m.toFixed(2)),
+      loadAvg5m: Number(load5m.toFixed(2)),
+      loadAvg15m: Number(load15m.toFixed(2)),
+    },
+  };
+}
+
 async function requireAdministrator(request: Request) {
   const actor = await readLocalUser(request);
   if (!actor) throw new MediaError(401, 'Sign in as an administrator.');
@@ -166,8 +243,18 @@ export async function handleSettings(req: Request): Promise<Response> {
     const segments = url.pathname.slice('/api/settings/'.length).split('/');
     const [section, key, action, extra] = segments;
     if (!section || extra !== undefined) throw new MediaError(404, 'Settings route was not found.');
-    if (req.method !== 'GET' && !sameLocalOrigin(req)) throw new MediaError(403, 'Request origin is not allowed.');
+    const origin = req.method === 'GET' ? null : verifiedRequestOrigin(req);
+    if (req.method !== 'GET' && !origin) throw new MediaError(403, 'Request origin is not allowed.');
     const db = getDatabase();
+
+    if (section === 'paypal' && key === undefined) {
+      const actor = await requireAdministrator(req);
+      if (req.method === 'GET') return json(200, await getPayPalAdminSettings());
+      if (req.method === 'PUT') {
+        if (!origin || !canUseCredentials(origin)) throw new MediaError(403, 'Open the HTTPS address to save payment credentials.');
+        return json(200, await savePayPalSettings(await body(req, 4096), actor.id));
+      }
+    }
 
     if (section === 'access' && req.method === 'GET') {
       const actor = await readLocalUser(req);
@@ -238,8 +325,16 @@ export async function handleSettings(req: Request): Promise<Response> {
       return json(200, records.map(auditEntry));
     }
 
+    if (section === 'performance' && req.method === 'GET') {
+      await requireLocalPermission(req, ['settings']);
+      return json(200, await samplePerformance());
+    }
+
     if (section === 'users') {
       const actor = await requireAdministrator(req);
+      if (req.method === 'POST' && (!origin || !canUseCredentials(origin))) {
+        throw new MediaError(403, 'Open the HTTPS address to create accounts.');
+      }
       if (req.method === 'GET' && !key) {
         const accounts = await db.account.findMany({ select: memberFields, orderBy: { createdAt: 'desc' }, take: 500 });
         return json(200, accounts.map(accountView));

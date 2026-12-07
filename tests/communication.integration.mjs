@@ -82,20 +82,20 @@ if (!shadowUrl || !/shadow/i.test(shadowName) || shadowUrl === configured.url) {
     return account;
   }
 
-  function requestAs(accountName, route, method = 'GET', body, base = '/api/communication') {
-    const headers = new Headers({ host: '127.0.0.1' });
+  function requestAs(accountName, route, method = 'GET', body, base = '/api/communication', origin = 'http://127.0.0.1') {
+    const headers = new Headers({ host: new URL(origin).host });
     if (accountName) headers.set('cookie', accounts[accountName].cookie);
     const init = { method, headers };
-    if (method !== 'GET' && method !== 'HEAD') headers.set('origin', 'http://127.0.0.1');
+    if (method !== 'GET' && method !== 'HEAD') headers.set('origin', origin);
     if (body !== undefined) {
       headers.set('content-type', 'application/json');
       init.body = JSON.stringify(body);
     }
-    return new Request(`http://127.0.0.1${base}${route}`, init);
+    return new Request(`${origin}${base}${route}`, init);
   }
 
-  async function callApi(accountName, base, route, method = 'GET', body) {
-    const response = await handleLocalApiRequest(requestAs(accountName, route, method, body, base));
+  async function callApi(accountName, base, route, method = 'GET', body, origin) {
+    const response = await handleLocalApiRequest(requestAs(accountName, route, method, body, base, origin));
     return { status: response.status, data: await response.json(), headers: response.headers };
   }
 
@@ -106,7 +106,7 @@ if (!shadowUrl || !/shadow/i.test(shadowName) || shadowUrl === configured.url) {
   const callMembership = (accountName, route, method = 'GET', body) => callApi(accountName, '/api/membership', route, method, body);
   const callContact = (accountName, route, method = 'GET', body) => callApi(accountName, '/api/contact', route, method, body);
   const callDonations = (accountName, route, method = 'GET', body) => callApi(accountName, '/api/donations', route, method, body);
-  const callAuth = (accountName, route, method = 'GET', body) => callApi(accountName, '/api/auth', route, method, body);
+  const callAuth = (accountName, route, method = 'GET', body, origin = 'https://portal.example.invalid') => callApi(accountName, '/api/auth', route, method, body, origin);
 
   function mediaRequestAs(accountName, route, method = 'GET', bytes, contentType = 'application/octet-stream') {
     const headers = new Headers({ host: '127.0.0.1' });
@@ -245,6 +245,9 @@ if (!shadowUrl || !/shadow/i.test(shadowName) || shadowUrl === configured.url) {
       assert.equal((await callAuth('loginAccount', '/session')).data.id, account.id);
       assert.equal((await callAuth('loginAccount', '/logout', 'POST', {})).status, 200);
       assert.equal((await callAuth('loginAccount', '/session')).data, null);
+      const local = await callAuth(null, '/login', 'POST', { email: account.email, password }, 'http://127.0.0.1:3000');
+      assert.equal(local.status, 200);
+      assert.doesNotMatch(local.headers.get('set-cookie'), /; Secure|; Domain=/);
     } finally {
       if (originalNodeEnv === undefined) delete process.env.NODE_ENV;
       else process.env.NODE_ENV = originalNodeEnv;
@@ -403,6 +406,7 @@ if (!shadowUrl || !/shadow/i.test(shadowName) || shadowUrl === configured.url) {
     let captureCalls = 0;
     let verificationStatus = 'SUCCESS';
     let failOrder = false;
+    let checkoutOrigin = 'http://127.0.0.1';
     process.env.PAYPAL_CLIENT_ID = 'shadow-test-client';
     process.env.PAYPAL_CLIENT_SECRET = 'shadow-test-secret';
     process.env.PAYPAL_MODE = 'sandbox';
@@ -416,6 +420,8 @@ if (!shadowUrl || !/shadow/i.test(shadowName) || shadowUrl === configured.url) {
       }
       if (requestUrl.pathname === '/v2/checkout/orders') {
         const order = JSON.parse(init.body);
+        assert.equal(order.application_context.return_url, checkoutOrigin + '/paypal/return');
+        assert.equal(order.application_context.cancel_url, checkoutOrigin + '/paypal/return?cancelled=1');
         donationId = order.purchase_units[0].custom_id;
         amount = order.purchase_units[0].amount.value;
         createdDonationIds.push(donationId);
@@ -477,7 +483,8 @@ if (!shadowUrl || !/shadow/i.test(shadowName) || shadowUrl === configured.url) {
       assert.equal(replay.status, 200);
       assert.equal((await db.donation.findUnique({ where: { id: donationId } })).status, 'PAID');
 
-      const pendingOrder = await callDonations(null, '/orders', 'POST', { amount: 50 });
+      checkoutOrigin = 'https://donate.other.example.invalid';
+      const pendingOrder = await callApi(null, '/api/donations', '/orders', 'POST', { amount: 50 }, checkoutOrigin);
       assert.equal(pendingOrder.status, 201);
       const pendingDonationId = donationId;
       verificationStatus = 'FAILURE';
@@ -490,6 +497,7 @@ if (!shadowUrl || !/shadow/i.test(shadowName) || shadowUrl === configured.url) {
 
       verificationStatus = 'SUCCESS';
       failOrder = true;
+      checkoutOrigin = 'http://127.0.0.1';
       assert.equal((await callDonations(null, '/orders', 'POST', { amount: 10 })).status, 502);
       assert.equal((await db.donation.findUnique({ where: { id: donationId } })).status, 'FAILED');
     } finally {
@@ -497,6 +505,57 @@ if (!shadowUrl || !/shadow/i.test(shadowName) || shadowUrl === configured.url) {
       for (const [key, value] of Object.entries(oldEnv)) {
         if (value === undefined) delete process.env[key];
         else process.env[key] = value;
+      }
+    }
+  });
+
+  test('PayPal dashboard settings require an administrator and store encrypted credentials', async () => {
+    const oldKey = process.env.PAYMENT_SETTINGS_KEY;
+    const savedSettings = await db.siteSetting.findUnique({ where: { key: 'payments/paypal' } });
+    const originalFetch = globalThis.fetch;
+    const key = randomBytes(32).toString('base64');
+    process.env.PAYMENT_SETTINGS_KEY = key;
+    const credentials = { clientId: 'dashboard-test-id', clientSecret: 'dashboard-test-secret', webhookId: 'dashboard-test-hook' };
+    globalThis.fetch = async (input, init) => {
+      assert.equal(input, 'https://api-m.sandbox.paypal.com/v1/oauth2/token');
+      assert.equal(new Headers(init.headers).get('authorization'), 'Basic ' + Buffer.from(`${credentials.clientId}:${credentials.clientSecret}`).toString('base64'));
+      return Response.json({ access_token: 'dashboard-test-token', expires_in: 300 });
+    };
+    try {
+      assert.equal((await callSettings(null, '/paypal')).status, 401);
+      assert.equal((await callSettings('managerOne', '/paypal')).status, 403);
+      const before = await callSettings('administrator', '/paypal');
+      assert.equal(before.status, 200);
+      assert.equal(before.data.encryptionReady, true);
+      const input = { revision: before.data.revision, enabled: true, mode: 'sandbox', ...credentials };
+      assert.equal((await callSettings('managerOne', '/paypal', 'PUT', input)).status, 403);
+      const saved = await callSettings('administrator', '/paypal', 'PUT', input);
+      assert.equal(saved.status, 200);
+      assert.equal(saved.data.credentialsStored, true);
+      assert.equal(saved.data.webhookConfigured, true);
+      assert.equal((await callDonations(null, '/config')).data.enabled, true);
+      const row = await db.siteSetting.findUniqueOrThrow({ where: { key: 'payments/paypal' } });
+      for (const credential of Object.values(credentials)) {
+        assert.ok(!JSON.stringify(row.value).includes(credential));
+        assert.ok(!JSON.stringify(saved.data).includes(credential));
+      }
+      assert.equal((await callSettings('administrator', '/paypal', 'PUT', input)).status, 409);
+      process.env.PAYMENT_SETTINGS_KEY = randomBytes(32).toString('base64');
+      assert.equal((await callSettings('administrator', '/paypal')).data.locked, true);
+      assert.equal((await callDonations(null, '/config')).data.enabled, false);
+      process.env.PAYMENT_SETTINGS_KEY = key;
+      const disabled = await callSettings('administrator', '/paypal', 'PUT', { revision: saved.data.revision, enabled: false, mode: 'sandbox' });
+      assert.equal(disabled.status, 200);
+      assert.equal(disabled.data.credentialsStored, true);
+      assert.equal((await callDonations(null, '/config')).data.enabled, false);
+    } finally {
+      globalThis.fetch = originalFetch;
+      if (oldKey === undefined) delete process.env.PAYMENT_SETTINGS_KEY;
+      else process.env.PAYMENT_SETTINGS_KEY = oldKey;
+      if (savedSettings) {
+        await db.siteSetting.upsert({ where: { key: savedSettings.key }, create: savedSettings, update: savedSettings });
+      } else {
+        await db.siteSetting.deleteMany({ where: { key: 'payments/paypal' } });
       }
     }
   });

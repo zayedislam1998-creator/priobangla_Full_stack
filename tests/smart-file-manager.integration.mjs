@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url';
 import { after, before, test } from 'node:test';
 import { loadEnvFile } from 'node:process';
 import sharp from 'sharp';
-import { hostingerMediaDirectory } from '../server/media-tree.ts';
+import { hostingerMediaDirectory, writableStorageRoot } from '../server/media-tree.ts';
 
 test('Hostinger media directory is stable across releases and scoped to the installed site', () => {
   const site = '/home/u123/domains/sample.example';
@@ -28,6 +28,22 @@ const { databaseUrls } = await import('../server/database-env.ts');
 const configured = databaseUrls();
 const shadowUrl = configured.shadowDatabaseUrl;
 const shadowName = shadowUrl ? decodeURIComponent(new URL(shadowUrl).pathname.split('/').pop() || '') : '';
+
+test('development media writes require a shared volume when configured with a remote database', t => {
+  const previous = Object.fromEntries(['NODE_ENV', 'DATABASE_URL', 'MEDIA_STORAGE_DIR'].map(key => [key, process.env[key]]));
+  t.after(() => {
+    for (const [key, value] of Object.entries(previous)) {
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+    }
+  });
+  process.env.NODE_ENV = 'development';
+  process.env.DATABASE_URL = 'postgresql://media@example.invalid/media';
+  delete process.env.MEDIA_STORAGE_DIR;
+  assert.throws(writableStorageRoot, /remote database.*shared media volume/);
+  process.env.MEDIA_STORAGE_DIR = path.join(tmpdir(), 'shared-volume-example');
+  assert.equal(writableStorageRoot(), process.env.MEDIA_STORAGE_DIR);
+});
 
 if (!shadowUrl || !/shadow/i.test(shadowName) || shadowUrl === configured.url) {
   test('smart file manager integration (dedicated shadow database required)', { skip: 'Set SHADOW_DATABASE_URL to a dedicated shadow database.' }, () => {});
