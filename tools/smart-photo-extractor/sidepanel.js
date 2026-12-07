@@ -1,0 +1,765 @@
+import { evaluateItems } from './filter-engine.js';
+
+const STORAGE_KEYS = {
+  dashboardUrl: 'spe_dashboard_url',
+  preset: 'spe_preset',
+  hideUi: 'spe_hide_ui',
+  dedupe: 'spe_dedupe',
+};
+
+const appState = {
+  activeTabId: null,
+  activePageUrl: '',
+  rawItems: [],
+  evaluatedItems: [],
+  activeViewTab: 'real', // 'real' | 'all'
+  displayMode: 'grid', // 'grid' | 'urls'
+  preset: 'balanced',
+  hideUiAndAvatars: true,
+  deduplicate: true,
+  searchQuery: '',
+  selectedUrls: new Set(),
+  deselectedRealUrls: new Set(),
+  forceIncludedUrls: new Set(),
+  scrolling: false,
+  dashboardUrl: '',
+};
+
+const el = {
+  pageHost: document.getElementById('page-host'),
+  btnSettings: document.getElementById('btn-settings'),
+  settingsDrawer: document.getElementById('settings-drawer'),
+  dashboardUrlInput: document.getElementById('dashboard-url'),
+  btnSaveSettings: document.getElementById('btn-save-settings'),
+  btnCloseSettings: document.getElementById('btn-close-settings'),
+  btnScan: document.getElementById('btn-scan'),
+  btnScroll: document.getElementById('btn-scroll'),
+  scrollLabel: document.getElementById('scroll-label'),
+  btnClear: document.getElementById('btn-clear'),
+  statusBanner: document.getElementById('status-banner'),
+  statusText: document.getElementById('status-text'),
+  tabReal: document.getElementById('tab-real'),
+  tabAll: document.getElementById('tab-all'),
+  countReal: document.getElementById('count-real'),
+  countAll: document.getElementById('count-all'),
+  presetSelect: document.getElementById('preset-select'),
+  searchInput: document.getElementById('search-input'),
+  toggleHideUi: document.getElementById('toggle-hide-ui'),
+  toggleDedupe: document.getElementById('toggle-dedupe'),
+  selectAll: document.getElementById('select-all'),
+  selectedSummary: document.getElementById('selected-summary'),
+  viewGrid: document.getElementById('view-grid'),
+  viewUrls: document.getElementById('view-urls'),
+  emptyState: document.getElementById('empty-state'),
+  photoGrid: document.getElementById('photo-grid'),
+  urlListWrap: document.getElementById('url-list-wrap'),
+  urlListBox: document.getElementById('url-list-box'),
+  btnSendDashboard: document.getElementById('btn-send-dashboard'),
+  btnCopy: document.getElementById('btn-copy'),
+  btnExportTxt: document.getElementById('btn-export-txt'),
+};
+
+function setStatus(message, tone = 'info', pulsing = false) {
+  if (!message) {
+    el.statusBanner.classList.add('hidden');
+    return;
+  }
+  el.statusBanner.className = 'status-banner';
+  if (tone === 'success') el.statusBanner.classList.add('success');
+  if (tone === 'error') el.statusBanner.classList.add('error');
+  if (pulsing) el.statusBanner.classList.add('pulsing');
+  el.statusText.textContent = message;
+  el.statusBanner.classList.remove('hidden');
+}
+
+function updateScrollButton(isScrolling) {
+  appState.scrolling = isScrolling;
+  if (isScrolling) {
+    el.btnScroll.classList.remove('btn-primary');
+    el.btnScroll.classList.add('btn-danger');
+    el.scrollLabel.textContent = 'Stop Scroll';
+  } else {
+    el.btnScroll.classList.remove('btn-danger');
+    el.btnScroll.classList.add('btn-primary');
+    el.scrollLabel.textContent = 'Auto-Scroll';
+  }
+}
+
+async function getActiveTab() {
+  const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+  return tab || null;
+}
+
+function isScriptableTab(tab) {
+  if (!tab?.id || !tab.url) return false;
+  return tab.url.startsWith('http://') || tab.url.startsWith('https://');
+}
+
+async function ensureScannerInjected(tabId) {
+  await chrome.scripting.executeScript({
+    target: { tabId },
+    files: ['page-scanner.js'],
+  });
+}
+
+async function runScannerAction(actionName) {
+  const tab = await getActiveTab();
+  if (!isScriptableTab(tab)) {
+    setStatus('Open a regular http:// or https:// page first.', 'error');
+    return null;
+  }
+  appState.activeTabId = tab.id;
+  updateHostSubtitle(tab.url);
+
+  await ensureScannerInjected(tab.id);
+  const results = await chrome.scripting.executeScript({
+    target: { tabId: tab.id },
+    func: async (method) => {
+      const api = window.__smartPhotoExtractor;
+      if (!api || typeof api[method] !== 'function') return null;
+      return await api[method]();
+    },
+    args: [actionName],
+  });
+  return results?.[0]?.result ?? null;
+}
+
+function updateHostSubtitle(urlString) {
+  try {
+    const parsed = new URL(urlString);
+    el.pageHost.textContent = parsed.hostname;
+  } catch {
+    el.pageHost.textContent = 'Ready to scan active tab';
+  }
+}
+
+function getVisibleItems() {
+  if (appState.activeViewTab === 'real') {
+    return appState.evaluatedItems.filter(item => item.isReal);
+  }
+  return appState.evaluatedItems;
+}
+
+function getSelectedOrderedUrls() {
+  return appState.evaluatedItems
+    .filter(item => appState.selectedUrls.has(item.url))
+    .map(item => item.url);
+}
+
+function recomputeEvaluation() {
+  appState.evaluatedItems = evaluateItems(appState.rawItems, {
+    preset: appState.preset,
+    hideUiAndAvatars: appState.hideUiAndAvatars,
+    deduplicate: appState.deduplicate,
+    searchQuery: appState.searchQuery,
+    forceIncludedUrls: appState.forceIncludedUrls,
+  });
+
+  // Sync default selection: every real photo is selected unless user explicitly unchecked it
+  const nextSelected = new Set();
+  for (const item of appState.evaluatedItems) {
+    if (item.isReal && !appState.deselectedRealUrls.has(item.url)) {
+      nextSelected.add(item.url);
+    } else if (!item.isReal && appState.forceIncludedUrls.has(item.url)) {
+      nextSelected.add(item.url);
+    }
+  }
+  appState.selectedUrls = nextSelected;
+}
+
+function shortenUrlLabel(item) {
+  if (item.alt) return item.alt;
+  try {
+    const parsed = new URL(item.url);
+    const tail = parsed.pathname.split('/').filter(Boolean).pop() || parsed.hostname;
+    return decodeURIComponent(tail);
+  } catch {
+    return item.url;
+  }
+}
+
+function render() {
+  const realCount = appState.evaluatedItems.filter(item => item.isReal).length;
+  const allCount = appState.evaluatedItems.length;
+  el.countReal.textContent = String(realCount);
+  el.countAll.textContent = String(allCount);
+
+  el.tabReal.classList.toggle('active', appState.activeViewTab === 'real');
+  el.tabReal.setAttribute('aria-selected', String(appState.activeViewTab === 'real'));
+  el.tabAll.classList.toggle('active', appState.activeViewTab === 'all');
+  el.tabAll.setAttribute('aria-selected', String(appState.activeViewTab === 'all'));
+
+  const visible = getVisibleItems();
+  const selectedUrls = getSelectedOrderedUrls();
+  const selectedVisibleCount = visible.filter(item => appState.selectedUrls.has(item.url)).length;
+
+  el.selectedSummary.textContent = `${selectedUrls.length} selected`;
+  el.selectAll.checked = visible.length > 0 && selectedVisibleCount === visible.length;
+  el.selectAll.indeterminate = selectedVisibleCount > 0 && selectedVisibleCount < visible.length;
+
+  const hasSelected = selectedUrls.length > 0;
+  el.btnSendDashboard.disabled = !hasSelected;
+  el.btnCopy.disabled = !hasSelected;
+  el.btnExportTxt.disabled = !hasSelected;
+
+  el.viewGrid.classList.toggle('active', appState.displayMode === 'grid');
+  el.viewUrls.classList.toggle('active', appState.displayMode === 'urls');
+
+  if (visible.length === 0) {
+    el.emptyState.classList.remove('hidden');
+    el.photoGrid.classList.add('hidden');
+    el.urlListWrap.classList.add('hidden');
+    return;
+  }
+
+  el.emptyState.classList.add('hidden');
+
+  if (appState.displayMode === 'urls') {
+    el.photoGrid.classList.add('hidden');
+    el.urlListWrap.classList.remove('hidden');
+    el.urlListBox.value = selectedUrls.join('\n');
+    return;
+  }
+
+  el.urlListWrap.classList.add('hidden');
+  el.photoGrid.classList.remove('hidden');
+  el.photoGrid.textContent = '';
+
+  const fragment = document.createDocumentFragment();
+  for (const item of visible) {
+    const isChecked = appState.selectedUrls.has(item.url);
+    const card = document.createElement('article');
+    card.className = `photo-card${isChecked ? ' selected' : ''}${!item.isReal ? ' filtered-item' : ''}`;
+
+    const thumbWrap = document.createElement('div');
+    thumbWrap.className = 'thumb-wrap';
+
+    const checkbox = document.createElement('input');
+    checkbox.type = 'checkbox';
+    checkbox.className = 'card-check';
+    checkbox.checked = isChecked;
+    checkbox.setAttribute('aria-label', 'Select photo URL');
+
+    const toggleItemSelection = (checked) => {
+      if (checked) {
+        appState.deselectedRealUrls.delete(item.url);
+        if (!item.isReal) appState.forceIncludedUrls.add(item.url);
+      } else {
+        appState.deselectedRealUrls.add(item.url);
+        appState.forceIncludedUrls.delete(item.url);
+      }
+      recomputeEvaluation();
+      render();
+    };
+
+    checkbox.addEventListener('click', (event) => event.stopPropagation());
+    checkbox.addEventListener('change', (event) => toggleItemSelection(event.target.checked));
+
+    thumbWrap.addEventListener('click', () => toggleItemSelection(!isChecked));
+
+    const img = document.createElement('img');
+    img.className = 'thumb-img';
+    img.src = item.url;
+    img.alt = item.alt || 'Detected photo';
+    img.loading = 'lazy';
+    img.referrerPolicy = 'no-referrer';
+    img.addEventListener('error', () => {
+      img.remove();
+      const fallback = document.createElement('div');
+      fallback.className = 'thumb-fallback';
+      fallback.textContent = 'Preview blocked';
+      thumbWrap.appendChild(fallback);
+    });
+
+    thumbWrap.appendChild(checkbox);
+    thumbWrap.appendChild(img);
+
+    if (item.effectiveWidth > 0 && item.effectiveHeight > 0) {
+      const dim = document.createElement('span');
+      dim.className = 'dim-badge';
+      dim.textContent = `${item.effectiveWidth}×${item.effectiveHeight}`;
+      thumbWrap.appendChild(dim);
+    }
+
+    const openLink = document.createElement('a');
+    openLink.className = 'open-link';
+    openLink.href = item.url;
+    openLink.target = '_blank';
+    openLink.rel = 'noopener noreferrer';
+    openLink.title = 'Open original image URL';
+    openLink.textContent = '↗';
+    openLink.addEventListener('click', (event) => event.stopPropagation());
+    thumbWrap.appendChild(openLink);
+
+    const meta = document.createElement('div');
+    meta.className = 'card-meta';
+
+    const title = document.createElement('div');
+    title.className = 'card-title';
+    title.textContent = shortenUrlLabel(item);
+    title.title = item.url;
+    meta.appendChild(title);
+
+    if (appState.activeViewTab === 'all' || item.forced) {
+      const reasonRow = document.createElement('div');
+      reasonRow.className = 'reason-row';
+      if (item.isReal) {
+        const pill = document.createElement('span');
+        pill.className = 'pill pill-real';
+        pill.textContent = item.forced ? 'Included manually' : 'Real Photo';
+        reasonRow.appendChild(pill);
+      } else {
+        for (const reason of item.reasons.slice(0, 2)) {
+          const pill = document.createElement('span');
+          pill.className = 'pill pill-filtered';
+          pill.textContent = reason;
+          reasonRow.appendChild(pill);
+        }
+      }
+      meta.appendChild(reasonRow);
+    }
+
+    card.appendChild(thumbWrap);
+    card.appendChild(meta);
+    fragment.appendChild(card);
+  }
+
+  el.photoGrid.appendChild(fragment);
+}
+
+function applyRawScanResult(payload, isDone = true) {
+  if (!payload) return;
+  if (payload.pageUrl) {
+    appState.activePageUrl = payload.pageUrl;
+    updateHostSubtitle(payload.pageUrl);
+  }
+  appState.rawItems = Array.isArray(payload.items) ? payload.items : [];
+  recomputeEvaluation();
+  render();
+
+  const realCount = appState.evaluatedItems.filter(item => item.isReal).length;
+  const rawCount = appState.rawItems.length;
+
+  if (payload.scrolling) {
+    updateScrollButton(true);
+    setStatus(`Auto-scrolling… ${rawCount} detected · ${realCount} real photos`, 'info', true);
+  } else {
+    updateScrollButton(false);
+    if (isDone) {
+      if (rawCount === 0) {
+        setStatus('No image URLs detected on this view yet.', 'info', false);
+      } else {
+        setStatus(`Found ${realCount} real photo${realCount === 1 ? '' : 's'} (filtered from ${rawCount} total).`, 'success', false);
+      }
+    }
+  }
+}
+
+async function handleScanNow() {
+  setStatus('Scanning active page…', 'info', true);
+  try {
+    const result = await runScannerAction('scanNow');
+    if (result) applyRawScanResult(result, true);
+  } catch (error) {
+    setStatus(error?.message || 'Unable to scan this page.', 'error');
+  }
+}
+
+async function handleToggleAutoScroll() {
+  try {
+    if (appState.scrolling) {
+      const result = await runScannerAction('stopAutoScroll');
+      updateScrollButton(false);
+      if (result) {
+        const scan = await runScannerAction('scanNow');
+        if (scan) applyRawScanResult(scan, true);
+      }
+      return;
+    }
+
+    setStatus('Auto-scrolling page and collecting photos…', 'info', true);
+    updateScrollButton(true);
+    await runScannerAction('startAutoScroll');
+  } catch (error) {
+    updateScrollButton(false);
+    setStatus(error?.message || 'Unable to auto-scroll this page.', 'error');
+  }
+}
+
+async function handleClear() {
+  appState.rawItems = [];
+  appState.evaluatedItems = [];
+  appState.selectedUrls.clear();
+  appState.deselectedRealUrls.clear();
+  appState.forceIncludedUrls.clear();
+  updateScrollButton(false);
+  setStatus('');
+  render();
+
+  try {
+    const tab = await getActiveTab();
+    if (isScriptableTab(tab)) {
+      await ensureScannerInjected(tab.id);
+      await chrome.scripting.executeScript({
+        target: { tabId: tab.id },
+        func: () => window.__smartPhotoExtractor?.clearCollected?.(),
+      });
+    }
+  } catch {
+    // Ignore if active tab changed.
+  }
+}
+
+async function copyUrlsToClipboard(urls) {
+  const text = urls.join('\n');
+  await navigator.clipboard.writeText(text);
+}
+
+async function handleCopyUrls() {
+  const urls = getSelectedOrderedUrls();
+  if (!urls.length) return;
+  try {
+    await copyUrlsToClipboard(urls);
+    setStatus(`Copied ${urls.length} photo URL${urls.length === 1 ? '' : 's'} to clipboard.`, 'success');
+  } catch {
+    setStatus('Clipboard write failed. Switch to URLs view and copy manually.', 'error');
+  }
+}
+
+function handleExportTxt() {
+  const urls = getSelectedOrderedUrls();
+  if (!urls.length) return;
+  const blob = new Blob([urls.join('\n') + '\n'], { type: 'text/plain;charset=utf-8' });
+  const objectUrl = URL.createObjectURL(blob);
+  const anchor = document.createElement('a');
+  anchor.href = objectUrl;
+  anchor.download = `photo-urls-${Date.now()}.txt`;
+  anchor.click();
+  setTimeout(() => URL.revokeObjectURL(objectUrl), 1500);
+  setStatus(`Exported ${urls.length} URLs as .txt list.`, 'success');
+}
+
+async function findDashboardTab() {
+  const allTabs = await chrome.tabs.query({});
+  const savedTarget = appState.dashboardUrl.trim();
+
+  const matchesSaved = (tab) => {
+    if (!savedTarget || !tab.url) return false;
+    try {
+      const target = new URL(savedTarget);
+      const current = new URL(tab.url);
+      return current.origin === target.origin && current.pathname.startsWith('/dashboard');
+    } catch {
+      return false;
+    }
+  };
+
+  const matchesDashboard = (tab) => {
+    if (!tab.url) return false;
+    try {
+      const parsed = new URL(tab.url);
+      return (
+        (parsed.protocol === 'https:' || parsed.protocol === 'http:') &&
+        parsed.pathname.startsWith('/dashboard')
+      );
+    } catch {
+      return false;
+    }
+  };
+
+  return (
+    allTabs.find(tab => matchesSaved(tab) && tab.active) ||
+    allTabs.find(tab => matchesSaved(tab)) ||
+    allTabs.find(tab => matchesDashboard(tab) && tab.active) ||
+    allTabs.find(tab => matchesDashboard(tab)) ||
+    null
+  );
+}
+
+async function waitForTabComplete(tabId, timeoutMs = 15000) {
+  const current = await chrome.tabs.get(tabId);
+  if (current.status === 'complete') return;
+
+  await new Promise((resolve) => {
+    const timer = setTimeout(() => {
+      chrome.tabs.onUpdated.removeListener(onUpdated);
+      resolve();
+    }, timeoutMs);
+
+    function onUpdated(updatedId, info) {
+      if (updatedId === tabId && info.status === 'complete') {
+        clearTimeout(timer);
+        chrome.tabs.onUpdated.removeListener(onUpdated);
+        resolve();
+      }
+    }
+    chrome.tabs.onUpdated.addListener(onUpdated);
+  });
+}
+
+async function injectUrlsIntoDashboard(tabId, urlsText) {
+  const results = await chrome.scripting.executeScript({
+    target: { tabId },
+    func: async (payloadText) => {
+      const sleep = (ms) => new Promise(resolve => setTimeout(resolve, ms));
+
+      const findButtonByText = (text) =>
+        Array.from(document.querySelectorAll('button')).find(btn =>
+          (btn.textContent || '').toLowerCase().includes(text.toLowerCase()),
+        );
+
+      // Ensure Smart File Manager is visible if user is on another dashboard section
+      let textarea = document.getElementById('import-links');
+      if (!textarea) {
+        let remoteBtn = findButtonByText('Remote Import');
+        if (!remoteBtn) {
+          const sfmNavBtn = findButtonByText('Smart File Manager');
+          if (sfmNavBtn) {
+            sfmNavBtn.click();
+            for (let i = 0; i < 15; i += 1) {
+              await sleep(150);
+              remoteBtn = findButtonByText('Remote Import');
+              if (remoteBtn) break;
+            }
+          }
+        }
+        if (remoteBtn) {
+          if (remoteBtn.disabled) {
+            return { ok: false, reason: 'Remote Import is disabled (exit Trash Bin or wait for active uploads).' };
+          }
+          remoteBtn.click();
+          for (let i = 0; i < 15; i += 1) {
+            await sleep(100);
+            textarea = document.getElementById('import-links');
+            if (textarea) break;
+          }
+        }
+      }
+
+      if (!textarea) {
+        return { ok: false, reason: 'Could not locate the Remote Import box on /dashboard.' };
+      }
+
+      const setter = Object.getOwnPropertyDescriptor(
+        window.HTMLTextAreaElement.prototype,
+        'value',
+      )?.set;
+      if (setter) {
+        setter.call(textarea, payloadText);
+      } else {
+        textarea.value = payloadText;
+      }
+
+      textarea.dispatchEvent(new Event('input', { bubbles: true }));
+      textarea.dispatchEvent(new Event('change', { bubbles: true }));
+      textarea.focus();
+      textarea.scrollIntoView({ behavior: 'smooth', block: 'center' });
+
+      return { ok: true };
+    },
+    args: [urlsText],
+  });
+
+  return results?.[0]?.result ?? { ok: false, reason: 'Injection failed.' };
+}
+
+async function handleSendToDashboard() {
+  const urls = getSelectedOrderedUrls();
+  if (!urls.length) return;
+  const payloadText = urls.join('\n');
+
+  try {
+    await copyUrlsToClipboard(urls).catch(() => {});
+
+    let targetTab = await findDashboardTab();
+    if (!targetTab && appState.dashboardUrl.trim()) {
+      targetTab = await chrome.tabs.create({ url: appState.dashboardUrl.trim(), active: true });
+      await waitForTabComplete(targetTab.id);
+    }
+
+    if (!targetTab) {
+      setStatus(
+        `Copied ${urls.length} URLs. Open your /dashboard tab or save its URL in Settings.`,
+        'info',
+      );
+      return;
+    }
+
+    await chrome.tabs.update(targetTab.id, { active: true });
+    if (typeof targetTab.windowId === 'number') {
+      await chrome.windows.update(targetTab.windowId, { focused: true }).catch(() => {});
+    }
+
+    const res = await injectUrlsIntoDashboard(targetTab.id, payloadText);
+    if (res.ok) {
+      setStatus(`Sent ${urls.length} photo URLs to Smart File Manager.`, 'success');
+    } else {
+      setStatus(
+        `${res.reason} URLs were copied to clipboard—paste them manually into Remote Import.`,
+        'info',
+      );
+    }
+  } catch (error) {
+    setStatus(error?.message || 'Unable to send URLs to Dashboard (copied to clipboard).', 'error');
+  }
+}
+
+async function restoreSettings() {
+  try {
+    const stored = await chrome.storage.local.get([
+      STORAGE_KEYS.dashboardUrl,
+      STORAGE_KEYS.preset,
+      STORAGE_KEYS.hideUi,
+      STORAGE_KEYS.dedupe,
+    ]);
+    if (typeof stored[STORAGE_KEYS.dashboardUrl] === 'string') {
+      appState.dashboardUrl = stored[STORAGE_KEYS.dashboardUrl];
+      el.dashboardUrlInput.value = appState.dashboardUrl;
+    }
+    if (typeof stored[STORAGE_KEYS.preset] === 'string') {
+      appState.preset = stored[STORAGE_KEYS.preset];
+      el.presetSelect.value = appState.preset;
+    }
+    if (typeof stored[STORAGE_KEYS.hideUi] === 'boolean') {
+      appState.hideUiAndAvatars = stored[STORAGE_KEYS.hideUi];
+      el.toggleHideUi.checked = appState.hideUiAndAvatars;
+    }
+    if (typeof stored[STORAGE_KEYS.dedupe] === 'boolean') {
+      appState.deduplicate = stored[STORAGE_KEYS.dedupe];
+      el.toggleDedupe.checked = appState.deduplicate;
+    }
+  } catch {
+    // Ignore storage read issues.
+  }
+}
+
+function wireEvents() {
+  el.btnSettings.addEventListener('click', () => {
+    el.settingsDrawer.classList.toggle('hidden');
+  });
+
+  el.btnCloseSettings.addEventListener('click', () => {
+    el.settingsDrawer.classList.add('hidden');
+  });
+
+  el.btnSaveSettings.addEventListener('click', async () => {
+    const raw = el.dashboardUrlInput.value.trim();
+    if (raw) {
+      try {
+        const parsed = new URL(raw);
+        if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+          setStatus('Dashboard URL must start with http:// or https://.', 'error');
+          return;
+        }
+      } catch {
+        setStatus('Enter a valid Dashboard URL (e.g. https://site.com/dashboard).', 'error');
+        return;
+      }
+    }
+    appState.dashboardUrl = raw;
+    await chrome.storage.local.set({ [STORAGE_KEYS.dashboardUrl]: raw });
+    el.settingsDrawer.classList.add('hidden');
+    setStatus(raw ? 'Dashboard target URL saved.' : 'Dashboard target URL cleared.', 'success');
+  });
+
+  el.btnScan.addEventListener('click', handleScanNow);
+  el.btnScroll.addEventListener('click', handleToggleAutoScroll);
+  el.btnClear.addEventListener('click', handleClear);
+
+  el.tabReal.addEventListener('click', () => {
+    appState.activeViewTab = 'real';
+    render();
+  });
+
+  el.tabAll.addEventListener('click', () => {
+    appState.activeViewTab = 'all';
+    render();
+  });
+
+  el.presetSelect.addEventListener('change', async (event) => {
+    appState.preset = event.target.value;
+    await chrome.storage.local.set({ [STORAGE_KEYS.preset]: appState.preset }).catch(() => {});
+    recomputeEvaluation();
+    render();
+  });
+
+  el.toggleHideUi.addEventListener('change', async (event) => {
+    appState.hideUiAndAvatars = event.target.checked;
+    await chrome.storage.local.set({ [STORAGE_KEYS.hideUi]: appState.hideUiAndAvatars }).catch(() => {});
+    recomputeEvaluation();
+    render();
+  });
+
+  el.toggleDedupe.addEventListener('change', async (event) => {
+    appState.deduplicate = event.target.checked;
+    await chrome.storage.local.set({ [STORAGE_KEYS.dedupe]: appState.deduplicate }).catch(() => {});
+    recomputeEvaluation();
+    render();
+  });
+
+  el.searchInput.addEventListener('input', (event) => {
+    appState.searchQuery = event.target.value;
+    recomputeEvaluation();
+    render();
+  });
+
+  el.selectAll.addEventListener('change', (event) => {
+    const checked = event.target.checked;
+    const visible = getVisibleItems();
+    for (const item of visible) {
+      if (checked) {
+        appState.deselectedRealUrls.delete(item.url);
+        if (!item.isReal) appState.forceIncludedUrls.add(item.url);
+      } else {
+        appState.deselectedRealUrls.add(item.url);
+        appState.forceIncludedUrls.delete(item.url);
+      }
+    }
+    recomputeEvaluation();
+    render();
+  });
+
+  el.viewGrid.addEventListener('click', () => {
+    appState.displayMode = 'grid';
+    render();
+  });
+
+  el.viewUrls.addEventListener('click', () => {
+    appState.displayMode = 'urls';
+    render();
+  });
+
+  el.btnSendDashboard.addEventListener('click', handleSendToDashboard);
+  el.btnCopy.addEventListener('click', handleCopyUrls);
+  el.btnExportTxt.addEventListener('click', handleExportTxt);
+
+  chrome.runtime.onMessage.addListener((message, sender) => {
+    if (message?.type !== 'SPE_SCAN_UPDATE') return;
+    if (appState.activeTabId && sender.tab?.id && sender.tab.id !== appState.activeTabId) return;
+    applyRawScanResult(message, Boolean(message.done));
+  });
+
+  chrome.tabs.onActivated.addListener(async ({ tabId }) => {
+    try {
+      const tab = await chrome.tabs.get(tabId);
+      if (isScriptableTab(tab)) {
+        updateHostSubtitle(tab.url);
+      }
+    } catch {
+      // Ignore tab lookup failures.
+    }
+  });
+}
+
+async function init() {
+  await restoreSettings();
+  wireEvents();
+  const tab = await getActiveTab();
+  if (isScriptableTab(tab)) {
+    appState.activeTabId = tab.id;
+    updateHostSubtitle(tab.url);
+  }
+  render();
+}
+
+void init();
