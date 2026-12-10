@@ -20,6 +20,9 @@ export interface MediaFolder {
   slug: string;
   parentId: string | null;
   createdAt: string;
+  fileCount?: number;
+  totalFileCount?: number;
+  subfolderCount?: number;
 }
 
 export interface MediaFile {

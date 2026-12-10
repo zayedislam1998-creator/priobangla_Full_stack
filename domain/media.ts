@@ -22,6 +22,9 @@ export interface MediaFolderRecord {
   createdBy: string;
   createdAt?: unknown;
   updatedAt?: unknown;
+  fileCount?: number;
+  totalFileCount?: number;
+  subfolderCount?: number;
 }
 
 export interface MediaFileRecord {

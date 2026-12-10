@@ -1,6 +1,6 @@
 import { useDraggable, useDroppable } from '@dnd-kit/core';
 import type { MouseEvent } from 'react';
-import { CheckSquare, Eye, Folder, Sparkles, Square, Trash2, Wand2 } from 'lucide-react';
+import { CheckSquare, ChevronRight, Eye, Folder, Sparkles, Square, Trash2, Wand2 } from 'lucide-react';
 import type { MediaFile, MediaFolder } from '../../../services/mediaService';
 import { FilePreview } from '../../ui/MediaPicker';
 import { formatBytes } from './formatBytes';
@@ -13,11 +13,28 @@ export function DroppableFolderCard({
   onOpen: () => void;
 }) {
   const { setNodeRef, isOver } = useDroppable({ id: `folder:${folder.id}` });
+  const directFiles = folder.fileCount ?? 0;
+  const totalFiles = folder.totalFileCount ?? directFiles;
+  const subfolders = folder.subfolderCount ?? 0;
+  const metaParts: string[] = [];
+  if (totalFiles > 0) {
+    metaParts.push(
+      subfolders > 0 && totalFiles !== directFiles
+        ? `${directFiles} direct · ${totalFiles} total`
+        : `${directFiles} ${directFiles === 1 ? 'file' : 'files'}`,
+    );
+  } else {
+    metaParts.push('0 files');
+  }
+  if (subfolders > 0) {
+    metaParts.push(`${subfolders} ${subfolders === 1 ? 'subfolder' : 'subfolders'}`);
+  }
+
   return (
     <button
       ref={setNodeRef}
       type="button"
-      title={folder.name}
+      title={`${folder.name} (${metaParts.join(' · ')})`}
       onClick={onOpen}
       className={`group flex items-center gap-2.5 rounded-2xl border px-3.5 py-2.5 text-left transition ${
         isOver
@@ -25,10 +42,23 @@ export function DroppableFolderCard({
           : 'border-slate-200 bg-white hover:border-orange-300 hover:bg-orange-50/40'
       }`}
     >
-      <span className="grid h-8 w-8 shrink-0 place-items-center rounded-xl bg-orange-50 text-orange-600 group-hover:bg-orange-100">
+      <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-orange-50 text-orange-600 group-hover:bg-orange-100">
         <Folder size={17} />
       </span>
-      <span className="min-w-0 flex-1 truncate text-xs font-bold text-slate-800">{folder.name}</span>
+      <span className="min-w-0 flex-1">
+        <span className="block truncate text-xs font-bold text-slate-800">{folder.name}</span>
+        <span className="mt-0.5 block truncate text-[10px] font-semibold text-slate-400">
+          {metaParts.join(' · ')}
+        </span>
+      </span>
+      <span className="flex shrink-0 items-center gap-1">
+        {totalFiles > 0 && (
+          <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-extrabold text-slate-700 group-hover:bg-orange-100 group-hover:text-orange-700">
+            {totalFiles}
+          </span>
+        )}
+        {subfolders > 0 && <ChevronRight size={14} className="text-slate-300 group-hover:text-orange-500" />}
+      </span>
     </button>
   );
 }

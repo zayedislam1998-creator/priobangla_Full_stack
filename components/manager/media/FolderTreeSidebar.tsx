@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useDroppable } from '@dnd-kit/core';
 import { ChevronDown, ChevronRight, Folder, FolderOpen, FolderPlus, HardDrive, Layers, Pencil, Trash2 } from 'lucide-react';
 import type { MediaLibraryStats } from '../../../domain/media';
@@ -74,6 +74,24 @@ export const FolderTreeSidebar: React.FC<SidebarProps> = ({
   onDeleteFolder,
 }) => {
   const [expanded, setExpanded] = useState<Record<string, boolean>>({});
+  useEffect(() => {
+    if (!currentFolder) return;
+    const byId = new Map(folders.map(f => [f.id, f]));
+    const ancestors: string[] = [];
+    let cursor = byId.get(currentFolder)?.parentId ?? null;
+    while (cursor) {
+      ancestors.push(cursor);
+      cursor = byId.get(cursor)?.parentId ?? null;
+    }
+    if (ancestors.length > 0) {
+      setExpanded(prev => {
+        const next = { ...prev };
+        for (const id of ancestors) next[id] = true;
+        return next;
+      });
+    }
+  }, [currentFolder, folders]);
+
   const byParent = new Map<string | null, MediaFolder[]>();
   for (const folder of folders) {
     const key = folder.parentId ?? null;
@@ -163,6 +181,16 @@ export const FolderTreeSidebar: React.FC<SidebarProps> = ({
             )}
             <Folder size={15} className={`shrink-0 ${isActive ? 'text-orange-400' : 'text-orange-600'}`} />
             <span className="min-w-0 flex-1 truncate">{folder.name}</span>
+            {(folder.totalFileCount ?? folder.fileCount ?? 0) > 0 && (
+              <span
+                title={`${folder.fileCount ?? 0} direct files · ${folder.totalFileCount ?? folder.fileCount ?? 0} total`}
+                className={`shrink-0 rounded-full px-1.5 py-0.5 text-[10px] font-extrabold ${
+                  isActive ? 'bg-white/20 text-white' : 'bg-slate-200/80 text-slate-600'
+                }`}
+              >
+                {folder.totalFileCount ?? folder.fileCount}
+              </span>
+            )}
           </DroppableRow>
           {hasChildren && isOpen && renderTree(folder.id, depth + 1)}
         </div>

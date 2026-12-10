@@ -54,7 +54,13 @@ export function fileRecord(asset: MediaAsset & { variants: StoredVariant[] }): M
   };
 }
 
-export function folderRecord(folder: MediaFolder): MediaFolderRecord {
+export interface FolderCounts {
+  fileCount: number;
+  totalFileCount: number;
+  subfolderCount: number;
+}
+
+export function folderRecord(folder: MediaFolder, counts?: FolderCounts): MediaFolderRecord {
   return {
     id: folder.id,
     name: folder.name,
@@ -63,6 +69,11 @@ export function folderRecord(folder: MediaFolder): MediaFolderRecord {
     status: folder.trashedAt ? 'trash' : 'active',
     createdBy: '',
     createdAt: folder.createdAt.toISOString(),
+    ...(counts && {
+      fileCount: counts.fileCount,
+      totalFileCount: counts.totalFileCount,
+      subfolderCount: counts.subfolderCount,
+    }),
   };
 }
 

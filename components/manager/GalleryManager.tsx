@@ -148,12 +148,41 @@ export const GalleryManager: React.FC<Props> = ({ notify }) => {
   const folderStats = useMemo(() => {
     const selectedIds = new Set(displayTab === 'tabs' ? selectedTab?.fileIds || [] : displayFiles);
     const stats = new Map<string, { total: number; selected: number }>();
+    const childrenByParent = new Map<string, string[]>();
+    folders.forEach(folder => {
+      if (!folder.parentId) return;
+      const list = childrenByParent.get(folder.parentId) ?? [];
+      list.push(folder.id);
+      childrenByParent.set(folder.parentId, list);
+    });
+    const directSelected = new Map<string, number>();
+    const directLoadedTotal = new Map<string, number>();
     folders.forEach(folder => {
       const folderFiles = files.filter(file => file.type === type && file.folderId === folder.id);
-      stats.set(folder.id, { total: folderFiles.length, selected: folderFiles.filter(file => selectedIds.has(file.id)).length });
+      directLoadedTotal.set(folder.id, folderFiles.length);
+      directSelected.set(folder.id, folderFiles.filter(file => selectedIds.has(file.id)).length);
+    });
+    const sumSelectedBranch = (folderId: string, seen = new Set<string>()): number => {
+      if (seen.has(folderId)) return 0;
+      seen.add(folderId);
+      let count = directSelected.get(folderId) ?? 0;
+      for (const childId of childrenByParent.get(folderId) ?? []) {
+        count += sumSelectedBranch(childId, seen);
+      }
+      return count;
+    };
+    folders.forEach(folder => {
+      const total = folder.totalFileCount ?? directLoadedTotal.get(folder.id) ?? 0;
+      stats.set(folder.id, { total, selected: sumSelectedBranch(folder.id) });
     });
     const allFiles = files.filter(file => file.type === type);
-    stats.set('all', { total: allFiles.length, selected: allFiles.filter(file => selectedIds.has(file.id)).length });
+    const rootTotalSum = folders
+      .filter(f => !f.parentId)
+      .reduce((acc, f) => acc + (f.totalFileCount ?? 0), 0);
+    stats.set('all', {
+      total: Math.max(allFiles.length, rootTotalSum),
+      selected: allFiles.filter(file => selectedIds.has(file.id)).length,
+    });
     return stats;
   }, [displayFiles, displayTab, files, folders, selectedTab?.fileIds, type]);
   const selectedTabFiles = useMemo(() => selectedTab

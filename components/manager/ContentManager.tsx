@@ -28,7 +28,7 @@ const emptyMember: Omit<TeamMember, 'id'> = {
 };
 
 const csvHeaders = [
-  'name', 'role', 'category', 'image', 'email', 'website', 'facebook', 'linkedin', 'twitter', 'instagram', 'about',
+  'id', 'name', 'role', 'category', 'image', 'email', 'website', 'facebook', 'linkedin', 'twitter', 'instagram', 'about',
   'expertise', 'experience_title_1', 'experience_org_1', 'experience_period_1', 'experience_description_1',
   'experience_title_2', 'experience_org_2', 'experience_period_2', 'experience_description_2',
   'education_degree', 'education_institution', 'achievement_title', 'achievement_text',
@@ -52,7 +52,8 @@ const csvEscape = (value: unknown) => {
   const text = String(value ?? '');
   return /[",\n\r]/.test(text) ? `"${text.replaceAll('"', '""')}"` : text;
 };
-const parseCsv = (text: string) => {
+const parseCsv = (rawText: string) => {
+  const text = rawText.replace(/^\uFEFF/, '');
   const rows: string[][] = [];
   let row: string[] = [], cell = '', quoted = false;
   for (let i = 0; i < text.length; i += 1) {
@@ -213,7 +214,7 @@ export const ContentManager: React.FC<Props> = ({ notify, initialModule = 'hero'
     const rows = teams.map(member => {
       const exp = normalizeExperience(member.experience);
       return [
-        member.name, member.role, member.category, member.image, member.email, member.website, member.facebook, member.linkedin, member.twitter, member.instagram, member.about,
+        member.id, member.name, member.role, member.category, member.image, member.email, member.website, member.facebook, member.linkedin, member.twitter, member.instagram, member.about,
         serializeList(member.expertise), exp[0].title, exp[0].organization, exp[0].period, exp[0].description, exp[1].title, exp[1].organization, exp[1].period, exp[1].description,
         member.education?.degree, member.education?.institution, member.achievement?.title, member.achievement?.text,
       ];
@@ -245,9 +246,59 @@ export const ContentManager: React.FC<Props> = ({ notify, initialModule = 'hero'
     if (!imported.length) return notify('No valid team members found in the file.', 'error');
     setSaving(true);
     try {
+      const externalUrls = Array.from(
+        new Set(
+          imported
+            .map(m => m.image.trim())
+            .filter(url => /^https?:\/\//i.test(url) && !/^https?:\/\/ui-avatars\.com\//i.test(url)),
+        ),
+      );
+      let savedPhotos = 0;
+      let failedPhotos = 0;
+
+      if (externalUrls.length > 0) {
+        notify(`Importing ${imported.length} member(s) and downloading ${externalUrls.length} photo(s) into Smart File Manager...`, 'info');
+        let folderId: string | null = null;
+        try {
+          const folders = await mediaService.allFolders();
+          const existing = folders.find(f => !f.parentId && f.name.toLowerCase() === 'team members');
+          folderId = existing ? existing.id : (await mediaService.addFolder('Team Members', null)).id;
+        } catch {
+          folderId = null;
+        }
+
+        const resolvedMap = new Map<string, string>();
+        let nextIdx = 0;
+        const workerCount = Math.min(4, externalUrls.length);
+        await Promise.all(
+          Array.from({ length: workerCount }, async () => {
+            while (true) {
+              const idx = nextIdx++;
+              if (idx >= externalUrls.length) break;
+              const url = externalUrls[idx];
+              try {
+                const { file: saved } = await mediaService.importImage(url, folderId, undefined, idx === externalUrls.length - 1);
+                resolvedMap.set(url, saved.url);
+                savedPhotos += 1;
+              } catch {
+                failedPhotos += 1;
+              }
+            }
+          }),
+        );
+
+        for (const member of imported) {
+          const localUrl = resolvedMap.get(member.image.trim());
+          if (localUrl) member.image = localUrl;
+        }
+      }
+
       await contentService.replaceTeamMembers(imported);
       setTeams(contentService.getTeams()); setRoles(contentService.getTeamRoles()); setCategories(contentService.getTeamCategories());
-      notify(`${imported.length} team member(s) imported.`, 'success');
+      const photoSummary = externalUrls.length > 0
+        ? ` (${savedPhotos} photo${savedPhotos === 1 ? '' : 's'} saved to Smart File Manager${failedPhotos ? `, ${failedPhotos} failed` : ''})`
+        : '';
+      notify(`${imported.length} team member(s) imported${photoSummary}.`, 'success');
     } catch (error) { notify(error instanceof Error ? error.message : 'Import failed.', 'error'); }
     finally { setSaving(false); if (importRef.current) importRef.current.value = ''; }
   };

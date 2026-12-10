@@ -426,7 +426,52 @@ async function folders(req: Request, url: URL, rawId?: string): Promise<Response
   if (req.method === 'GET' && !rawId) {
     const parent = url.searchParams.get('parent');
     const where = { trashedAt: null, ...(parent !== null && { parentId: optionalId(parent) }) };
-    return json(200, (await db.mediaFolder.findMany({ where, orderBy: [{ name: 'asc' }, { id: 'asc' }] })).map(folderRecord));
+    const [folderRows, allActiveFolders, assetCounts] = await Promise.all([
+      db.mediaFolder.findMany({ where, orderBy: [{ name: 'asc' }, { id: 'asc' }] }),
+      db.mediaFolder.findMany({ where: { trashedAt: null }, select: { id: true, parentId: true } }),
+      db.mediaAsset.groupBy({
+        by: ['folderId'],
+        where: { state: 'READY', folderId: { not: null } },
+        _count: { _all: true },
+      }),
+    ]);
+
+    const directFiles = new Map<string, number>();
+    for (const row of assetCounts) {
+      if (row.folderId) directFiles.set(row.folderId, row._count._all);
+    }
+
+    const childMap = new Map<string, string[]>();
+    for (const f of allActiveFolders) {
+      if (!f.parentId) continue;
+      const list = childMap.get(f.parentId) ?? [];
+      list.push(f.id);
+      childMap.set(f.parentId, list);
+    }
+
+    const totalCache = new Map<string, number>();
+    const computeTotal = (folderId: string, seen = new Set<string>()): number => {
+      if (totalCache.has(folderId)) return totalCache.get(folderId)!;
+      if (seen.has(folderId)) return 0;
+      seen.add(folderId);
+      let sum = directFiles.get(folderId) ?? 0;
+      for (const childId of childMap.get(folderId) ?? []) {
+        sum += computeTotal(childId, seen);
+      }
+      totalCache.set(folderId, sum);
+      return sum;
+    };
+
+    return json(
+      200,
+      folderRows.map(folder =>
+        folderRecord(folder, {
+          fileCount: directFiles.get(folder.id) ?? 0,
+          totalFileCount: computeTotal(folder.id),
+          subfolderCount: (childMap.get(folder.id) ?? []).length,
+        }),
+      ),
+    );
   }
   if (req.method === 'POST' && !rawId) {
     const value = await body(req);

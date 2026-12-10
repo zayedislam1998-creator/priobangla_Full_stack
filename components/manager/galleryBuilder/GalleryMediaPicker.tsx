@@ -74,19 +74,66 @@ export function GalleryMediaPicker(p: GalleryMediaPickerProps) {
                       {!!selectedTabFiles.length && <div className="mt-1.5 flex items-center justify-end gap-2 text-[10px] font-bold text-slate-500"><span>Showing {Math.min(selectedPreviewLimit, selectedTabFiles.length)} of {selectedTabFiles.length}</span>{selectedPreviewLimit < selectedTabFiles.length && <button type="button" onClick={() => setSelectedPreviewLimit(limit => limit + 10)} className="rounded-md bg-white px-2 py-1 text-orange-600 shadow-sm hover:bg-orange-50">Load 10 more</button>}</div>}
                     </div>}
 
-                    {(displayTab !== 'tabs' || selectedTab) && <div className="space-y-1.5 rounded-lg border border-slate-200 bg-white p-2">
+                    {(displayTab !== 'tabs' || selectedTab) && <div className="space-y-2 rounded-lg border border-slate-200 bg-white p-2.5">
                       <div className="flex items-center gap-1.5 overflow-x-auto whitespace-nowrap pb-0.5">
                         <FolderIcon size={14} className="mx-1 shrink-0 text-orange-600"/>
-                        <button type="button" onClick={() => selectDisplayFolder('all')} className={`flex shrink-0 items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-[11px] font-bold ${displayFolderId === 'all' ? 'bg-slate-900 text-white' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'}`}>All media <span className="rounded-full bg-white/20 px-1.5 text-[9px]">{folderStats.get('all')?.selected || 0} selected</span></button>
-                        {rootFolders.map(folder => { const stat = folderStats.get(folder.id); return <button type="button" key={folder.id} onClick={() => selectDisplayFolder(folder.id)} className={`flex shrink-0 items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-[11px] font-bold ${activeRootFolderId === folder.id ? 'border-orange-300 bg-orange-50 text-orange-700' : 'border-slate-200 text-slate-600 hover:border-orange-200'}`}>{folder.name}<span className="rounded-full bg-slate-100 px-1.5 text-[9px] text-slate-500">{stat?.selected || 0} selected</span></button>; })}
+                        <button type="button" onClick={() => selectDisplayFolder('all')} className={`flex shrink-0 items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-[11px] font-bold transition ${displayFolderId === 'all' ? 'bg-slate-900 text-white' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'}`}>All media <span className={`rounded-full px-1.5 text-[9px] font-extrabold ${displayFolderId === 'all' ? 'bg-white/20 text-white' : 'bg-white text-slate-600'}`}>{folderStats.get('all')?.total || 0}</span>
+                          {(folderStats.get('all')?.selected || 0) > 0 && <span className="rounded-full bg-orange-500 px-1.5 text-[9px] font-extrabold text-white">{folderStats.get('all')?.selected} sel</span>}
+                        </button>
+                        {rootFolders.map(folder => {
+                          const stat = folderStats.get(folder.id);
+                          const isActive = activeRootFolderId === folder.id;
+                          const subCount = folder.subfolderCount ?? 0;
+                          return (
+                            <button
+                              type="button"
+                              key={folder.id}
+                              onClick={() => selectDisplayFolder(folder.id)}
+                              title={`${folder.name}: ${stat?.total || 0} files${subCount > 0 ? `, ${subCount} subfolders` : ''}`}
+                              className={`flex shrink-0 items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-[11px] font-bold transition ${isActive ? 'border-orange-400 bg-orange-50 text-orange-800 ring-1 ring-orange-200' : 'border-slate-200 text-slate-700 hover:border-orange-200 hover:bg-slate-50'}`}
+                            >
+                              <span>{folder.name}</span>
+                              <span className={`rounded-full px-1.5 text-[9px] font-extrabold ${isActive ? 'bg-orange-200/70 text-orange-900' : 'bg-slate-100 text-slate-600'}`}>{stat?.total || 0}</span>
+                              {subCount > 0 && <span className="rounded-full bg-slate-100 px-1.5 text-[9px] font-bold text-slate-500">+{subCount} sub</span>}
+                              {(stat?.selected || 0) > 0 && <span className="rounded-full bg-orange-600 px-1.5 text-[9px] font-extrabold text-white">{stat?.selected} sel</span>}
+                            </button>
+                          );
+                        })}
                       </div>
-                      {activeRootFolderId !== 'all' && branchFolderOptions.length > 0 && <div className="flex items-center gap-2 border-t border-slate-100 pt-1.5">
-                        <span className="pl-1 text-[10px] font-bold text-slate-400">Subfolder</span>
-                        <select value={displayFolderId} onChange={event => selectDisplayFolder(event.target.value)} className="min-w-[220px] rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-[11px] font-bold text-slate-700 outline-none focus:ring-2 focus:ring-orange-400">
-                          <option value={activeRootFolderId}>Root folder ({folderStats.get(activeRootFolderId)?.selected || 0} selected)</option>
-                          {branchFolderOptions.map(({ folder, depth }) => { const stat = folderStats.get(folder.id); return <option key={folder.id} value={folder.id}>{`${'— '.repeat(depth)}${folder.name} (${stat?.selected || 0} selected)`}</option>; })}
-                        </select>
-                      </div>}
+                      {activeRootFolderId !== 'all' && branchFolderOptions.length > 0 && (
+                        <div className="space-y-1.5 border-t border-slate-100 pt-2">
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <span className="pl-1 text-[10px] font-black uppercase tracking-wider text-slate-400">Subfolder</span>
+                            <button
+                              type="button"
+                              onClick={() => selectDisplayFolder(activeRootFolderId)}
+                              className={`flex items-center gap-1 rounded-md border px-2 py-1 text-[11px] font-bold transition ${displayFolderId === activeRootFolderId ? 'border-slate-800 bg-slate-800 text-white' : 'border-slate-200 bg-slate-50 text-slate-600 hover:bg-slate-100'}`}
+                            >
+                              <span>Root</span>
+                              <span className="opacity-75">({folderStats.get(activeRootFolderId)?.total || 0})</span>
+                            </button>
+                            {branchFolderOptions.map(({ folder, depth }) => {
+                              const stat = folderStats.get(folder.id);
+                              const isCurrent = displayFolderId === folder.id;
+                              const subCount = folder.subfolderCount ?? 0;
+                              return (
+                                <button
+                                  type="button"
+                                  key={folder.id}
+                                  onClick={() => selectDisplayFolder(folder.id)}
+                                  className={`flex items-center gap-1 rounded-md border px-2 py-1 text-[11px] font-bold transition ${isCurrent ? 'border-orange-500 bg-orange-600 text-white shadow-sm' : 'border-slate-200 bg-white text-slate-700 hover:border-orange-300 hover:bg-orange-50/50'}`}
+                                >
+                                  {depth > 0 && <span className="opacity-60">{'›'.repeat(depth)}</span>}
+                                  <span>{folder.name}</span>
+                                  <span className={`rounded-full px-1.5 text-[9px] font-extrabold ${isCurrent ? 'bg-white/25 text-white' : 'bg-slate-100 text-slate-600'}`}>{stat?.total || 0}</span>
+                                  {subCount > 0 && <span className={`text-[9px] ${isCurrent ? 'text-orange-100' : 'text-slate-400'}`}>+{subCount}</span>}
+                                  {(stat?.selected || 0) > 0 && <span className={`rounded-full px-1.5 text-[9px] font-extrabold ${isCurrent ? 'bg-white text-orange-700' : 'bg-orange-100 text-orange-700'}`}>{stat?.selected} sel</span>}
+                                </button>
+                              );
+                            })}
+                          </div>
+                        </div>
+                      )}
                     </div>}
 
                     {(displayTab !== 'tabs' || selectedTab) && <div className="rounded-lg border border-slate-200 bg-slate-50 p-2">

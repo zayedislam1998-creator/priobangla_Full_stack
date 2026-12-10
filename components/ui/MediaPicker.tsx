@@ -97,7 +97,12 @@ export function MediaPicker({ kind, multiple = false, onPick, onClose }: {
         <label className="relative"><Search size={16} className="absolute left-3 top-2.5 text-slate-400"/><input autoFocus className={libraryInput + ' pl-9'} placeholder="Search files" aria-label="Search files" value={search} onChange={event => setSearch(event.target.value)}/></label>
         <select className={libraryInput} aria-label="Folder" value={folder} onChange={event => setFolder(event.target.value)}>
           <option value="all">All folders</option><option value="">Root folder</option>
-          {folders.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
+          {folders.map(item => {
+            const count = item.totalFileCount ?? item.fileCount;
+            const sub = item.subfolderCount ?? 0;
+            const suffix = count !== undefined ? ` (${count}${sub > 0 ? ` · +${sub} sub` : ''})` : '';
+            return <option key={item.id} value={item.id}>{item.name}{suffix}</option>;
+          })}
         </select>
         <div>
           <input ref={uploadInputRef} type="file" accept={acceptTypes} multiple={multiple} className="hidden" onChange={event => void handleUploadFiles(event.target.files)} />
