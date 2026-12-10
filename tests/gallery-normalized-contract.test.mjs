@@ -4,6 +4,33 @@ import test from 'node:test';
 
 const read = path => readFile(new URL(`../${path}`, import.meta.url), 'utf8');
 
+const galleryBuilderFiles = [
+  'components/manager/GalleryManager.tsx',
+  'components/manager/galleryBuilder/displayBuilderConstants.ts',
+  'components/manager/galleryBuilder/RenderSettings.tsx',
+  'components/manager/galleryBuilder/FocusPointPicker.tsx',
+  'components/manager/galleryBuilder/DisplayKindTabs.tsx',
+  'components/manager/galleryBuilder/DisplayFormHeader.tsx',
+  'components/manager/galleryBuilder/WideSliderBuilder.tsx',
+  'components/manager/galleryBuilder/TabSourcesBuilder.tsx',
+  'components/manager/galleryBuilder/GallerySourceDetails.tsx',
+  'components/manager/galleryBuilder/GalleryMediaPicker.tsx',
+  'components/manager/galleryBuilder/DisplayList.tsx',
+];
+const readGalleryManager = async () => (await Promise.all(galleryBuilderFiles.map(read))).join(String.fromCharCode(10));
+
+const pageSectionFiles = [
+  'components/manager/PageSectionManager.tsx',
+  'components/manager/pageSections/pageSectionConstants.tsx',
+  'components/manager/pageSections/homeStructure.ts',
+  'components/manager/pageSections/AlbumPicker.tsx',
+  'components/manager/pageSections/SectionForm.tsx',
+  'components/manager/pageSections/SectionCard.tsx',
+  'components/manager/pageSections/PageGadgetCard.tsx',
+  'components/manager/pageSections/AfterSectionControl.tsx',
+];
+const readPageSectionManager = async () => (await Promise.all(pageSectionFiles.map(read))).join(String.fromCharCode(10));
+
 test('active admin gallery routes open dedicated album managers', async () => {
   const source = await read('components/ManagerDashboard.tsx');
   assert.match(source, /case 'photo-gallery': return <AlbumManager key="photo" type="photo"/);
@@ -12,7 +39,7 @@ test('active admin gallery routes open dedicated album managers', async () => {
 
 test('album management and UI composition have separate dashboard ownership', async () => {
   const dashboard = await read('components/ManagerDashboard.tsx');
-  const manager = await read('components/manager/GalleryManager.tsx');
+  const manager = await readGalleryManager();
   assert.match(dashboard, /Legacy UI Builder/);
   assert.match(dashboard, /<GalleryManager notify=/);
   assert.match(dashboard, /<AlbumManager key=/);
@@ -69,7 +96,7 @@ test('album manager selects local files and supports ordering, captions and cove
 });
 
 test('display composer supports all kinds and reference health repair', async () => {
-  const source = await read('components/manager/GalleryManager.tsx');
+  const source = await readGalleryManager();
   const placements = await read('services/homeGadgetCatalog.ts');
   const renderer = await read('components/gallery/DisplayRenderer.tsx');
   for (const kind of ['slider', 'banner', 'tabs', 'grid', 'wide_slider', 'video_gallery', 'social_magic']) assert.match(`${source}`, new RegExp(kind));
@@ -82,7 +109,7 @@ test('display composer supports all kinds and reference health repair', async ()
 });
 
 test('tab gallery builder keeps ordered tab names and per-tab media assignments', async () => {
-  const manager = await read('components/manager/GalleryManager.tsx');
+  const manager = await readGalleryManager();
   for (const marker of ['tabSources', 'selectedTabId', 'toggleFileForSelectedTab', 'moveTab', 'New tab name', 'Edit tab name']) assert.match(manager, new RegExp(marker));
   assert.match(manager, /behavior\.tabSources/);
   assert.match(manager, /const tab: TabSourceDraft = \{ id: id\('tab'\), label: newTabName\.trim\(\), fileIds: \[\] \}/);
@@ -99,11 +126,14 @@ test('tab gallery builder keeps ordered tab names and per-tab media assignments'
 
 test('dashboard and UI builder use compact hierarchical workspaces', async () => {
   const dashboard = await read('components/ManagerDashboard.tsx');
-  const manager = await read('components/manager/GalleryManager.tsx');
+  const manager = await readGalleryManager();
   const styles = await read('styles/globals.css');
   assert.match(dashboard, /dashboard-compact/);
   assert.match(dashboard, /dashboard-workspace p-2\.5 lg:p-3/);
-  assert.match(dashboard, /lg:ml-56/);
+  assert.match(dashboard, /lg:ml-60/);
+  const layout = await read('components/Layout.tsx');
+  assert.match(layout, /BOTTOM BAR \(Sticky Menu\) — public navigation only; hidden inside the dashboard/);
+  assert.match(layout, /!isDashboard && isMobileMenuOpen/);
   assert.doesNotMatch(dashboard, /activeTab === 'ui-builder' \?/);
   assert.match(manager, /rootFolders/);
   assert.match(styles, /Dashboard-only density system/);
@@ -138,7 +168,7 @@ test('dashboard and UI builder use compact hierarchical workspaces', async () =>
 });
 
 test('featured highlight video links are authored in the display builder and control the homepage player playlist', async () => {
-  const manager = await read('components/manager/GalleryManager.tsx');
+  const manager = await readGalleryManager();
   const renderer = await read('components/gallery/PageSectionRenderer.tsx');
   const home = await read('components/HomePage.tsx');
   assert.match(manager, /Main Video Gallery Links/);
@@ -199,13 +229,13 @@ test('active home display slots render normalized display compositions', async (
 });
 
 test('display editor offers publish and draft actions', async () => {
-  const manager = await read('components/manager/GalleryManager.tsx');
+  const manager = await readGalleryManager();
   assert.match(manager, /Publish now/);
   assert.match(manager, /Copy as draft/);
 });
 
 test('all five display systems expose modern configurable render contracts', async () => {
-  const manager = await read('components/manager/GalleryManager.tsx');
+  const manager = await readGalleryManager();
   const renderer = await read('components/gallery/DisplayRenderer.tsx');
   for (const marker of ['Banner format', 'Autoplay speed', 'Tab style', 'Grid columns', 'Image shape', 'Maximum items', 'sourceLabels']) assert.match(manager, new RegExp(marker));
   for (const marker of ['Featured gallery', 'Previous slide', 'Modern pills', 'Minimal underline', 'hover:scale-110']) assert.match(`${manager}\n${renderer}`, new RegExp(marker));
@@ -213,9 +243,9 @@ test('all five display systems expose modern configurable render contracts', asy
 
 test('visual builders persist and restore shared smart loading and autoplay controls', async () => {
   const domain = await read('domain/media.ts');
-  const manager = await read('components/manager/GalleryManager.tsx');
+  const manager = await readGalleryManager();
   const social = await read('components/manager/SocialMagicBuilder.tsx');
-  const sections = await read('components/manager/PageSectionManager.tsx');
+  const sections = await readPageSectionManager();
   for (const marker of ["DisplayLoadStrategy = 'eager' | 'viewport' | 'interaction'", 'loadStrategy?: DisplayLoadStrategy', 'autoplay?: boolean']) assert.match(domain, new RegExp(marker.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')));
   for (const marker of ['displayLoadStrategy', 'displayAutoplay', 'loadStrategy: displayLoadStrategy', 'autoplay: displayAutoplay', 'Smart loading & autoplay']) assert.match(manager, new RegExp(marker));
   for (const marker of ['setLoadStrategy', 'setAutoplay', 'behavior: { style, pcCols, mobCols, maxItems, autoSlide, autoplay, loadStrategy', 'Smart Loading']) assert.match(social, new RegExp(marker));
@@ -227,7 +257,7 @@ test('visual builders persist and restore shared smart loading and autoplay cont
 });
 
 test('wide slider has one authoritative builder and a configurable 870x260 smart-crop contract', async () => {
-  const manager = await read('components/manager/GalleryManager.tsx');
+  const manager = await readGalleryManager();
   const home = await read('components/home/HomeVisualSliders.tsx');
   assert.doesNotMatch(manager, /Smart Components|SmartComponentsManager/);
   for (const marker of ['External image URLs', 'Canvas width', 'Canvas height', 'Smart crop focus', '870', '260']) assert.match(manager, new RegExp(marker));
@@ -238,7 +268,7 @@ test('wide slider has one authoritative builder and a configurable 870x260 smart
 
 test('homepage resolves display files in bounded ID batches and the builder exposes Media Manager folders', async () => {
   const home = await read('components/home/HomeVisualSliders.tsx');
-  const manager = await read('components/manager/GalleryManager.tsx');
+  const manager = await readGalleryManager();
   assert.match(home, /mediaRepository\.getFilesByIds\(directIds\)/);
   assert.match(home, /HOME_PHOTO_LIMIT = 24/);
   assert.doesNotMatch(home, /while \(page\.hasMore/);

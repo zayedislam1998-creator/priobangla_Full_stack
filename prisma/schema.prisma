@@ -128,6 +128,7 @@ model MemberDocument {
   name        String   @db.VarChar(240)
   contentType String   @db.VarChar(80)
   byteSize    Int
+  data        Bytes?
   createdAt   DateTime @default(now()) @db.Timestamptz(3)
   account     Account  @relation(fields: [accountId], references: [id], onDelete: Restrict)
 
@@ -275,6 +276,7 @@ model MediaAsset {
   owner         Account        @relation(fields: [ownerId], references: [id], onDelete: Restrict)
   folder        MediaFolder?   @relation(fields: [folderId], references: [id], onDelete: Restrict)
   variants      MediaVariant[]
+  blobChunks    MediaBlobChunk[]
   albumItems    AlbumItem[]
   sectionUses   SectionMedia[]
   postBlocks    PostBlock[]
@@ -305,6 +307,18 @@ model MediaVariant {
   asset       MediaAsset @relation(fields: [assetId], references: [id], onDelete: Cascade)
 
   @@unique([assetId, name])
+}
+
+model MediaBlobChunk {
+  id          String     @id @default(uuid()) @db.Uuid
+  assetId     String     @db.Uuid
+  variantName String     @default("") @db.VarChar(80)
+  chunkIndex  Int
+  data        Bytes
+  asset       MediaAsset @relation(fields: [assetId], references: [id], onDelete: Cascade)
+
+  @@unique([assetId, variantName, chunkIndex])
+  @@index([assetId, variantName])
 }
 
 model MediaJob {

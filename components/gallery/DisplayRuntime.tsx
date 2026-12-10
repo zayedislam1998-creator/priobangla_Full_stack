@@ -24,8 +24,8 @@ const publishAutoplayState = () => {
   let nextActive: AutoplayParticipant | null = null;
   let nextScore = Number.NEGATIVE_INFINITY;
 
-  autoplayParticipants.forEach(participant => {
-    if (!participant.enabled || participant.ratio < participant.threshold) return;
+  for (const participant of autoplayParticipants.values()) {
+    if (!participant.enabled || participant.ratio < participant.threshold) continue;
     const rect = participant.element.getBoundingClientRect();
     const centerDistance = Math.abs((rect.top + rect.bottom) / 2 - viewportCenter) / viewportHeight;
     const score = participant.ratio * 1000 - centerDistance - participant.order * 0.000001;
@@ -33,7 +33,7 @@ const publishAutoplayState = () => {
       nextScore = score;
       nextActive = participant;
     }
-  });
+  }
 
   activeAutoplayElement = nextActive?.element ?? null;
   autoplayParticipants.forEach(participant => participant.notify());

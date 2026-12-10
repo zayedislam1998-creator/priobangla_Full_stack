@@ -81,10 +81,6 @@ export const mediaService = {
     return folderView(await libraryRequest('folders', 'POST', { name, parentId }));
   },
 
-  async syncStorage() {
-    return libraryRequest<{ organized: number; imported: number; folders: number; skipped: number; missing: number }>('sync', 'POST', {});
-  },
-
   async moveFolder(id: string, parentId: string | null) {
     return libraryRequest('folders/' + id, 'PATCH', { parentId });
   },
@@ -207,8 +203,10 @@ export const mediaService = {
     }
   },
 
-  async importImage(url: string, folderId?: string | null, signal?: AbortSignal) {
-    const result = await libraryRequest<{file: MediaFileRecord; duplicate: boolean}>('import', 'POST', { url, folderId }, signal);
+  async importImage(url: string, folderId?: string | null, signal?: AbortSignal, notifySync = true) {
+    const result = notifySync
+      ? await libraryRequest<{file: MediaFileRecord; duplicate: boolean}>('import', 'POST', { url, folderId }, signal)
+      : await localRequest<{file: MediaFileRecord; duplicate: boolean}>('/api/library/import', 'POST', { url, folderId }, signal);
     return { file: fileView(result.file), duplicate: result.duplicate };
   },
 

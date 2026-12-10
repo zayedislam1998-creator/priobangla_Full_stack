@@ -74,7 +74,7 @@ export function MediaPicker({ kind, multiple = false, onPick, onClose }: {
     try {
       const latest = await mediaService.getFilesByIds(selected.map(file => file.id));
       const byId = new Map(latest.map(file => [file.id, file]));
-      const available = selected.map(file => byId.get(file.id)).filter((file): file is MediaFile => Boolean(file) && (!kind || file.type === kind));
+      const available = selected.map(file => byId.get(file.id)).filter((file): file is MediaFile => file !== undefined && (!kind || file.type === kind));
       if (available.length !== selected.length) {
         setSelected(available);
         refresh();

@@ -205,8 +205,7 @@ export const SocialMagicBuilder: React.FC<Props> = ({ notify, displays, onRefres
     }
   };
 
-  const remove = async (displayId: string, displayName: string) => {
-    if (!window.confirm(`Delete "${displayName}"?`)) return;
+  const remove = async (displayId: string, _displayName: string) => {
     try {
       await galleryRepository.deleteDisplay(displayId);
       onRefresh();

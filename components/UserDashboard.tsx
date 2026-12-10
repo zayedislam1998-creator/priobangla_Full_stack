@@ -90,7 +90,7 @@ const UserDashboard: React.FC<UserDashboardProps> = ({ user, onLogout }) => {
   };
 
   const handleUpgrade = async (pkgId: string) => {
-      alert(`Simulating upgrade to package ID: ${pkgId}. Redirecting to payment...`);
+      setCommunicationError(`Online checkout for package "${pkgId}" is not enabled yet.`);
   };
 
   // Chat Functions

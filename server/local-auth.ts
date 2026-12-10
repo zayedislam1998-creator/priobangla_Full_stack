@@ -70,6 +70,7 @@ async function signIn(req: Request, oldToken: string | null, origin: URL, regist
     const memberRole = input ? await db.role.findUnique({ where: { key: 'member' }, select: { id: true } }) : null;
     if (input && !memberRole) return reply(503, { error: 'The member account role is not configured.' });
     const record = input ? await db.$transaction(async tx => {
+      if (!memberRole) throw new Error('The member account role is not configured.');
       const name = text(input.name, 160, 'name');
       const created = await tx.account.create({ data: { email: credentials.email, passwordHash }, select: { id: true } });
       await tx.profile.create({ data: { accountId: created.id, displayName: name } });

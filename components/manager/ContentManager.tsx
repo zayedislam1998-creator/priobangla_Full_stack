@@ -5,6 +5,7 @@ import { contentService } from '../../services/contentService';
 import { sectionService } from '../../services/sectionService';
 import { mediaService } from '../../services/mediaService';
 import { MediaPicker } from '../ui/MediaPicker';
+import { PromptModal, type PromptModalState } from '../ui/PromptModal';
 import { ConfigManager } from './ConfigManager';
 import { SectionManager } from './SectionManager';
 import { TeamTabManager } from './TeamTabManager';
@@ -93,6 +94,7 @@ export const ContentManager: React.FC<Props> = ({ notify, initialModule = 'hero'
   const [mediaPickerTarget, setMediaPickerTarget] = useState<MediaPickerTarget>('member');
   const [mediaPickerOpen, setMediaPickerOpen] = useState(false);
   const [teamCardDesign, setTeamCardDesign] = useState<'design1' | 'design2'>('design1');
+  const [promptModal, setPromptModal] = useState<PromptModalState | null>(null);
   const [teamViewMode, setTeamViewMode] = useState<'members' | 'tabs'>('members');
   const importRef = useRef<HTMLInputElement>(null);
 
@@ -158,28 +160,40 @@ export const ContentManager: React.FC<Props> = ({ notify, initialModule = 'hero'
     await contentService.addTeamRole(newRole.trim());
     setRoles(contentService.getTeamRoles()); setMemberDraft(current => ({ ...current, role: newRole.trim() })); setNewRole('');
   };
-  const renameRole = async (oldRole: string) => {
-    const newName = window.prompt(`Rename role "${oldRole}" globally:`, oldRole);
-    if (newName && newName.trim() && newName.trim() !== oldRole) {
-      await contentService.renameTeamRole(oldRole, newName.trim());
-      setRoles(contentService.getTeamRoles()); setTeams(contentService.getTeams());
-      if (memberDraft.role === oldRole) setMemberDraft(current => ({ ...current, role: newName.trim() }));
-      notify(`Role renamed to ${newName.trim()}`);
-    }
+  const renameRole = (oldRole: string) => {
+    setPromptModal({
+      title: `Rename role "${oldRole}" globally`,
+      label: 'Role name',
+      initialValue: oldRole,
+      submitLabel: 'Rename',
+      onSubmit: async newName => {
+        if (newName === oldRole) return;
+        await contentService.renameTeamRole(oldRole, newName);
+        setRoles(contentService.getTeamRoles()); setTeams(contentService.getTeams());
+        if (memberDraft.role === oldRole) setMemberDraft(current => ({ ...current, role: newName }));
+        notify(`Role renamed to ${newName}`);
+      },
+    });
   };
   const addCategory = async () => {
     if (!newCategory.trim()) return;
     await contentService.addTeamCategory(newCategory.trim());
     setCategories(contentService.getTeamCategories()); setMemberDraft(current => ({ ...current, category: newCategory.trim() })); setNewCategory('');
   };
-  const renameCategory = async (oldCategory: string) => {
-    const newName = window.prompt(`Rename team category "${oldCategory}" globally:`, oldCategory);
-    if (newName && newName.trim() && newName.trim() !== oldCategory) {
-      await contentService.renameTeamCategory(oldCategory, newName.trim());
-      setCategories(contentService.getTeamCategories()); setTeams(contentService.getTeams());
-      if (memberDraft.category === oldCategory) setMemberDraft(current => ({ ...current, category: newName.trim() }));
-      notify(`Category renamed to ${newName.trim()}`);
-    }
+  const renameCategory = (oldCategory: string) => {
+    setPromptModal({
+      title: `Rename team category "${oldCategory}" globally`,
+      label: 'Team category name',
+      initialValue: oldCategory,
+      submitLabel: 'Rename',
+      onSubmit: async newName => {
+        if (newName === oldCategory) return;
+        await contentService.renameTeamCategory(oldCategory, newName);
+        setCategories(contentService.getTeamCategories()); setTeams(contentService.getTeams());
+        if (memberDraft.category === oldCategory) setMemberDraft(current => ({ ...current, category: newName }));
+        notify(`Category renamed to ${newName}`);
+      },
+    });
   };
   const loadMediaPicker = (target: MediaPickerTarget = 'member') => {
     setMediaPickerTarget(target);
@@ -308,6 +322,7 @@ export const ContentManager: React.FC<Props> = ({ notify, initialModule = 'hero'
       </div>
     </div>}
     {mediaPickerOpen && <MediaPicker kind="photo" onClose={() => setMediaPickerOpen(false)} onPick={files => applySelectedPhoto(files[0].url)}/>}
+    <PromptModal prompt={promptModal} onClose={() => setPromptModal(null)} />
   </div>;
 };
 

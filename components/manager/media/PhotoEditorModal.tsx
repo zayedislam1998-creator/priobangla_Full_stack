@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import Cropper from 'cropperjs';
 import 'cropperjs/dist/cropper.css';
-import { FlipHorizontal, FlipVertical, Loader2, RotateCcw, RotateCw, Save, Sliders, X } from 'lucide-react';
+import { FlipHorizontal, FlipVertical, RotateCcw, RotateCw, Save, Sliders, X } from 'lucide-react';
 import { mediaService, type MediaFile } from '../../../services/mediaService';
 
 interface Props {
@@ -299,7 +299,7 @@ export const PhotoEditorModal: React.FC<Props> = ({ file, onClose, onSaved }) =>
             onClick={() => void saveEdit('replace')}
             className="inline-flex items-center gap-1.5 rounded-xl border border-orange-500/60 bg-orange-950/40 px-4 py-2 text-xs font-black text-orange-300 hover:bg-orange-950 disabled:opacity-50"
           >
-            {saving ? <Loader2 size={14} className="animate-spin" /> : <Save size={14} />}
+            <Save size={14} />
             Overwrite original
           </button>
           <button
@@ -308,7 +308,7 @@ export const PhotoEditorModal: React.FC<Props> = ({ file, onClose, onSaved }) =>
             onClick={() => void saveEdit('copy')}
             className="inline-flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-orange-600 to-rose-600 px-5 py-2 text-xs font-black text-white hover:opacity-95 disabled:opacity-50"
           >
-            {saving ? <Loader2 size={14} className="animate-spin" /> : <Save size={14} />}
+            <Save size={14} />
             Save as copy
           </button>
         </footer>

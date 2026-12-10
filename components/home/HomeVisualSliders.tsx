@@ -357,7 +357,7 @@ export const HomeWideSlider: React.FC<{ display?: GalleryDisplayRecord | null; f
 
             {slider.photos.length > 1 && (
                 <div className="mt-3 flex justify-center gap-2" aria-label="Wide slider navigation">
-                    {slider.photos.map((_, idx) => (
+                    {slider.photos.map((_: string, idx: number) => (
                         <button
                             key={idx}
                             onClick={() => setCurrentIndex(idx)}

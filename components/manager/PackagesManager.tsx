@@ -27,7 +27,6 @@ export const PackagesManager: React.FC<Props> = ({ notify }) => {
   };
 
   const removePackage = async (item: MembershipPackage) => {
-    if (!window.confirm(`Retire package "${item.name}"?`)) return;
     setBusy(item.id);
     try { await authService.deletePackage(item.id); setPackages(await authService.getPackages()); notify('Package retired.', 'info'); }
     catch (error) { notify(error instanceof Error ? error.message : 'Package could not be deleted.', 'error'); }

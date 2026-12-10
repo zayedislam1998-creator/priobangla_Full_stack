@@ -8,7 +8,7 @@ import { requireLocalPermission, sameLocalOrigin } from './local-auth.ts';
 
 const kinds = new Set(['site', 'layout', 'sections', 'display', 'post-gadget', 'project-gadget']);
 const uuid = '[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}';
-const fileUrl = new RegExp('^/api/library/files/(' + uuid + ')/content(?:[?#]|$)', 'i');
+const fileUrlPattern = new RegExp('/api/library/files/(' + uuid + ')/content', 'gi');
 const assetId = new RegExp('^' + uuid + '$', 'i');
 
 function referencedAssets(data: Prisma.InputJsonValue) {
@@ -17,9 +17,11 @@ function referencedAssets(data: Prisma.InputJsonValue) {
   while (pending.length) {
     const {key, value} = pending.pop()!;
     if (typeof value === 'string') {
-      const match = value.match(fileUrl)?.[1];
-      if (match || (/^(fileIds|sourceFileIds|mediaId|bannerFileId|featuredMediaId)$/.test(key) && assetId.test(value))) {
-        found.add((match ?? value).toLowerCase());
+      for (const match of value.matchAll(fileUrlPattern)) {
+        if (match[1]) found.add(match[1].toLowerCase());
+      }
+      if (/^(fileIds|sourceFileIds|mediaId|bannerFileId|featuredMediaId)$/.test(key) && assetId.test(value)) {
+        found.add(value.toLowerCase());
       }
     } else if (Array.isArray(value)) {
       for (const child of value) pending.push({key, value:child});

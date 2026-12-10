@@ -6,6 +6,11 @@ const globalForDb = globalThis as typeof globalThis & { __prioDb?: PrismaClient 
 let client: PrismaClient | undefined = globalForDb.__prioDb;
 
 export function getDatabase() {
+  if (client && typeof (client as unknown as { mediaBlobChunk?: unknown }).mediaBlobChunk !== 'object') {
+    void client.$disconnect().catch(() => {});
+    client = undefined;
+    globalForDb.__prioDb = undefined;
+  }
   if (client) return client;
 
   const { url } = databaseUrls();

@@ -1,0 +1,15 @@
+import type { DisplayKind, DisplayPlacement, GalleryDisplayRecord } from '../../../domain/media';
+import { getHomeGadgetPlacementLabel } from '../../../services/homeGadgetCatalog';
+
+export const RenderSettings: React.FC<{ displays: GalleryDisplayRecord[]; onOpen: (kind: DisplayKind) => void }> = ({ displays, onOpen }) => {
+  const slots: Array<{ placement: DisplayPlacement; label: string; purpose: string }> = [
+    { placement: 'home_hero', label: getHomeGadgetPlacementLabel('home_hero'), purpose: 'Wide-angle canvas at the top of the homepage' },
+    { placement: 'home_showcase', label: getHomeGadgetPlacementLabel('home_showcase'), purpose: 'Smart slider and featured cards' },
+    { placement: 'home_banner', label: getHomeGadgetPlacementLabel('home_banner'), purpose: 'Promotional banner gallery' },
+    { placement: 'home_tabs', label: getHomeGadgetPlacementLabel('home_tabs'), purpose: 'Categorized tab gallery' },
+    { placement: 'home_grid', label: getHomeGadgetPlacementLabel('home_grid'), purpose: 'Responsive gallery grid' },
+    { placement: 'home_video_gallery', label: getHomeGadgetPlacementLabel('home_video_gallery'), purpose: 'Premium video playlist and category gallery' },
+    { placement: 'home_social_magic', label: getHomeGadgetPlacementLabel('home_social_magic'), purpose: 'Social follower cards and video reels cards' },
+  ];
+  return <div className="space-y-4"><div><h3 className="text-xl font-black text-slate-900">Placement & Render Map</h3><p className="text-sm text-slate-500">One published component controls each homepage slot. Dimensions and visual behavior remain inside that component.</p></div><div className="grid gap-4 lg:grid-cols-2">{slots.map(slot => { const display = displays.find(item => item.placement === slot.placement && item.status === 'active'); return <article key={slot.placement} className="rounded-2xl border bg-white p-5 shadow-sm"><div className="flex items-start justify-between gap-3"><div><p className="text-[10px] font-black uppercase tracking-widest text-orange-600">{slot.label}</p><h4 className="mt-1 text-lg font-black text-slate-900">{display?.name || 'No published component'}</h4><p className="mt-1 text-xs text-slate-500">{slot.purpose}</p></div><span className={`rounded-full px-3 py-1 text-[10px] font-black uppercase ${display ? 'bg-emerald-50 text-emerald-700' : 'bg-slate-100 text-slate-400'}`}>{display ? 'Active' : 'Empty'}</span></div>{display && <div className="mt-4 flex flex-wrap items-center gap-2 border-t pt-4 text-xs text-slate-600"><span className="rounded-lg bg-slate-100 px-2 py-1 font-bold">{display.kind.replace('_',' ')}</span>{display.behavior?.width ? <span>{String(display.behavior.width)} × {String(display.behavior.height)}</span> : null}{display.behavior?.columns ? <span>{String(display.behavior.columns)} columns</span> : null}<button onClick={() => onOpen(display.kind)} className="ml-auto rounded-lg border px-3 py-2 font-bold text-orange-600 hover:bg-orange-50">Open builder</button></div>}</article>; })}</div></div>;
+};

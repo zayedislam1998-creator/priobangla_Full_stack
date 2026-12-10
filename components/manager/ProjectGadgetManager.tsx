@@ -163,7 +163,7 @@ export const ProjectGadgetManager: React.FC<Props> = ({ notify }) => {
 
   const remove = async (target?: ProjectGadgetConfig) => {
     const item = target || draft;
-    if (!item || !window.confirm(`Delete "${item.name}"?`)) return;
+    if (!item) return;
     setBusy(true);
     try {
       await projectGadgetService.remove(item.id);

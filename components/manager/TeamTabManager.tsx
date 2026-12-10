@@ -91,7 +91,6 @@ export const TeamTabManager: React.FC<Props> = ({ teams, categories, notify, onB
   };
 
   const deleteGroup = (id: string) => {
-    if (!window.confirm('Are you sure you want to delete this tab group?')) return;
     saveGroups(groups.filter(g => g.id !== id));
   };
 
@@ -128,7 +127,6 @@ export const TeamTabManager: React.FC<Props> = ({ teams, categories, notify, onB
   };
 
   const deleteTab = (groupId: string, tabId: string) => {
-    if (!window.confirm('Are you sure you want to delete this tab?')) return;
     saveGroups(groups.map(g => g.id === groupId ? { ...g, tabs: g.tabs.filter(t => t.id !== tabId) } : g));
   };
 

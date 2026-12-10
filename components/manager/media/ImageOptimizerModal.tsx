@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { CheckCircle2, Loader2, Sparkles, Trash2, X } from 'lucide-react';
+import { CheckCircle2, Sparkles, Trash2, X } from 'lucide-react';
 import type { OptimizeApplyResult, OptimizeFormat, OptimizeMode, OptimizeOptions, OptimizePreviewItem } from '../../../domain/media';
 import { mediaService, type MediaFile } from '../../../services/mediaService';
 import { formatBytes } from './formatBytes';
@@ -300,7 +300,7 @@ export const ImageOptimizerModal: React.FC<Props> = ({ files, defaultQuality = 8
                   <div className="flex flex-wrap items-center justify-between gap-2 bg-slate-900 px-4 py-2.5 text-xs text-white">
                     <span className="font-bold">Estimated Savings Preview</span>
                     {previewing ? (
-                      <span className="inline-flex items-center gap-1.5 text-orange-300"><Loader2 size={13} className="animate-spin" /> Analyzed {previews.length} of {photos.length}</span>
+                      <span className="inline-flex items-center gap-1.5 text-orange-300"><Sparkles size={13} /> Analyzed {previews.length} of {photos.length}</span>
                     ) : (
                       <span className="font-black text-emerald-400">
                         {formatBytes(totals.before)} → {formatBytes(totals.after)} ({totals.percent}% smaller, saves {formatBytes(totals.saved)})
@@ -346,7 +346,7 @@ export const ImageOptimizerModal: React.FC<Props> = ({ files, defaultQuality = 8
               onClick={() => void applyOptimization()}
               className="inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-orange-600 to-rose-600 px-5 py-2 text-xs font-black text-white shadow-sm hover:opacity-95 disabled:opacity-50"
             >
-              {applying ? <Loader2 size={14} className="animate-spin" /> : <Sparkles size={14} />}
+              <Sparkles size={14} />
               {applying ? 'Optimizing…' : mode === 'replace' ? `Optimize & replace (${candidates.length})` : `Save optimized copies (${candidates.length})`}
             </button>
           )}

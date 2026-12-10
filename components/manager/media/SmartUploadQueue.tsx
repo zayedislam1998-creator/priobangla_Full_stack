@@ -1,5 +1,5 @@
 import React from 'react';
-import { Loader2, X } from 'lucide-react';
+import { Upload, X } from 'lucide-react';
 import { formatBytes } from './formatBytes';
 
 export type QueueTransfer = {
@@ -25,7 +25,7 @@ export const SmartUploadQueue: React.FC<QueueProps> = ({ transfers, onCancelBatc
       {activeTransfers.map((item, index) => (
         <div key={item.id} className="flex min-h-40 flex-col justify-between rounded-2xl border border-dashed border-orange-300 bg-orange-50/60 p-3">
           <div className="flex items-start justify-between gap-2">
-            <Loader2 size={20} className={`shrink-0 text-orange-500 ${item.status === 'uploading' ? 'animate-spin' : ''}`} />
+            <Upload size={20} className="shrink-0 text-orange-500" />
             {index === 0 && (
               <button
                 type="button"

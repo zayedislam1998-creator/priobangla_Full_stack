@@ -1,5 +1,5 @@
 import { cmsApi } from './cmsApi';
-import { HeroData, SiteEvent, TeamMember, TeamTab, TeamTabGroup, SiteText, HeaderFooterConfig, MenusConfig, MenuItem, Page, QuickActionCard, SiteMainConfig } from "../types";
+import { HeroData, SiteEvent, TeamMember, TeamTab, TeamTabGroup, SiteText, HeaderFooterConfig, MenusConfig, MenuItem, NestedNavItem, Page, QuickActionCard, SiteMainConfig } from "../types";
 
 import { defaultNavItems } from '../lib/navConfig';
 
@@ -10,11 +10,12 @@ const defaultHero: HeroData = {
   bgImage: "/images/prio-bangla-logo-cutout.png"
 };
 
-const convertNestedToMenuItems = (items: any[]): MenuItem[] => {
+const convertNestedToMenuItems = (items: NestedNavItem[]): MenuItem[] => {
   return items.map(item => ({
     label: item.label,
-    page: item.page || null,
-    children: item.children ? convertNestedToMenuItems(item.children) : null
+    page: item.page,
+    url: item.url,
+    children: item.children ? convertNestedToMenuItems(item.children) : undefined
   }));
 };
 

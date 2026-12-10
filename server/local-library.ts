@@ -1,7 +1,3 @@
-import { createReadStream } from 'node:fs';
-import { syncLibrary } from './media-sync.ts';
-import { folderKey, removeFolder, renameTree, treeWrite } from './media-tree.ts';
-import { stat } from 'node:fs/promises';
 import { PassThrough, Readable } from 'node:stream';
 import { ZipArchive } from 'archiver';
 import type { ImageEditOptions, OptimizeApplyResult, OptimizeFormat, OptimizeOptions } from '../domain/media';
@@ -22,6 +18,7 @@ import {
   visibleAsset,
 } from './library-data.ts';
 import { albumRecord, editAlbum, editAlbumItems, itemRecord } from './album-data.ts';
+import { hydrateLegacyAssetIfPresent, iterateAssetChunks } from './media-blobs.ts';
 import {
   applyOptimizeAsset,
   cancelChunkUpload,
@@ -30,11 +27,12 @@ import {
   getMediaPolicy,
   initChunkUpload,
   previewOptimizeAsset,
-  storePath,
   storeUpload,
   streamFile,
   writeUploadChunk,
 } from './media-storage.ts';
+import { syncLibrary } from './media-sync.ts';
+import { folderKey, renameTree, treeWrite } from './media-tree.ts';
 import { openRemoteImage } from './remote-media.ts';
 
 const includeAlbumCount = { _count: { select: { items: true } } } as const;
@@ -256,22 +254,26 @@ async function files(req: Request, url: URL, segments: string[], adminId?: strin
         where: { id: { in: ids }, state: 'READY' },
         select: { id: true, filename: true, storageKey: true },
       });
-      if (!assets.length) throw new MediaError(404, 'No files are available to download.');
+      const availableAssets = [];
+      for (const asset of assets) {
+        if (await hydrateLegacyAssetIfPresent(asset.id, asset.storageKey)) {
+          availableAssets.push(asset);
+        }
+      }
+      if (!availableAssets.length) throw new MediaError(404, 'No files are available to download.');
+
       const archive = new ZipArchive({ zlib: { level: 5 } });
       const pass = new PassThrough();
       archive.on('error', err => pass.destroy(err));
       archive.pipe(pass);
       const usedNames = new Map<string, number>();
-      for (const asset of assets) {
-        const filePath = storePath(asset.storageKey);
-        const exists = await stat(filePath).catch(() => null);
-        if (!exists?.isFile()) continue;
+      for (const asset of availableAssets) {
         const count = usedNames.get(asset.filename) ?? 0;
         usedNames.set(asset.filename, count + 1);
         const entryName = count === 0
           ? asset.filename
           : asset.filename.replace(/(\.[^.]+)?$/, ` (${count})$1`);
-        archive.file(filePath, { name: entryName });
+        archive.append(Readable.from(iterateAssetChunks(asset.id)), { name: entryName });
       }
       void archive.finalize();
       return new Response(Readable.toWeb(pass) as ReadableStream<Uint8Array>, {
@@ -297,7 +299,21 @@ async function files(req: Request, url: URL, segments: string[], adminId?: strin
     const variant = name ? asset.variants.find(item => item.name === name) : undefined;
     const rendition = variant ?? asset;
     const filename = variant ? asset.filename.replace(/\.[^.]+$/, '') + '.webp' : asset.filename;
-    return streamFile(req, rendition, filename, url.searchParams.get('download') === '1');
+    return streamFile(
+      req,
+      {
+        id: asset.id,
+        storageKey: rendition.storageKey,
+        contentType: rendition.contentType,
+        byteSize: rendition.byteSize,
+        checksum: variant ? null : asset.checksum,
+        updatedAt: asset.updatedAt,
+      },
+      filename,
+      url.searchParams.get('download') === '1',
+      variant?.name ?? '',
+      !adminId || asset.isPublic,
+    );
   }
   if (!adminId) throw new MediaError(401, 'Sign in as an administrator.');
 
@@ -309,8 +325,17 @@ async function files(req: Request, url: URL, segments: string[], adminId?: strin
   }
   if (method === 'POST' && command === 'copy') {
     const file = await db.mediaAsset.findFirstOrThrow({ where: { id: assetId, state: 'READY' } });
+    const ready = await hydrateLegacyAssetIfPresent(file.id, file.storageKey);
+    if (!ready) {
+      throw new MediaError(404, 'File binary is unavailable in PostgreSQL. Run Sync storage on the host that holds it.');
+    }
     const input = await body(req);
-    const result = await storeUpload(createReadStream(storePath(file.storageKey)), file.filename, optionalId(input.folderId), adminId);
+    const result = await storeUpload(
+      Readable.from(iterateAssetChunks(file.id)),
+      file.filename,
+      optionalId(input.folderId),
+      adminId,
+    );
     return json(201, fileRecord(result.asset));
   }
   if (method === 'POST' && command === 'edit') {
@@ -343,12 +368,12 @@ async function files(req: Request, url: URL, segments: string[], adminId?: strin
           height: Number(cropObj.height),
         },
       }),
-      ...(hasResize && resizeObj && {
+      ...(hasResize && resizeObj ? {
         resize: {
           ...(resizeObj.width ? { width: Number(resizeObj.width) } : {}),
           ...(resizeObj.height ? { height: Number(resizeObj.height) } : {}),
         },
-      }),
+      } : {}),
       rotate: Number(input.rotate ?? 0),
       square: hasSquare,
       flipX: input.flipX === true,
@@ -406,44 +431,41 @@ async function folders(req: Request, url: URL, rawId?: string): Promise<Response
   if (req.method === 'POST' && !rawId) {
     const value = await body(req);
     const parentId = optionalId(value.parentId);
-    const folder = await treeWrite(async (tx, changes) => {
+    const folder = await treeWrite(async tx => {
       await lockFolder(tx, parentId);
       const data = folderName(value.name);
       if (await tx.mediaFolder.findFirst({ where: { parentId, name: data.name } })) {
         throw new MediaError(409, 'A folder with this name already exists.');
       }
-      const created = await tx.mediaFolder.create({ data: { ...data, parentId } });
-      await changes.ensure(await folderKey(tx, created.id));
-      return created;
+      return tx.mediaFolder.create({ data: { ...data, parentId } });
     });
     return json(201, folderRecord(folder));
   }
   const folderId = id(rawId);
   if (req.method === 'PATCH') {
     const value = await body(req);
-    const folder = await treeWrite(async (tx, changes) => {
+    const folder = await treeWrite(async tx => {
       await lockFolder(tx, folderId);
       const before = await folderKey(tx, folderId);
       const data = value.name === undefined ? {} : folderName(value.name);
       const parentId = value.parentId === undefined ? undefined : optionalId(value.parentId);
       if (parentId !== undefined) await lockFolder(tx, parentId);
       const updated = await tx.mediaFolder.update({ where: { id: folderId }, data: { ...data, parentId } });
-      await renameTree(tx, changes, before, await folderKey(tx, folderId));
+      await renameTree(tx, before, await folderKey(tx, folderId));
       return updated;
     });
     return json(200, folderRecord(folder));
   }
   if (req.method === 'DELETE') {
-    await treeWrite(async (tx, changes) => {
+    await treeWrite(async tx => {
       await lockFolder(tx, folderId);
-      const activeFiles = await tx.mediaAsset.count({ where: { folderId, state: { not: 'TRASHED' } } });
+      const activeFiles = await tx.mediaAsset.count({ where: { folderId, state: 'READY' } });
       const subfolders = await tx.mediaFolder.count({ where: { parentId: folderId, trashedAt: null } });
       if (activeFiles || subfolders) {
         throw new MediaError(409, 'Move or remove all files and subfolders before deleting this folder.');
       }
       // Detach trashed records from the folder so deleting an empty folder succeeds cleanly.
       await tx.mediaAsset.updateMany({ where: { folderId, state: 'TRASHED' }, data: { folderId: null } });
-      await removeFolder(changes, await folderKey(tx, folderId));
       await tx.mediaFolder.delete({ where: { id: folderId } });
     });
     return json(200, null);
@@ -525,7 +547,7 @@ export async function handleLibrary(req: Request): Promise<Response> {
     if (section === 'uploads') return await uploads(req, url, segments, staffId);
     if (section === 'folders') return await folders(req, url, segments[0]);
     if (section === 'import' && !segments.length && req.method === 'POST') {
-      if (importsInProgress >= 4) throw new MediaError(429, 'Remote import is busy. Retry shortly.');
+      if (importsInProgress >= 8) throw new MediaError(429, 'Remote import is busy. Retry shortly.');
       importsInProgress++;
       const abort = new AbortController();
       const cancel = () => abort.abort();
@@ -537,15 +559,18 @@ export async function handleLibrary(req: Request): Promise<Response> {
         const remote = await openRemoteImage(text(input.url, 4096, 'image URL'), abort.signal);
         const result = await storeUpload(remote.stream, remote.filename, folderId, staffId, true);
         return json(result.duplicate ? 200 : 201, { file: fileRecord(result.asset), duplicate: result.duplicate });
-      } finally { req.signal.removeEventListener('abort', cancel); importsInProgress--; }
+      } finally {
+        req.signal.removeEventListener('abort', cancel);
+        importsInProgress--;
+      }
     }
     throw new MediaError(404, 'Library operation was not found.');
   } catch (error) {
     if (error instanceof MediaError) return json(error.status, { error: error.message });
     const code = (error as { code?: string }).code;
     if (code === 'ENOTEMPTY' || code === 'EEXIST') return json(409, { error: 'Folder is not empty or the name is already in use.' });
-    if (code === 'EACCES' || code === 'EROFS') return json(503, { error: 'Media storage is not writable. Check MEDIA_STORAGE_DIR permissions.' });
-    if (code === 'ENOSPC' || code === 'EDQUOT') return json(507, { error: 'Media storage is full.' });
+    if (code === 'EACCES' || code === 'EROFS') return json(503, { error: 'Legacy media source directory could not be read.' });
+    if (code === 'ENOSPC' || code === 'EDQUOT') return json(507, { error: 'Temporary processing storage is full.' });
     if (code === 'P2002') return json(409, { error: 'A record with this name already exists.' });
     if (code === 'P2003' || code === 'P2014') return json(409, { error: 'This record is still in use.' });
     if (code === 'P2025') return json(404, { error: 'The record was not found.' });

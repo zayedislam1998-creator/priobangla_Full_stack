@@ -4,6 +4,33 @@ import test from 'node:test';
 
 const read = path => readFile(new URL(`../${path}`, import.meta.url), 'utf8');
 
+const galleryBuilderFiles = [
+  'components/manager/GalleryManager.tsx',
+  'components/manager/galleryBuilder/displayBuilderConstants.ts',
+  'components/manager/galleryBuilder/RenderSettings.tsx',
+  'components/manager/galleryBuilder/FocusPointPicker.tsx',
+  'components/manager/galleryBuilder/DisplayKindTabs.tsx',
+  'components/manager/galleryBuilder/DisplayFormHeader.tsx',
+  'components/manager/galleryBuilder/WideSliderBuilder.tsx',
+  'components/manager/galleryBuilder/TabSourcesBuilder.tsx',
+  'components/manager/galleryBuilder/GallerySourceDetails.tsx',
+  'components/manager/galleryBuilder/GalleryMediaPicker.tsx',
+  'components/manager/galleryBuilder/DisplayList.tsx',
+];
+const readGalleryManager = async () => (await Promise.all(galleryBuilderFiles.map(read))).join(String.fromCharCode(10));
+
+const pageSectionFiles = [
+  'components/manager/PageSectionManager.tsx',
+  'components/manager/pageSections/pageSectionConstants.tsx',
+  'components/manager/pageSections/homeStructure.ts',
+  'components/manager/pageSections/AlbumPicker.tsx',
+  'components/manager/pageSections/SectionForm.tsx',
+  'components/manager/pageSections/SectionCard.tsx',
+  'components/manager/pageSections/PageGadgetCard.tsx',
+  'components/manager/pageSections/AfterSectionControl.tsx',
+];
+const readPageSectionManager = async () => (await Promise.all(pageSectionFiles.map(read))).join(String.fromCharCode(10));
+
 test('public routes and dashboard features are lazy and intent-preloadable', async () => {
   const app = await read('App.tsx'); const nav = await read('components/NavMenu.tsx'); const dashboard = await read('components/ManagerDashboard.tsx');
   assert.match(app, /const HomePage = lazy/); assert.match(app, /const preloadPage/); assert.match(nav, /onPointerEnter/);
@@ -95,12 +122,12 @@ test('project gadgets expose independent card and destination layouts', async ()
   const service = await read('services/projectGadgetService.ts');
   const manager = await read('components/manager/ProjectGadgetManager.tsx');
   const projectsManager = await read('components/manager/ProjectsManager.tsx');
-  const builder = await read('components/manager/GalleryManager.tsx');
+  const builder = await readGalleryManager();
   const renderer = await read('components/project/ActionProjectGadget.tsx');
   const detailRenderer = await read('components/project/ProjectDetailPanel.tsx');
   const home = await read('components/HomePage.tsx');
   const catalog = await read('services/homeGadgetCatalog.ts');
-  const pageManager = await read('components/manager/PageSectionManager.tsx');
+  const pageManager = await readPageSectionManager();
   const sections = await read('services/pageSectionService.ts');
   const medical = await read('components/MedicalSupportPage.tsx');
 
@@ -170,7 +197,7 @@ test('homepage visual media is activated near the viewport and autoplay pauses r
   const app = await read('App.tsx');
   const home = await read('components/HomePage.tsx');
   const sectionService = await read('services/sectionService.ts');
-  const sectionManager = await read('components/manager/PageSectionManager.tsx');
+  const sectionManager = await readPageSectionManager();
   const runtime = await read('components/gallery/DisplayRuntime.tsx');
   const displayRenderer = await read('components/gallery/DisplayRenderer.tsx');
   const pageSectionRenderer = await read('components/gallery/PageSectionRenderer.tsx');
@@ -198,11 +225,11 @@ test('homepage visual media is activated near the viewport and autoplay pauses r
 test('homepage sections use explicit zero-default responsive layout controls', async () => {
   const sectionService = await read('services/sectionService.ts');
   const renderer = await read('components/SectionRenderer.tsx');
-  const manager = await read('components/manager/PageSectionManager.tsx');
+  const manager = await readPageSectionManager();
   const catalog = await read('services/homeGadgetCatalog.ts');
   const home = await read('components/HomePage.tsx');
   const teamTabs = await read('components/manager/TeamTabManager.tsx');
-  const galleryManager = await read('components/manager/GalleryManager.tsx');
+  const galleryManager = await readGalleryManager();
   const socialMagicBuilder = await read('components/manager/SocialMagicBuilder.tsx');
   const sandboxedCode = await read('components/SandboxedSectionCode.tsx');
   const pageBuilderPrelude = await read('components/PageBuilderPrelude.tsx');

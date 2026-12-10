@@ -189,8 +189,7 @@ const App: React.FC<{ initialDashboard?: boolean }> = ({ initialDashboard = fals
     try {
       await authService.logout();
     } catch {
-      window.alert('Sign-out failed. Please try again.');
-      return;
+      console.error('Sign-out failed. Clearing local session state.');
     }
     setCurrentUser(null);
     setAuthStatus('anonymous');

@@ -1,4 +1,6 @@
-import { diskName, storageWarning, storePath, treeWrite } from './media-tree.ts';
+import { rm } from 'node:fs/promises';
+import { deleteAssetVariantBlobs } from './media-blobs.ts';
+import { diskName, legacyMediaRoot, legacyStorePath, storageWarning, treeWrite, virtualPlace } from './media-tree.ts';
 import { getDatabase } from './database.ts';
 import type { MediaAsset, MediaVariant as StoredVariant, MediaFolder, Prisma } from './generated/prisma/client.ts';
 import type { MediaFileRecord, MediaFolderRecord, MediaLibraryStats } from '../domain/media';
@@ -6,33 +8,61 @@ import { cleanFilename, getMediaPolicy } from './media-storage.ts';
 import { MediaError, optionalId, text } from './media-http.ts';
 
 export const publicAsset = (): Prisma.MediaAssetWhereInput => ({
-  OR: [{ isPublic: true }, { albumItems: { some: { album: { status: 'PUBLISHED' } } } }, { covers: { some: { status: 'PUBLISHED' } } }, { eventCovers: { some: { status: 'PUBLISHED' } } }, { projectCovers: { some: { status: 'PUBLISHED' } } }, { projectImages: { some: { project: { status: 'PUBLISHED' } } } }, { cmsUses: { some: {} } }, { postCovers: { some: { status: 'PUBLISHED', publishedAt: { lte: new Date() } } } }, { postBlocks: { some: { post: { status: 'PUBLISHED', publishedAt: { lte: new Date() } } } } }],
+  OR: [
+    { isPublic: true },
+    { albumItems: { some: { album: { status: 'PUBLISHED' } } } },
+    { covers: { some: { status: 'PUBLISHED' } } },
+    { eventCovers: { some: { status: 'PUBLISHED' } } },
+    { projectCovers: { some: { status: 'PUBLISHED' } } },
+    { projectImages: { some: { project: { status: 'PUBLISHED' } } } },
+    { cmsUses: { some: {} } },
+    { postCovers: { some: { status: 'PUBLISHED', publishedAt: { lte: new Date() } } } },
+    { postBlocks: { some: { post: { status: 'PUBLISHED', publishedAt: { lte: new Date() } } } } },
+  ],
 });
 export const visibleAsset = (): Prisma.MediaAssetWhereInput => ({ state: 'READY', ...publicAsset() });
 
-export function fileRecord(asset: MediaAsset & {variants: StoredVariant[]}): MediaFileRecord {
+export function fileRecord(asset: MediaAsset & { variants: StoredVariant[] }): MediaFileRecord {
   const url = '/api/library/files/' + asset.id + '/content';
   const variants = Object.fromEntries(asset.variants.map(variant => [variant.name, {
-    url: url + '?variant=' + variant.name, width: variant.width ?? 0, height: variant.height ?? 0,
-    bytes: Number(variant.byteSize), format: 'webp',
+    url: url + '?variant=' + variant.name,
+    width: variant.width ?? 0,
+    height: variant.height ?? 0,
+    bytes: Number(variant.byteSize),
+    format: 'webp',
   }]));
   const largest = [...asset.variants].sort((a, b) => (b.width ?? 0) - (a.width ?? 0))[0];
-  const width = largest?.width ?? undefined, height = largest?.height ?? undefined;
+  const width = largest?.width ?? undefined;
+  const height = largest?.height ?? undefined;
   return {
-    id: asset.id, folderId: asset.folderId ?? '', name: asset.filename,
+    id: asset.id,
+    folderId: asset.folderId ?? '',
+    name: asset.filename,
     type: asset.kind === 'IMAGE' ? 'photo' : asset.kind === 'VIDEO' ? 'video' : 'other',
-    bytes: Number(asset.byteSize), mime: asset.contentType,
-    width, height, original: { url, width: width ?? 0, height: height ?? 0 }, variants,
-    alt: asset.altText ?? '', status: asset.state === 'TRASHED' ? 'trash' : 'active',
-    createdBy: '', createdAt: asset.createdAt.toISOString(), updatedAt: asset.updatedAt.toISOString(),
+    bytes: Number(asset.byteSize),
+    mime: asset.contentType,
+    width,
+    height,
+    original: { url, width: width ?? 0, height: height ?? 0 },
+    variants,
+    alt: asset.altText ?? '',
+    status: asset.state === 'TRASHED' ? 'trash' : 'active',
+    createdBy: '',
+    createdAt: asset.createdAt.toISOString(),
+    updatedAt: asset.updatedAt.toISOString(),
     isPublic: asset.isPublic,
   };
 }
 
 export function folderRecord(folder: MediaFolder): MediaFolderRecord {
   return {
-    id: folder.id, name: folder.name, slug: folder.slug, parentId: folder.parentId,
-    status: folder.trashedAt ? 'trash' : 'active', createdBy: '', createdAt: folder.createdAt.toISOString(),
+    id: folder.id,
+    name: folder.name,
+    slug: folder.slug,
+    parentId: folder.parentId,
+    status: folder.trashedAt ? 'trash' : 'active',
+    createdBy: '',
+    createdAt: folder.createdAt.toISOString(),
   };
 }
 
@@ -45,19 +75,21 @@ export function folderName(value: unknown) {
 
 export async function lockFolder(tx: Prisma.TransactionClient, id: string | null) {
   if (!id) return;
-  const rows = await tx.$queryRaw<{id: string}[]>`SELECT id FROM "MediaFolder" WHERE id = ${id}::uuid AND "trashedAt" IS NULL FOR UPDATE`;
+  const rows = await tx.$queryRaw<{ id: string }[]>`SELECT id FROM "MediaFolder" WHERE id = ${id}::uuid AND "trashedAt" IS NULL FOR UPDATE`;
   if (!rows.length) throw new MediaError(404, 'Destination folder was not found.');
 }
 
 export async function updateAsset(assetId: string, patch: Record<string, unknown>, organize = false) {
-  return treeWrite(async (tx, changes) => {
+  return treeWrite(async tx => {
     const folderId = patch.folderId === undefined ? undefined : optionalId(patch.folderId);
     if (folderId !== undefined) await lockFolder(tx, folderId);
     const rows = await tx.$queryRaw<{ id: string }[]>`SELECT id FROM "MediaAsset" WHERE id = ${assetId}::uuid FOR UPDATE`;
     if (!rows.length) throw new MediaError(404, 'File was not found.');
     const asset = await tx.mediaAsset.findUniqueOrThrow({ where: { id: assetId } });
     if (asset.state !== 'READY' && asset.state !== 'TRASHED') throw new MediaError(409, 'The file is being processed.');
-    if (organize && asset.storageKey !== asset.id + '/original') return tx.mediaAsset.findUniqueOrThrow({ where: { id: assetId }, include: { variants: true } });
+    if (organize && asset.storageKey !== asset.id + '/original') {
+      return tx.mediaAsset.findUniqueOrThrow({ where: { id: assetId }, include: { variants: true } });
+    }
     const data: Prisma.MediaAssetUncheckedUpdateInput = { folderId };
     if (patch.action === 'trash') {
       const impact = await assetImpact(tx, assetId);
@@ -76,13 +108,16 @@ export async function updateAsset(assetId: string, patch: Record<string, unknown
     }
     if (folderId !== undefined || data.filename !== undefined || data.state !== undefined || organize) {
       const trashed = (data.state ?? asset.state) === 'TRASHED';
-      const source = storePath(asset.storageKey);
-      const destination = await changes.place(tx, source, folderId === undefined ? asset.folderId : folderId,
-        typeof data.filename === 'string' ? data.filename : asset.filename, trashed ? asset.id : undefined,
-        patch.action === 'restore' || organize || (folderId !== undefined && folderId !== asset.folderId));
+      const nextFolderId = folderId === undefined ? asset.folderId : folderId;
+      const nextFilename = typeof data.filename === 'string' ? data.filename : asset.filename;
+      const destination = await virtualPlace(tx, nextFolderId, nextFilename, {
+        excludeAssetId: assetId,
+        trashId: trashed ? asset.id : undefined,
+        autoName: patch.action === 'restore' || organize || (folderId !== undefined && folderId !== asset.folderId),
+      });
       if (asset.storageKey !== destination.storageKey) {
-        if (!asset.storageKey.startsWith('library/')) changes.prune(source);
-        await changes.retireVariants(tx, assetId);
+        await tx.mediaVariant.deleteMany({ where: { assetId } });
+        await deleteAssetVariantBlobs(tx, assetId);
       }
       Object.assign(data, destination);
     }
@@ -107,16 +142,25 @@ export async function assetImpact(tx: Prisma.TransactionClient, id: string) {
 }
 
 async function removeAsset(assetId: string, requireTrash: boolean) {
-  await treeWrite(async (tx, changes) => {
-    const rows = await tx.$queryRaw`SELECT id FROM "MediaAsset" WHERE id = ${assetId}::uuid FOR UPDATE` as { id: string }[];
+  let deletedKey = '';
+  await treeWrite(async tx => {
+    const rows = await tx.$queryRaw<{ id: string }[]>`SELECT id FROM "MediaAsset" WHERE id = ${assetId}::uuid FOR UPDATE`;
     if (!rows.length) throw new MediaError(404, 'File was not found.');
     const asset = await tx.mediaAsset.findUniqueOrThrow({ where: { id: assetId } });
     if (requireTrash && asset.state !== 'TRASHED') throw new MediaError(409, 'Move this file to trash first.');
     if ((await assetImpact(tx, assetId)).total) throw new MediaError(409, 'This file is still referenced.');
-    await changes.discard(asset.storageKey);
-    await changes.retireVariants(tx, assetId);
+    deletedKey = asset.storageKey;
     await tx.mediaAsset.delete({ where: { id: assetId } });
   });
+
+  const legacyRoot = legacyMediaRoot();
+  if (legacyRoot && deletedKey) {
+    try {
+      await rm(legacyStorePath(legacyRoot, deletedKey), { force: true });
+    } catch {
+      // Legacy disk cleanup is best-effort only; PostgreSQL is authoritative.
+    }
+  }
 }
 
 export const deleteAsset = (id: string) => removeAsset(id, true);

@@ -311,7 +311,8 @@ const Layout: React.FC<LayoutProps> = ({
         </div>
       )}
 
-      {/* 2. BOTTOM BAR (Sticky Menu) */}
+      {/* 2. BOTTOM BAR (Sticky Menu) — public navigation only; hidden inside the dashboard */}
+      {!isDashboard && (
       <div className={`sticky z-50 w-full transition-all duration-500 ease-[cubic-bezier(0.16,1,0.3,1)] ${isScrolled ? 'top-4 px-4 sm:px-6' : 'top-0 bg-white shadow-sm'}`}>
         <div className={`mx-auto w-full transition-all duration-500 ease-[cubic-bezier(0.16,1,0.3,1)] ${
             isScrolled 
@@ -348,7 +349,7 @@ const Layout: React.FC<LayoutProps> = ({
                   <ChevronDown size={14} className="ml-1 text-slate-500" />
                 </button>
                 <div className="absolute top-full left-0 mt-2 min-w-[240px] bg-white rounded-xl shadow-xl border border-slate-100 py-2 opacity-0 invisible translate-y-2 group-hover:opacity-100 group-hover:visible group-hover:translate-y-0 transition-all duration-200 ease-out z-[100]">
-                  {(headerNavItems as any).map((item, idx) => (
+                  {headerNavItems.map((item, idx) => (
                     <NavMenu
                       key={idx}
                       item={item}
@@ -363,7 +364,7 @@ const Layout: React.FC<LayoutProps> = ({
 
               {/* Centered Main Navigation Links */}
               <nav className="flex items-center justify-center gap-0.5 xl:gap-1 z-[90] justify-self-center">
-                {(headerNavItems as any).map((item, idx) => (
+                {headerNavItems.map((item, idx) => (
                   <NavMenu
                     key={idx}
                     item={item}
@@ -394,8 +395,9 @@ const Layout: React.FC<LayoutProps> = ({
           </div>
         </div>
       </div>
+      )}
 
-      {isMobileMenuOpen && (
+      {!isDashboard && isMobileMenuOpen && (
         <div className="fixed inset-0 z-[70] xl:hidden">
           <button
             className="absolute inset-0 bg-slate-900/55 backdrop-blur-sm"
@@ -446,7 +448,7 @@ const Layout: React.FC<LayoutProps> = ({
                 </Button>
               )}
 
-              {(headerNavItems as any).map((item) => {
+              {headerNavItems.map((item) => {
                 const isActive = item.page && currentPage === item.page;
                 return (
                   <button

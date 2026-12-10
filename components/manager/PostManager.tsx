@@ -182,7 +182,6 @@ const TaxonomyManager: React.FC<{
         <div className="min-w-0 flex-1"><p className="truncate text-sm font-black">{item.name}</p><p className="truncate text-[11px] text-slate-400">/{item.slug} · {item.postCount} posts</p></div>
         <button onClick={() => { setEditing(item); setDraft({ name: item.name, slug: item.slug, description: item.description, color: item.color }); }} className={smallButton}>Edit</button>
         <button onClick={async () => {
-          if (!window.confirm(`Delete ${item.name}?`)) return;
           try { await postEngine.removeTaxonomy(kind, item.id); await onRefresh(); notify(`${noun} deleted.`); }
           catch (error) { notify(error instanceof Error ? error.message : `${noun} could not be deleted.`, 'error'); }
         }} className="rounded-lg p-2 text-slate-400 hover:bg-rose-50 hover:text-rose-600"><Trash2 size={15}/></button>
@@ -240,7 +239,6 @@ export const PostManager: React.FC<Props> = ({ user, notify }) => {
   };
   const resetEditor = () => { setEditingId(null); setDraft(createPostDraft(user.id, user.name)); setDirty(false); setPanel('content'); setRevisions([]); };
   const openPost = async (post: PostRecord) => {
-    if (dirty && !window.confirm('Discard unsaved changes?')) return;
     setEditingId(post.id); setDraft(asDraft(post)); setDirty(false); setPanel('content');
     setRevisions([]);
   };
@@ -303,7 +301,7 @@ export const PostManager: React.FC<Props> = ({ user, notify }) => {
       <span className="rounded-full bg-blue-50 px-2.5 py-1 text-[9px] font-black uppercase tracking-wider text-blue-700 ring-1 ring-blue-200">PostgreSQL</span>
       <div className="ml-auto flex gap-2">
         {workspace === 'posts' && editor && <button onClick={() => setPreview(true)} className={smallButton}><Eye size={14}/>Preview</button>}
-        {workspace === 'posts' && <button onClick={() => { if (dirty && !window.confirm('Discard unsaved changes?')) return; resetEditor(); setDirty(true); }} className="inline-flex items-center gap-1.5 rounded-lg bg-orange-600 px-3 py-2 text-xs font-black text-white shadow-sm hover:bg-orange-700"><FilePlus2 size={14}/>New post</button>}
+        {workspace === 'posts' && <button onClick={() => { resetEditor(); setDirty(true); }} className="inline-flex items-center gap-1.5 rounded-lg bg-orange-600 px-3 py-2 text-xs font-black text-white shadow-sm hover:bg-orange-700"><FilePlus2 size={14}/>New post</button>}
       </div>
     </div>
 
@@ -336,7 +334,7 @@ export const PostManager: React.FC<Props> = ({ user, notify }) => {
 
     {workspace === 'posts' && editor && <div className="space-y-3">
       <div className="flex flex-wrap items-center gap-2 rounded-xl border bg-white p-2">
-        <button onClick={() => { if (dirty && !window.confirm('Discard unsaved changes?')) return; resetEditor(); }} className={smallButton}><ArrowLeft size={14}/>All posts</button>
+        <button onClick={() => { resetEditor(); }} className={smallButton}><ArrowLeft size={14}/>All posts</button>
         <div className="min-w-0 flex-1"><p className="truncate text-xs font-black text-slate-800">{draft.title || 'Untitled post'}</p><p className="text-[10px] text-slate-400">{dirty ? 'Unsaved changes' : editingId ? `Revision ${draft.revision}` : 'New post'}</p></div>
         <button onClick={() => save('draft')} disabled={busy} className={smallButton}>{busy ? <Loader2 className="animate-spin" size={14}/> : <Save size={14}/>}Save draft</button>
         <button onClick={() => save(draft.publishAt && draft.publishAt.getTime() > Date.now() ? 'schedule' : 'publish')} disabled={busy} className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-3 py-2 text-xs font-black text-white hover:bg-emerald-700 disabled:opacity-50">{draft.publishAt && draft.publishAt.getTime() > Date.now() ? <CalendarClock size={14}/> : <Send size={14}/>} {draft.publishAt && draft.publishAt.getTime() > Date.now() ? 'Schedule' : 'Publish'}</button>
@@ -415,7 +413,7 @@ export const PostManager: React.FC<Props> = ({ user, notify }) => {
               <div className="mt-2 grid grid-cols-2 gap-2">
                 <button onClick={async () => { const current = posts.find(post => post.id === editingId); if (!current) return; const id = await postEngine.duplicate(current); await refresh(); const duplicate = await postEngine.getAdmin(id); if (duplicate) openPost(duplicate); notify('Draft copy created.'); }} className={smallButton}><Copy size={13}/>Duplicate</button>
                 <button onClick={async () => { const current = posts.find(post => post.id === editingId); if (!current) return; await postEngine.archive(current); await refresh(); resetEditor(); notify('Post archived.'); }} className={smallButton}><Archive size={13}/>Archive</button>
-                {['Administrator', 'Manager'].includes(user.role) && <button onClick={async () => { if (!window.confirm('Permanently delete this post? Revision history will also become inaccessible.')) return; await postEngine.remove(editingId); await refresh(); resetEditor(); notify('Post deleted.'); }} className="col-span-2 inline-flex items-center justify-center gap-2 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-black text-rose-700"><Trash2 size={13}/>Delete permanently</button>}
+                {['Administrator', 'Manager'].includes(user.role) && <button onClick={async () => { await postEngine.remove(editingId); await refresh(); resetEditor(); notify('Post deleted.'); }} className="col-span-2 inline-flex items-center justify-center gap-2 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-black text-rose-700"><Trash2 size={13}/>Delete permanently</button>}
               </div>
             </section>}
           </>}

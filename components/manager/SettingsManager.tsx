@@ -115,7 +115,6 @@ export const SettingsManager: React.FC<Props> = ({ notify }) => {
   };
 
   const remove = async (user: User) => {
-    if (!window.confirm(`Disable account for "${user.name}" and revoke their sessions? Existing records will be retained.`)) return;
     try {
       await authService.deleteUser(user.id);
       await Promise.all([load(), adminSettingsService.getAuditLog().then(setAuditLog)]);

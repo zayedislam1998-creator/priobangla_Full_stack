@@ -118,7 +118,7 @@ export function AlbumManager({ type, notify }: Props) {
         <label className="min-w-52 flex-1 text-sm font-semibold">Album name<input value={title} maxLength={255} className={libraryInput + ' mt-1'} onChange={event => setTitle(event.target.value)}/></label>
         <button className={libraryButton} disabled={busy || !title.trim() || title.trim() === active.name} onClick={() => void mutate(() => galleryRepository.updateAlbum(active.id, { name: title }), 'Album name saved.')}>Save name</button>
         <button className={libraryButton} disabled={busy} onClick={() => void mutate(() => galleryRepository.updateAlbum(active.id, { visibility: active.visibility === 'public' ? 'private' : 'public' }), active.visibility === 'public' ? 'Album unpublished.' : 'Album published.')}>{active.visibility === 'public' ? 'Unpublish' : 'Publish'}</button>
-        <button className={libraryButton + ' text-rose-700'} disabled={busy} onClick={() => { if (window.confirm('Delete this album? Its files will stay in the library.')) void mutate(async () => { await galleryRepository.deleteAlbum(active.id); setSelected(null); setItems([]); }, 'Album deleted.'); }}><Trash2 size={16}/> Delete album</button>
+        <button className={libraryButton + ' text-rose-700'} disabled={busy} onClick={() => void mutate(async () => { await galleryRepository.deleteAlbum(active.id); setSelected(null); setItems([]); }, 'Album deleted.')}><Trash2 size={16}/> Delete album</button>
       </div>
       <div className="flex flex-wrap items-center gap-2 rounded-lg border bg-slate-50 p-3">
         {cover && <img src={cover} className="h-14 w-20 rounded-md object-cover" alt="Album cover"/>}

@@ -10,8 +10,8 @@ test('member registration and profile changes use the local server', () => {
 });
 
 test('browser connections, frames and forms stay on the application origin', () => {
-  const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
-  const policy = html.match(/http-equiv="Content-Security-Policy" content="([^"]+)"/i)?.[1];
+  const layout = readFileSync(new URL('../app/layout.tsx', import.meta.url), 'utf8');
+  const policy = layout.match(/httpEquiv="Content-Security-Policy"[\s\S]*?content=\{`([^`]+)`\}/)?.[1];
   assert.ok(policy);
   const directives = policy.split(';').map(rule => rule.trim());
   for (const rule of ["connect-src 'self'", "frame-src 'self' blob:", "form-action 'self'"]) {

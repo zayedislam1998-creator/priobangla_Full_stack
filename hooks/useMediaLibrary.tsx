@@ -1,13 +1,13 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
-import { QueryClient, QueryClientProvider, useInfiniteQuery, useQuery } from '@tanstack/react-query';
+import { keepPreviousData, QueryClient, QueryClientProvider, useInfiniteQuery, useQuery } from '@tanstack/react-query';
 import { mediaService } from '../services/mediaService';
 import { watchLibrary, type LibraryArea } from '../services/librarySync';
 
 export function LibraryProvider({ children }: { children: ReactNode }) {
   // This cache lives only for the current signed-in dashboard.
   const [client] = useState(() => new QueryClient({ defaultOptions: { queries: {
-    staleTime: 10_000, gcTime: 120_000, refetchInterval: 45_000,
-    refetchOnMount: 'always', refetchOnWindowFocus: 'always', refetchOnReconnect: 'always',
+    staleTime: Infinity, gcTime: 300_000, refetchInterval: false,
+    refetchOnMount: false, refetchOnWindowFocus: false, refetchOnReconnect: false,
     retry: (count, error) => {
       const status = (error as Error & {status?:number}).status;
       return count < 2 && (!status || status >= 500 || status === 429 || status === 408);
@@ -53,6 +53,7 @@ export function useMediaLibrary(folder: string | null, search = '', type = '', t
     initialPageParam: undefined as string | undefined,
     queryFn: ({pageParam,signal}) => mediaService.browse({...scope,cursor:pageParam},signal),
     getNextPageParam: page => page.cursor ?? undefined, enabled,
+    placeholderData: keepPreviousData,
   });
   const files = useMemo(() => [...new Map((listing.data?.pages ?? []).flatMap(page => page.items.map(file => [file.id,file] as const))).values()], [listing.data]);
   const error = directories.error ?? listing.error;

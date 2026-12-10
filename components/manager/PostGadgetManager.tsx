@@ -85,7 +85,7 @@ export const PostGadgetManager: React.FC<Props> = ({ notify }) => {
     notify?.('Post Grid gadget duplicated as an inactive copy.', 'success');
   };
   const remove = async () => {
-    if (!draft || !window.confirm(`Delete "${draft.name}"?`)) return;
+    if (!draft) return;
     try {
       await postGadgetEngine.remove(draft.id);
       await refresh('');

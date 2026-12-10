@@ -5,6 +5,7 @@ import '@puckeditor/core/puck.css';
 import { definitions, inspectCanvas, pages, type Studio, type Canvas, type Block } from '../../domain/visual';
 import { VisualBlock, VisualCanvas } from '../VisualBlocks';
 import { MediaPicker, libraryButton, libraryPrimary } from '../ui/MediaPicker';
+import { PromptModal, type PromptModalState } from '../ui/PromptModal';
 import { localRequest } from '../../services/libraryApi';
 import { cmsApi, emitCmsSync } from '../../services/cmsApi';
 import { NavigationContext } from '../../lib/NavigationContext';
@@ -174,6 +175,7 @@ export default function VisualStudio({ canPublish }: { canPublish: boolean }) {
   const [preview, view] = useState('');
   const [generation, reset] = useState(0);
   const [full, expand] = useState(false);
+  const [promptModal, setPromptModal] = useState<PromptModalState | null>(null);
   const dirty = !!state && JSON.stringify(state.draft) !== JSON.stringify(canvas);
   const route = base + page.toLowerCase();
   useEffect(() => {
@@ -230,14 +232,9 @@ export default function VisualStudio({ canPublish }: { canPublish: boolean }) {
       e.preventDefault();
       e.returnValue = true;
     };
-    const leave = (e: Event) => {
-      if (!confirm('Discard unsaved changes?')) e.preventDefault();
-    };
-    window.addEventListener('visual-leave', leave);
     window.addEventListener('beforeunload', warn);
     return () => {
       window.removeEventListener('beforeunload', warn);
-      window.removeEventListener('visual-leave', leave);
     };
   }, [dirty]);
   function replace(data: Canvas) {
@@ -245,37 +242,31 @@ export default function VisualStudio({ canPublish }: { canPublish: boolean }) {
     reset((n) => n + 1);
     view('');
   }
+  async function saveTemplate(title: string) {
+    wait(true);
+    try {
+      const copy = { content: canvas.content.filter((b) => b.type !== 'Original') };
+      const result = await localRequest<Template>(base + 'templates', 'PUT', { title, canvas: copy });
+      list((t) => [...t, result]);
+      tell('Template saved. Page draft unchanged.');
+    } catch (e) {
+      tell((e as Error).message);
+    } finally {
+      wait(false);
+    }
+  }
   async function save(action: string) {
     if (!state || busy) return;
     if (action === 'template') {
-      const title = window.prompt('Name this reusable layout (Original is excluded)');
-      if (!title?.trim()) return;
-      wait(true);
-      try {
-        const copy = { content: canvas.content.filter((b) => b.type !== 'Original') };
-        const result = await localRequest<Template>(base + 'templates', 'PUT', { title, canvas: copy });
-        list((t) => [...t, result]);
-        tell('Template saved. Page draft unchanged.');
-      } catch (e) {
-        tell((e as Error).message);
-      } finally {
-        wait(false);
-      }
+      setPromptModal({
+        title: 'Save Reusable Layout Template',
+        label: 'Template name (Original block is excluded)',
+        placeholder: 'e.g. Festival Landing',
+        submitLabel: 'Save Template',
+        onSubmit: title => saveTemplate(title),
+      });
       return;
     }
-    if (
-      action !== 'save' &&
-      !window.confirm(
-        (
-          {
-            publish: 'Publish this layout on ' + page + '?',
-            restore: 'Replace the draft and publish the previous version?',
-            disable: 'Show the original page and keep the saved draft?',
-          } as Record<string, string>
-        )[action],
-      )
-    )
-      return;
     wait(true);
     tell('Saving…');
     try {
@@ -311,7 +302,7 @@ export default function VisualStudio({ canPublish }: { canPublish: boolean }) {
             className={libraryButton}
             value={page}
             onChange={(e) => {
-              if (!dirty || confirm('Discard unsaved changes?')) select(e.target.value);
+              select(e.target.value);
             }}
           >
             {pages.map((p) => (
@@ -453,6 +444,7 @@ export default function VisualStudio({ canPublish }: { canPublish: boolean }) {
           </div>
         )}
       </div>
+      <PromptModal prompt={promptModal} onClose={() => setPromptModal(null)} />
     </NavigationContext.Provider>
   );
   return ui;
