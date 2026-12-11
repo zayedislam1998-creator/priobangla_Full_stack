@@ -264,6 +264,7 @@ export const HomeSmartSlider: React.FC<{ display?: GalleryDisplayRecord | null }
 export const HomeWideSlider: React.FC<{ display?: GalleryDisplayRecord | null; fluid?: boolean }> = ({ display, fluid = false }) => {
     const [slider, setSlider] = useState<any>(() => display ? { ...display, photos: [], designStyle: String(display.behavior?.designStyle || 'classic'), transitionEffect: display.behavior?.transitionEffect || 'slide', speed: display.behavior?.speed || 5000, width: Number(display.behavior?.width) || 870, height: Number(display.behavior?.height) || 260, focalPoint: display.behavior?.focalPoint || 'center' } : null);
     const [currentIndex, setCurrentIndex] = useState(0);
+    const [isHovered, setIsHovered] = useState(false);
     const touchStartX = useRef<number | null>(null);
     const sliderRef = useRef<HTMLDivElement>(null);
     const autoplayActive = useDisplayAutoplay(display, sliderRef);
@@ -301,12 +302,12 @@ export const HomeWideSlider: React.FC<{ display?: GalleryDisplayRecord | null; f
     }, [display]);
 
     useEffect(() => {
-        if (!slider || slider.photos.length <= 1 || !autoplayActive) return;
+        if (!slider || slider.photos.length <= 1 || !autoplayActive || isHovered) return;
         const interval = setInterval(() => {
             setCurrentIndex(prev => (prev + 1) % slider.photos.length);
         }, slider.speed);
         return () => clearInterval(interval);
-    }, [slider, autoplayActive]);
+    }, [slider, autoplayActive, isHovered]);
 
     if (!slider || slider.photos.length === 0) return <div ref={sliderRef} className="contents" aria-hidden="true" />;
 
@@ -322,26 +323,52 @@ export const HomeWideSlider: React.FC<{ display?: GalleryDisplayRecord | null; f
 
     const outerWrapperClass = isGlass
         ? 'rounded-2xl md:rounded-[2.25rem] border border-white/80 bg-white/70 p-1.5 sm:p-2.5 shadow-card backdrop-blur-md ring-1 ring-slate-200/70'
-        : '';
+        : isEditorial
+            ? 'rounded-2xl md:rounded-[2.2rem] border border-amber-200/80 bg-gradient-to-br from-amber-50/85 via-white to-slate-100/90 p-1.5 sm:p-2.5 shadow-[0_20px_46px_-20px_rgba(15,23,42,0.24)]'
+            : isCinematic
+                ? 'rounded-2xl md:rounded-[2.2rem] bg-slate-950 p-1 sm:p-1.5 shadow-[0_24px_54px_-18px_rgba(15,23,42,0.55)] ring-1 ring-slate-800'
+                : '';
 
     const frameClass = isCinematic
-        ? 'bg-slate-950 shadow-2xl ring-1 ring-slate-800 md:rounded-[2rem]'
+        ? 'bg-slate-950 shadow-inner ring-1 ring-white/10 md:rounded-[1.8rem]'
         : isEditorial
-            ? 'bg-slate-100 shadow-card ring-1 ring-slate-200/90 md:rounded-3xl'
+            ? 'bg-slate-100 shadow-sm ring-1 ring-slate-900/10 md:rounded-[1.65rem]'
             : 'bg-slate-100 shadow-[0_18px_45px_-22px_rgba(15,23,42,.35)] ring-1 ring-slate-200 md:rounded-[2rem]';
 
     const arrowClass = isCinematic
         ? 'border-white/20 bg-slate-900/70 text-white backdrop-blur-md hover:bg-orange-600 hover:border-orange-500'
         : isGlass
             ? 'border-white/70 bg-white/80 text-slate-800 backdrop-blur-md hover:bg-white hover:text-orange-600'
-            : 'border-slate-200 bg-white/95 text-slate-700 hover:text-orange-600';
+            : isEditorial
+                ? 'border-amber-200 bg-amber-50/95 text-slate-900 hover:bg-orange-600 hover:border-orange-600 hover:text-white'
+                : 'border-slate-200 bg-white/95 text-slate-700 hover:text-orange-600';
+
+    const isCardsTransition = slider.transitionEffect === 'cards';
+    const isSlideTransition = slider.transitionEffect === 'slide';
+    const slideInitial = isCardsTransition
+        ? { opacity: 0, x: '9%', scale: 0.9, rotateY: -9 }
+        : isSlideTransition
+            ? { opacity: 0, x: '6%', scale: isCinematic ? 1.03 : 1 }
+            : { opacity: 0, scale: isCinematic ? 1.04 : 1 };
+    const slideExit = isCardsTransition
+        ? { opacity: 0, x: '-8%', scale: 0.92, rotateY: 8 }
+        : isSlideTransition
+            ? { opacity: 0, x: '-6%', scale: 1 }
+            : { opacity: 0, scale: 1 };
 
     return (
-        <div ref={sliderRef} className={`mx-auto my-3 sm:my-5 w-full ${fluid ? 'public-page-inset' : ''}`} style={fluid ? undefined : { maxWidth: `${slider.width}px` }} aria-label={slider.name}>
+        <div
+            ref={sliderRef}
+            className={`mx-auto my-3 sm:my-5 w-full ${fluid ? 'public-page-inset' : ''}`}
+            style={fluid ? undefined : { maxWidth: `${slider.width}px` }}
+            aria-label={slider.name}
+            onMouseEnter={() => setIsHovered(true)}
+            onMouseLeave={() => setIsHovered(false)}
+        >
             <div className={outerWrapperClass}>
                 <div
                     className={`group relative isolate w-full overflow-hidden ${frameClass} ${fluid ? 'home-banner-frame rounded-2xl' : ''}`}
-                    style={frameStyle}
+                    style={{ ...frameStyle, perspective: isCardsTransition ? 1200 : undefined }}
                     onTouchStart={event => {
                         touchStartX.current = event.touches[0]?.clientX ?? null;
                     }}
@@ -369,10 +396,10 @@ export const HomeWideSlider: React.FC<{ display?: GalleryDisplayRecord | null; f
                             return (
                                 <motion.div
                                     key={currentIndex}
-                                    initial={{ opacity: 0, x: slider.transitionEffect === 'slide' ? '5%' : 0, scale: slider.transitionEffect === 'cards' ? 0.98 : isCinematic ? 1.03 : 1 }}
-                                    animate={{ opacity: 1, x: 0, scale: 1 }}
-                                    exit={{ opacity: 0, x: slider.transitionEffect === 'slide' ? '-5%' : 0, scale: slider.transitionEffect === 'cards' ? 1.01 : 1 }}
-                                    transition={{ duration: isCinematic ? 0.9 : 0.7, ease: [0.22, 1, 0.36, 1] }}
+                                    initial={slideInitial}
+                                    animate={{ opacity: 1, x: 0, scale: 1, rotateY: 0 }}
+                                    exit={slideExit}
+                                    transition={{ duration: isCinematic ? 0.9 : isCardsTransition ? 0.75 : 0.7, ease: [0.22, 1, 0.36, 1] }}
                                     className="absolute inset-0 h-full w-full overflow-hidden"
                                 >
                                     <img
@@ -384,15 +411,35 @@ export const HomeWideSlider: React.FC<{ display?: GalleryDisplayRecord | null; f
                                         alt={slider.name || 'Slider image'}
                                     />
                                     {isCinematic && (
-                                        <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-slate-950/45 via-transparent to-slate-950/15" />
+                                        <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-slate-950/55 via-transparent to-slate-950/20" />
                                     )}
                                 </motion.div>
                             );
                         })()}
                     </AnimatePresence>
 
+                    {isCinematic && slider.photos.length > 1 && (
+                        <div className="pointer-events-none absolute inset-x-0 bottom-0 z-10 h-1 bg-white/15 overflow-hidden" aria-hidden="true">
+                            {autoplayActive && !isHovered ? (
+                                <motion.div
+                                    key={`cinematic-progress-${currentIndex}-${slider.speed}`}
+                                    initial={{ scaleX: 0 }}
+                                    animate={{ scaleX: 1 }}
+                                    transition={{ duration: Math.max(1.5, Number(slider.speed || 5000) / 1000), ease: 'linear' }}
+                                    style={{ transformOrigin: '0% 50%' }}
+                                    className="h-full w-full bg-gradient-to-r from-orange-500 via-amber-400 to-orange-500 shadow-[0_0_10px_rgba(249,115,22,0.8)]"
+                                />
+                            ) : (
+                                <div
+                                    className="h-full bg-orange-500/80 transition-all duration-300"
+                                    style={{ width: `${((currentIndex + 1) / slider.photos.length) * 100}%` }}
+                                />
+                            )}
+                        </div>
+                    )}
+
                     {isEditorial && slider.photos.length > 1 && (
-                        <div className="pointer-events-none absolute right-3 top-3 z-10 rounded-full border border-white/30 bg-slate-900/75 px-3 py-1 text-[11px] font-bold tracking-wider text-white backdrop-blur-md">
+                        <div className="pointer-events-none absolute right-3 top-3 z-10 rounded-full border border-amber-200/40 bg-slate-900/80 px-3 py-1 font-mono text-[11px] font-bold tracking-wider text-amber-100 shadow-md backdrop-blur-md">
                             {String(currentIndex + 1).padStart(2, '0')} / {String(slider.photos.length).padStart(2, '0')}
                         </div>
                     )}

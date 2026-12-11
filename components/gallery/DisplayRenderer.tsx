@@ -5,7 +5,7 @@ import { galleryRepository } from '../../services/galleryRepository';
 import { publicGalleryService, type PublicAlbumItem } from '../../services/publicGalleryService';
 import { mediaRepository } from '../../services/mediaRepository';
 import { displayMediaUrls } from '../../services/mediaVariants';
-import { ChevronLeft, ChevronRight, X, Maximize2, ZoomIn, Images, Film, Play, Facebook } from 'lucide-react';
+import { ChevronLeft, ChevronRight, X, Maximize2, ZoomIn, Images, Film, Play, Facebook, ExternalLink } from 'lucide-react';
 import { useDisplayAutoplay } from './DisplayRuntime';
 import { mobileGridColsClass, mobileItemBudget, normalizeMobileLayout, type MobileLayoutConfig } from '../../domain/mobileLayout';
 import { useIsMobileViewport } from '../../hooks/useIsMobileViewport';
@@ -1478,6 +1478,8 @@ const SocialMagicDisplay: React.FC<{ display: GalleryDisplayRecord }> = ({ displ
   const slideInterval = Math.max(2, Number(display.behavior?.slideInterval) || 5) * 1000;
   const slideAnimationSetting = String(display.behavior?.slideAnimation || 'smart-animated');
   const platformTheme = String(display.behavior?.platformTheme || 'auto');
+  const sectionStyle = String(display.behavior?.style || 'video-reels');
+  const isFollowerStyle = sectionStyle === 'social-followers';
   const [playingUrl, setPlayingUrl] = useState<string>('');
   const [metadata] = useState<Record<string, SocialVideoMeta>>({});
   const [pageStart, setPageStart] = useState(0);
@@ -1581,6 +1583,134 @@ const SocialMagicDisplay: React.FC<{ display: GalleryDisplayRecord }> = ({ displ
   }[selectedAnimation];
   
   const useMobileSlider = isMobile && mobileConfig.mode === 'slider' && displayedLinks.length > 1;
+  const renderFollowerCard = (link: any, index: number, isCarouselItem = false) => {
+            const platform = resolveSocialPlatform(link.url || '', platformTheme);
+            const platformVisual = getPlatformVisual(platform);
+            const meta = metadata[link.url] || {};
+            const ytId = getYoutubeId(link.url || '');
+            const rawThumb = link.thumbnailUrl || meta.thumbnailUrl;
+            const thumbnail = getSocialReelThumbnail(link.url || '', rawThumb);
+            const originalIndex = displayedLinks.findIndex(item => item.url === link.url);
+            const title = link.title || meta.title || `${platform} Channel ${originalIndex + 1 || index + 1}`;
+            const channelName = link.channelName || meta.authorName || `Prio Bangla • ${platform}`;
+            const isPlaying = playingUrl === link.url;
+            const isVideoPlayable = Boolean(ytId || /facebook\.com\/.*(video|reel|watch)|fb\.watch/i.test(link.url || ''));
+            const headerGrad =
+              platform === 'Facebook' ? 'from-[#1877F2] via-[#1565d8] to-[#0f4bb5]' :
+              platform === 'YouTube' ? 'from-[#e62117] via-[#cc0000] to-[#990000]' :
+              platform === 'Instagram' ? 'from-[#f58529] via-[#dd2a7b] to-[#8134af]' :
+              platform === 'TikTok' ? 'from-slate-900 via-slate-800 to-slate-950' :
+              'from-orange-500 via-orange-600 to-amber-600';
+            const ctaBg =
+              platform === 'Facebook' ? 'bg-[#1877F2] hover:bg-[#1264d8] shadow-blue-500/25' :
+              platform === 'YouTube' ? 'bg-[#e62117] hover:bg-[#c81912] shadow-red-500/25' :
+              platform === 'Instagram' ? 'bg-gradient-to-r from-[#f58529] via-[#dd2a7b] to-[#8134af] hover:brightness-110 shadow-pink-500/25' :
+              'bg-slate-900 hover:bg-orange-600 shadow-slate-900/20';
+
+            return (
+              <motion.article
+                key={link.id || `${link.url}-${index}`}
+                className="group flex h-full w-full max-w-[340px] flex-col overflow-hidden rounded-2xl sm:rounded-3xl border border-slate-200/85 bg-white text-left shadow-[0_14px_34px_-16px_rgba(15,23,42,0.18)] transition-all duration-300 hover:-translate-y-1.5 hover:border-orange-200 hover:shadow-[0_24px_48px_-16px_rgba(15,23,42,0.26)]"
+                initial={!isCarouselItem && selectedAnimation === 'cascade-flow' ? { opacity: 0, y: 22, scale: 0.96 } : undefined}
+                animate={!isCarouselItem && selectedAnimation === 'cascade-flow' ? { opacity: 1, y: 0, scale: 1 } : undefined}
+                transition={!isCarouselItem && selectedAnimation === 'cascade-flow' ? { ...transition, delay: index * 0.08 } : undefined}
+              >
+                {/* Branded Cover Banner / Inline Player */}
+                <div className={`relative aspect-[16/10] w-full shrink-0 overflow-hidden bg-gradient-to-br ${headerGrad}`}>
+                  {isPlaying ? (
+                    <iframe
+                      key={link.url}
+                      src={getEmbedUrl(link.url)}
+                      className="h-full w-full border-0"
+                      allow="autoplay; encrypted-media; picture-in-picture; web-share"
+                      allowFullScreen
+                    />
+                  ) : (
+                    <>
+                      <img
+                        src={thumbnail}
+                        alt={title}
+                        className="h-full w-full object-cover opacity-85 transition-transform duration-700 group-hover:scale-105"
+                        loading="lazy"
+                        referrerPolicy="no-referrer"
+                        onError={(e) => {
+                          const target = e.currentTarget;
+                          if (ytId && target.src.includes('maxresdefault.jpg')) {
+                            target.src = `https://i.ytimg.com/vi/${ytId}/mqdefault.jpg`;
+                          } else if (ytId && target.src.includes('mqdefault.jpg')) {
+                            target.src = `https://i.ytimg.com/vi/${ytId}/hqdefault.jpg`;
+                          }
+                        }}
+                      />
+                      <div className={`absolute inset-0 bg-gradient-to-t from-slate-950/65 via-transparent to-black/15`} />
+                      <span className="absolute right-2.5 top-2.5 rounded-full bg-slate-950/70 px-2 py-0.5 text-[9px] font-black uppercase tracking-wider text-white backdrop-blur-md">
+                        {platform}
+                      </span>
+                      {isVideoPlayable && (
+                        <button
+                          type="button"
+                          aria-label={`Play ${title}`}
+                          onClick={() => setPlayingUrl(link.url)}
+                          className="absolute inset-0 flex items-center justify-center"
+                        >
+                          <span className="flex h-10 w-10 sm:h-11 sm:w-11 items-center justify-center rounded-full bg-white/95 text-slate-900 shadow-xl transition-transform duration-300 group-hover:scale-110">
+                            <Play size={16} className="ml-0.5 fill-current text-orange-600" />
+                          </span>
+                        </button>
+                      )}
+                    </>
+                  )}
+                </div>
+
+                {/* Overlapping Platform Avatar & Profile Body */}
+                <div className="relative flex flex-1 flex-col px-3 pb-3 pt-0 sm:px-4 sm:pb-4">
+                  <div className="-mt-5 mb-2 flex items-end justify-between gap-2">
+                    <span
+                      className={`grid h-10 w-10 sm:h-11 sm:w-11 shrink-0 place-items-center rounded-2xl border-[3px] border-white shadow-md ${platformVisual.buttonClass}`}
+                      title={platformVisual.label}
+                    >
+                      {platformVisual.icon}
+                    </span>
+                    {link.views && (
+                      <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[9px] sm:text-[10px] font-extrabold text-slate-600">
+                        {link.views}
+                      </span>
+                    )}
+                  </div>
+
+                  <h3 className="line-clamp-2 text-xs sm:text-sm font-black leading-snug text-slate-900 group-hover:text-orange-600 transition-colors">
+                    {title}
+                  </h3>
+                  <p className="mt-0.5 truncate text-[10px] sm:text-[11px] font-semibold text-slate-500">
+                    {channelName}
+                  </p>
+
+                  <div className="mt-auto pt-3 flex items-center gap-1.5">
+                    {isVideoPlayable && !isPlaying && (
+                      <button
+                        type="button"
+                        onClick={() => setPlayingUrl(link.url)}
+                        className="inline-flex flex-1 items-center justify-center gap-1 rounded-xl border border-slate-200 bg-slate-50 px-2.5 py-1.5 sm:py-2 text-[10.5px] sm:text-xs font-extrabold text-slate-800 transition hover:border-orange-300 hover:bg-orange-50 hover:text-orange-700"
+                      >
+                        <Play size={11} className="fill-current" />
+                        <span>Watch</span>
+                      </button>
+                    )}
+                    <a
+                      href={link.url}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className={`inline-flex flex-1 items-center justify-center gap-1 rounded-xl px-2.5 py-1.5 sm:py-2 text-[10.5px] sm:text-xs font-extrabold text-white shadow-md transition ${ctaBg}`}
+                    >
+                      <span className="truncate">{platform === 'YouTube' ? 'Subscribe' : 'Follow'}</span>
+                      <ExternalLink size={11} className="shrink-0" />
+                    </a>
+                  </div>
+                </div>
+              </motion.article>
+            );
+  };
+
   const renderReelCard = (link: any, index: number, isCarouselItem = false) => {
             const platform = resolveSocialPlatform(link.url || '', platformTheme);
             const platformVisual = getPlatformVisual(platform);
@@ -1674,7 +1804,7 @@ const SocialMagicDisplay: React.FC<{ display: GalleryDisplayRecord }> = ({ displ
       ) : useMobileSlider ? (
         <div className="px-2">
           <MobileSwipeCarousel columns={mobCols} gapClass="gap-2.5" ariaLabel={display.name}>
-            {displayedLinks.map((link, index) => renderReelCard(link, index, true))}
+            {displayedLinks.map((link, index) => isFollowerStyle ? renderFollowerCard(link, index, true) : renderReelCard(link, index, true))}
           </MobileSwipeCarousel>
         </div>
       ) : (
@@ -1713,7 +1843,7 @@ const SocialMagicDisplay: React.FC<{ display: GalleryDisplayRecord }> = ({ displ
             className="grid justify-center justify-items-center gap-x-2.5 gap-y-3.5 px-2 sm:gap-x-5 sm:gap-y-6 sm:px-7"
             style={{ gridTemplateColumns: `repeat(${Math.max(1, isMobile ? mobCols : visibleLinks.length)}, minmax(0, 1fr))`, transformPerspective: 1000 }}
           >
-          {visibleLinks.map((link, index) => renderReelCard(link, index, false))}
+          {visibleLinks.map((link, index) => isFollowerStyle ? renderFollowerCard(link, index, false) : renderReelCard(link, index, false))}
           </motion.div>
           </AnimatePresence>
           {canRotate && (

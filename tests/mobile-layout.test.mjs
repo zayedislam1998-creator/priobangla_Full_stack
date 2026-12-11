@@ -178,3 +178,23 @@ test('all public tabbed gadgets use single-line ScrollableTabStrip with swipe in
   const homeSections = await readFile(new URL('../components/home/HomeContentSections.tsx', import.meta.url), 'utf8');
   assert.match(homeSections, /compactMobile/);
 });
+
+test('Design Phase A fixes disconnected Video Playlist, Social Magic, Tab Gallery, and Wide Slider themes', async () => {
+  const pageRenderer = await readFile(new URL('../components/gallery/PageSectionRenderer.tsx', import.meta.url), 'utf8');
+  assert.match(pageRenderer, /section\.style === 'horizontal-reel'/);
+  assert.match(pageRenderer, /section\.style === 'bento-showcase'/);
+  assert.match(pageRenderer, /VideoHorizontalReel/);
+  assert.match(pageRenderer, /VideoBentoShowcase/);
+  assert.doesNotMatch(pageRenderer, /00:00 \/ LIVE/);
+  assert.doesNotMatch(pageRenderer, /K VIEWS/);
+  assert.doesNotMatch(pageRenderer, />03:40</);
+
+  const displayRenderer = await readFile(new URL('../components/gallery/DisplayRenderer.tsx', import.meta.url), 'utf8');
+  assert.match(displayRenderer, /sectionStyle === 'social-followers'/);
+  assert.match(displayRenderer, /renderFollowerCard/);
+  assert.match(displayRenderer, /bg-slate-900 rounded-full/);
+
+  const sliders = await readFile(new URL('../components/home/HomeVisualSliders.tsx', import.meta.url), 'utf8');
+  assert.match(sliders, /cinematic-progress-/);
+  assert.match(sliders, /rotateY: -9/);
+});

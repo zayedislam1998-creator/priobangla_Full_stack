@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState, useMemo } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
-import { ChevronLeft, ChevronRight, Film, Grid, Play, X, ZoomIn, Share2, Maximize, Settings } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Film, Grid, Play, X, ZoomIn } from 'lucide-react';
 import type { PageSection } from '../../services/pageSectionService';
 import { galleryRepository } from '../../services/galleryRepository';
 import { mediaRepository } from '../../services/mediaRepository';
@@ -390,15 +390,17 @@ const VideoPlaylist: React.FC<{ section: PageSection; videos: ResolvedItem[] }> 
                     
                     <div className="absolute inset-0 bg-black/30 group-hover:bg-black/10 transition-colors duration-500" />
                     
-                    {/* Top Custom Bar */}
-                    <div className="absolute top-0 left-0 right-0 p-3 sm:p-4 bg-gradient-to-b from-black/90 to-transparent flex justify-between items-start opacity-0 group-hover:opacity-100 transition-opacity duration-300">
-                       <div className="text-white font-medium text-xs sm:text-sm drop-shadow-md truncate pr-4">
-                         {currentVideo.caption || currentMeta?.title || 'Priobangla Exclusive Video'}
-                       </div>
-                       <button className="text-white/80 hover:text-white transition-colors" onClick={(e) => { e.stopPropagation(); }}><Share2 size={16}/></button>
+                    {/* Top Caption Bar */}
+                    <div className="absolute top-0 left-0 right-0 p-3 sm:p-4 bg-gradient-to-b from-black/80 to-transparent flex justify-between items-start opacity-95 sm:opacity-0 group-hover:opacity-100 transition-opacity duration-300">
+                      <div className="text-white font-semibold text-xs sm:text-sm drop-shadow-md truncate pr-4">
+                        {currentVideo.caption || currentMeta?.title || section.title || 'Community Video'}
+                      </div>
+                      <span className="shrink-0 rounded-full bg-white/15 px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-white backdrop-blur-sm">
+                        {/facebook\.com/i.test(currentVideo.url) ? 'Facebook' : /youtu\.?be/i.test(currentVideo.url) ? 'YouTube' : 'Video'}
+                      </span>
                     </div>
                     
-                    {/* Center Custom Play Button */}
+                    {/* Center Play Button */}
                     <div className="absolute inset-0 flex items-center justify-center">
                       <div className="relative flex h-14 w-14 sm:h-16 sm:w-16 items-center justify-center rounded-full bg-[#ea580c] shadow-[0_0_30px_rgba(234,88,12,0.6)] group-hover:scale-110 transition-all duration-300">
                         <div className="absolute inset-0 rounded-full border border-white/30 animate-ping opacity-50" />
@@ -406,17 +408,16 @@ const VideoPlaylist: React.FC<{ section: PageSection; videos: ResolvedItem[] }> 
                       </div>
                     </div>
 
-                    {/* Bottom Fake Controls */}
-                    <div className="absolute bottom-0 left-0 right-0 p-3 sm:p-4 bg-gradient-to-t from-black/90 via-black/50 to-transparent translate-y-1 group-hover:translate-y-0 transition-transform duration-300">
-                       <div className="flex items-center gap-3">
-                          <Play size={16} className="text-white fill-white cursor-pointer hover:text-[#ea580c] transition-colors" />
-                          <div className="flex-grow h-1.5 bg-white/20 rounded-full overflow-hidden relative cursor-pointer group/bar">
-                             <div className="absolute top-0 left-0 bottom-0 w-[0%] group-hover/bar:w-[100%] transition-all duration-[2000ms] ease-linear bg-[#ea580c]" />
-                          </div>
-                          <span className="text-[10px] text-white font-medium tracking-wide">00:00 / LIVE</span>
-                          <Settings size={14} className="text-white/80 hover:text-white cursor-pointer transition-colors" />
-                          <Maximize size={14} className="text-white/80 hover:text-white cursor-pointer transition-colors" />
-                       </div>
+                    {/* Bottom Clean Caption & Watch Pill */}
+                    <div className="absolute bottom-0 left-0 right-0 p-3 sm:p-4 bg-gradient-to-t from-black/85 via-black/40 to-transparent">
+                      <div className="flex items-center justify-between gap-3">
+                        <p className="truncate text-xs sm:text-sm font-bold text-white drop-shadow">
+                          {currentVideo.caption || currentMeta?.title || 'Click to watch video'}
+                        </p>
+                        <span className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-[#ea580c] px-2.5 py-1 text-[10px] font-black uppercase tracking-wider text-white shadow-sm">
+                          <Play size={9} className="fill-current" /> Watch
+                        </span>
+                      </div>
                     </div>
                   </div>
                 )}
@@ -585,8 +586,8 @@ const VideoPlaylist: React.FC<{ section: PageSection; videos: ResolvedItem[] }> 
                     )}
                     <div className="absolute inset-0 bg-black/15 group-hover:bg-black/30 transition-colors duration-300" />
                     
-                    <div className="absolute bottom-1 right-1 rounded bg-black/80 px-1.5 py-[1px] backdrop-blur-sm">
-                      <span className="text-[8px] font-bold text-white tracking-wide">03:40</span>
+                    <div className="absolute bottom-1 left-1 rounded bg-black/75 px-1.5 py-[1px] backdrop-blur-sm">
+                      <span className="font-mono text-[8px] font-bold text-white tracking-wide">#{String(i + 1).padStart(2, '0')}</span>
                     </div>
                     
                     <div className="absolute inset-0 flex items-center justify-center opacity-85 group-hover:opacity-100 transition-opacity duration-300">
@@ -598,12 +599,12 @@ const VideoPlaylist: React.FC<{ section: PageSection; videos: ResolvedItem[] }> 
 
                   <div className="flex flex-col flex-grow min-w-0 justify-between py-0.5 pr-1">
                     <h4 className="text-[11px] sm:text-xs font-bold text-slate-800 leading-snug line-clamp-2 mb-1 group-hover:text-[#ea580c] transition-colors">
-                      {video.caption || `Video Content ${i + 1}`}
+                      {video.caption || `Video ${i + 1}`}
                     </h4>
                     <div className="flex items-center gap-2">
                       <span className="inline-flex items-center gap-1 rounded-full bg-slate-100 px-2 py-0.5 text-[8px] font-black tracking-wide text-slate-500 uppercase">
                         <Film size={9} className="text-orange-500" />
-                        {(1.2 + i * 0.7).toFixed(1)}K VIEWS
+                        {/facebook\.com/i.test(video.url) ? 'Facebook' : /youtu\.?be/i.test(video.url) ? 'YouTube' : 'Video'}
                       </span>
                     </div>
                   </div>
@@ -680,6 +681,157 @@ const VideoCinematicGrid: React.FC<{ section: PageSection; videos: ResolvedItem[
             {visibleList.map(renderVideoTile)}
           </div>
         )}
+      </div>
+      {activeVideo && <VideoModal embedUrl={activeVideo} onClose={() => setActiveVideo(null)} />}
+    </section>
+  );
+};
+
+// ─────────────────────────────────────────────
+// Renderer: Video Gallery — Horizontal Reel
+// ─────────────────────────────────────────────
+
+const VideoHorizontalReel: React.FC<{ section: PageSection; videos: ResolvedItem[] }> = ({ section, videos }) => {
+  const [activeVideo, setActiveVideo] = useState<string | null>(null);
+  const stripRef = useRef<HTMLDivElement>(null);
+  const list = videos.slice(0, section.maxItems || 12);
+  if (!list.length) return null;
+
+  const scrollStrip = (dir: -1 | 1) => {
+    stripRef.current?.scrollBy({ left: dir * 320, behavior: 'smooth' });
+  };
+
+  return (
+    <section className="py-5 sm:py-10 bg-slate-50/70">
+      <div className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8">
+        <div className="mb-4 sm:mb-6 flex items-end justify-between gap-3">
+          <SectionHeader
+            eyebrow="Video Reel"
+            title={section.title}
+            align="left"
+            compactMobile
+          />
+          {list.length > 2 && (
+            <div className="hidden sm:flex items-center gap-2 shrink-0">
+              <button
+                type="button"
+                aria-label="Scroll video reel left"
+                onClick={() => scrollStrip(-1)}
+                className="flex h-9 w-9 items-center justify-center rounded-full border border-slate-200 bg-white text-slate-700 shadow-sm transition hover:border-orange-300 hover:text-orange-600"
+              >
+                <ChevronLeft size={18} />
+              </button>
+              <button
+                type="button"
+                aria-label="Scroll video reel right"
+                onClick={() => scrollStrip(1)}
+                className="flex h-9 w-9 items-center justify-center rounded-full border border-slate-200 bg-white text-slate-700 shadow-sm transition hover:border-orange-300 hover:text-orange-600"
+              >
+                <ChevronRight size={18} />
+              </button>
+            </div>
+          )}
+        </div>
+
+        <div
+          ref={stripRef}
+          className="flex gap-3 sm:gap-5 overflow-x-auto no-scrollbar pb-2 scroll-smooth snap-x snap-mandatory touch-pan-x"
+        >
+          {list.map((video, idx) => {
+            const thumb = getThumbnail(video.url);
+            const platform = /facebook\.com/i.test(video.url) ? 'Facebook' : /youtu\.?be/i.test(video.url) ? 'YouTube' : 'Video';
+            return (
+              <article
+                key={video.id}
+                onClick={() => setActiveVideo(getEmbedUrl(video.url))}
+                className="group w-[230px] sm:w-[300px] shrink-0 snap-start cursor-pointer rounded-2xl border border-slate-200/80 bg-white p-2 sm:p-3 shadow-[0_8px_24px_-12px_rgba(15,23,42,0.14)] transition-all duration-300 hover:-translate-y-1 hover:border-orange-200 hover:shadow-[0_18px_36px_-14px_rgba(234,88,12,0.22)]"
+              >
+                <div className="relative aspect-video w-full overflow-hidden rounded-xl bg-slate-900">
+                  {thumb ? (
+                    <img src={thumb} alt={video.caption || `Video ${idx + 1}`} loading="lazy" className="h-full w-full object-cover transition-transform duration-700 group-hover:scale-105" />
+                  ) : (
+                    <div className="flex h-full w-full items-center justify-center text-slate-500"><Film size={26} /></div>
+                  )}
+                  <div className="absolute inset-0 bg-gradient-to-t from-black/55 via-black/10 to-transparent flex items-center justify-center">
+                    <div className="flex h-10 w-10 sm:h-12 sm:w-12 items-center justify-center rounded-full bg-orange-600/95 text-white shadow-lg transition-transform duration-300 group-hover:scale-110">
+                      <Play size={16} className="fill-current ml-0.5" />
+                    </div>
+                  </div>
+                  <span className="absolute left-2 top-2 rounded-md bg-slate-950/75 px-1.5 py-0.5 font-mono text-[9px] font-bold text-white backdrop-blur-sm">
+                    {String(idx + 1).padStart(2, '0')}
+                  </span>
+                </div>
+                <div className="mt-2.5 px-0.5">
+                  <h4 className="line-clamp-2 text-xs sm:text-sm font-bold leading-snug text-slate-900 group-hover:text-orange-600 transition-colors">
+                    {video.caption || `Video Highlight ${idx + 1}`}
+                  </h4>
+                  <p className="mt-1 text-[10px] font-bold uppercase tracking-wider text-slate-400">{platform}</p>
+                </div>
+              </article>
+            );
+          })}
+        </div>
+      </div>
+      {activeVideo && <VideoModal embedUrl={activeVideo} onClose={() => setActiveVideo(null)} />}
+    </section>
+  );
+};
+
+// ─────────────────────────────────────────────
+// Renderer: Video Gallery — Bento Showcase
+// ─────────────────────────────────────────────
+
+const VideoBentoShowcase: React.FC<{ section: PageSection; videos: ResolvedItem[] }> = ({ section, videos }) => {
+  const [activeVideo, setActiveVideo] = useState<string | null>(null);
+  const list = videos.slice(0, Math.min(section.maxItems || 5, 7));
+  if (!list.length) return null;
+
+  return (
+    <section className="py-5 sm:py-10 bg-white">
+      <div className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8">
+        <SectionHeader
+          eyebrow="Featured Showcase"
+          title={section.title}
+          align="left"
+          compactMobile
+          className="mb-4 sm:mb-6"
+        />
+
+        <div className="grid grid-cols-2 md:grid-cols-3 gap-2.5 sm:gap-5 md:auto-rows-[210px]">
+          {list.map((video, idx) => {
+            const isHero = idx === 0;
+            const thumb = getThumbnail(video.url);
+            return (
+              <div
+                key={video.id}
+                onClick={() => setActiveVideo(getEmbedUrl(video.url))}
+                className={`group relative cursor-pointer overflow-hidden rounded-2xl sm:rounded-3xl bg-slate-900 shadow-[0_14px_34px_-16px_rgba(15,23,42,0.45)] ring-1 ring-slate-900/10 transition-all duration-300 hover:-translate-y-1 hover:shadow-[0_22px_46px_-14px_rgba(234,88,12,0.3)] ${
+                  isHero ? 'col-span-2 md:col-span-2 md:row-span-2 aspect-video md:aspect-auto' : 'aspect-video md:aspect-auto'
+                }`}
+              >
+                {thumb ? (
+                  <img src={thumb} alt={video.caption || `Featured video ${idx + 1}`} loading={isHero ? 'eager' : 'lazy'} className="h-full w-full object-cover transition-transform duration-700 group-hover:scale-105" />
+                ) : (
+                  <div className="flex h-full w-full items-center justify-center bg-slate-800 text-slate-500"><Film size={30} /></div>
+                )}
+                <div className="absolute inset-0 bg-gradient-to-t from-slate-950/85 via-slate-950/20 to-transparent transition-opacity duration-300 group-hover:from-slate-950/90" />
+                <div className="absolute right-2.5 top-2.5 sm:right-4 sm:top-4 flex h-9 w-9 sm:h-11 sm:w-11 items-center justify-center rounded-full bg-orange-600/90 text-white shadow-lg backdrop-blur-md transition-transform duration-300 group-hover:scale-110">
+                  <Play size={isHero ? 16 : 13} className="fill-current ml-0.5" />
+                </div>
+                <div className="absolute inset-x-0 bottom-0 p-3 sm:p-5 text-left">
+                  {isHero && (
+                    <span className="mb-1.5 inline-block rounded-full bg-orange-500 px-2.5 py-0.5 text-[9px] font-black uppercase tracking-widest text-white">
+                      Featured
+                    </span>
+                  )}
+                  <h3 className={`font-black leading-snug text-white line-clamp-2 ${isHero ? 'text-sm sm:text-xl' : 'text-[11px] sm:text-sm'}`}>
+                    {video.caption || `Video Showcase ${idx + 1}`}
+                  </h3>
+                </div>
+              </div>
+            );
+          })}
+        </div>
       </div>
       {activeVideo && <VideoModal embedUrl={activeVideo} onClose={() => setActiveVideo(null)} />}
     </section>
@@ -784,7 +936,13 @@ export const PageSectionRenderer: React.FC<{
 
   if (!items.length && !hasTabsOrFeatured) return null;
 
-  const videos = items.filter(i => i.type === 'video');
+  const rawVideos = items.filter(i => i.type === 'video');
+  const seenVideoUrls = new Set(rawVideos.map(v => v.url));
+  const extraFeaturedVideos: ResolvedItem[] = (section.featuredUrls || [])
+    .map(url => url.trim())
+    .filter(url => url && !seenVideoUrls.has(url))
+    .map((url, idx) => ({ id: `featured-fallback-${idx}`, url, type: 'video', caption: '' }));
+  const videos = rawVideos.length > 0 ? rawVideos : extraFeaturedVideos;
   const photos = items.filter(i => i.type === 'photo');
 
   return (
@@ -792,7 +950,13 @@ export const PageSectionRenderer: React.FC<{
       {section.type === 'video_gallery' && section.style === 'cinematic-grid' && (
         <VideoCinematicGrid section={section} videos={videos} />
       )}
-      {section.type === 'video_gallery' && section.style !== 'cinematic-grid' && (
+      {section.type === 'video_gallery' && section.style === 'horizontal-reel' && (
+        <VideoHorizontalReel section={section} videos={videos} />
+      )}
+      {section.type === 'video_gallery' && section.style === 'bento-showcase' && (
+        <VideoBentoShowcase section={section} videos={videos} />
+      )}
+      {section.type === 'video_gallery' && section.style !== 'cinematic-grid' && section.style !== 'horizontal-reel' && section.style !== 'bento-showcase' && (
         <VideoPlaylist section={section} videos={videos} />
       )}
       {section.type === 'image_grid' && (
