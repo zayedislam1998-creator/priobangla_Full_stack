@@ -9,7 +9,7 @@ import {
 } from '@dnd-kit/core';
 import { useQuery } from '@tanstack/react-query';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { FolderOpen } from 'lucide-react';
+import { Check, FolderOpen, X } from 'lucide-react';
 import { useMediaLibrary } from '../../hooks/useMediaLibrary';
 import { libraryChanged } from '../../services/librarySync';
 import { mediaService, type MediaFile, type MediaFolder } from '../../services/mediaService';
@@ -28,19 +28,29 @@ import { ImageOptimizerModal } from './media/ImageOptimizerModal';
 import { PhotoEditorModal } from './media/PhotoEditorModal';
 import { SmartUploadQueue, type QueueTransfer } from './media/SmartUploadQueue';
 
-type Props = { notify?: (message: string, type?: 'success' | 'error' | 'info') => void };
+export interface MediaManagerPickerProps {
+  kind?: 'photo' | 'video';
+  selectedIds?: string[];
+  title?: string;
+  onApply: (files: MediaFile[]) => void | Promise<void>;
+  onClose: () => void;
+}
 
+type Props = {
+  notify?: (message: string, type?: 'success' | 'error' | 'info') => void;
+  picker?: MediaManagerPickerProps;
+};
 
-export const MediaManager = ({ notify }: Props) => {
+export const MediaManager = ({ notify, picker }: Props) => {
   const [folder, setFolder] = useState<Destination>(null);
   const [allFiles, setAllFiles] = useState(true);
   const [search, setSearch] = useState('');
-  const [type, setType] = useState('');
+  const [type, setType] = useState(picker?.kind ?? '');
   const [sort, setSort] = useState('newest');
   const [trash, setTrash] = useState(false);
   const [layout, setLayout] = useState<'grid' | 'list'>('grid');
   const [selectedId, setSelectedId] = useState<string | null>(null);
-  const [selectedIds, setSelectedIds] = useState<string[]>([]);
+  const [selectedIds, setSelectedIds] = useState<string[]>(() => picker?.selectedIds ?? []);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [newFolderOpen, setNewFolderOpen] = useState(false);
@@ -79,8 +89,10 @@ export const MediaManager = ({ notify }: Props) => {
   }, [folderMissing]);
 
   useEffect(() => {
-    setSelectedIds(current => current.filter(id => files.some(file => file.id === id)));
-  }, [files]);
+    if (!picker) {
+      setSelectedIds(current => current.filter(id => files.some(file => file.id === id)));
+    }
+  }, [files, picker]);
 
   useEffect(() => () => currentTransfer.current?.abort(), []);
 
@@ -211,7 +223,10 @@ export const MediaManager = ({ notify }: Props) => {
       chosen,
       file => ({ label: file.name, size: file.size }),
       async (file, signal, progress) => {
-        await mediaService.uploadFile(file, destination, progress, signal);
+        const uploaded = await mediaService.uploadFile(file, destination, progress, signal);
+        if (picker) {
+          setSelectedIds(current => (current.includes(uploaded.id) ? current : [...current, uploaded.id]));
+        }
         return 'Uploaded';
       },
     );
@@ -252,6 +267,9 @@ export const MediaManager = ({ notify }: Props) => {
       value => ({ label: value }),
       async (url, signal) => {
         const result = await mediaService.importImage(url, destination, signal, false);
+        if (picker && result.file?.id) {
+          setSelectedIds(current => (current.includes(result.file.id) ? current : [...current, result.file.id]));
+        }
         return result.duplicate ? 'Already in folder' : 'Imported';
       },
       4,
@@ -365,6 +383,43 @@ export const MediaManager = ({ notify }: Props) => {
             event.currentTarget.value = '';
           }}
         />
+
+        {picker && (
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 bg-slate-900 px-4 py-2.5 text-white">
+            <div className="min-w-0">
+              <p className="text-xs font-bold">{picker.title || 'Smart File Manager · Upload, Optimize & Select'}</p>
+              <p className="text-[11px] text-slate-300">Choose or create a folder, upload &amp; optimize photos, then apply your selection.</p>
+            </div>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => {
+                  void action(async () => {
+                    const resolved = selectedIds.length ? await mediaService.getFilesByIds(selectedIds) : [];
+                    const byId = new Map(resolved.map(item => [item.id, item]));
+                    const ordered = selectedIds.map(id => byId.get(id)).filter((item): item is MediaFile => Boolean(item));
+                    await picker.onApply(ordered);
+                    picker.onClose();
+                  });
+                }}
+                className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-orange-600 px-3 text-xs font-bold text-white transition hover:bg-orange-500 disabled:opacity-45"
+              >
+                <Check size={14} />
+                Use Selected ({selectedIds.length})
+              </button>
+              <button
+                type="button"
+                onClick={picker.onClose}
+                aria-label="Close file manager"
+                className="inline-flex h-8 items-center gap-1 rounded-lg border border-white/20 bg-white/10 px-2.5 text-xs font-semibold text-white transition hover:bg-white/20"
+              >
+                <X size={14} />
+                Close
+              </button>
+            </div>
+          </div>
+        )}
 
         <MediaManagerHeader
           busy={busy}

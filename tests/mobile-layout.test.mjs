@@ -366,3 +366,57 @@ test('UI Phase 2 & 3 roll out compact visual dropdown UI & mobile admin polish a
   assert.match(team, /TEAM_CARD_PRESETS/);
   assert.match(team, /moveMemberInTab/);
 });
+
+test('cross-origin and multi-admin CMS sync uses /api/cms/sync without SSE streaming', async () => {
+  const localCms = await readFile(new URL('../server/local-cms.ts', import.meta.url), 'utf8');
+  const cmsApi = await readFile(new URL('../services/cmsApi.ts', import.meta.url), 'utf8');
+  const postEngine = await readFile(new URL('../services/postEngine.ts', import.meta.url), 'utf8');
+  const eventRepository = await readFile(new URL('../services/eventRepository.ts', import.meta.url), 'utf8');
+
+  assert.match(localCms, /cmsSyncSnapshot/);
+  assert.match(localCms, /kind === 'sync'/);
+  assert.match(localCms, /versions\['media-files'\]/);
+  assert.match(cmsApi, /\/api\/cms\/sync/);
+  assert.match(cmsApi, /'media-files': \['prio-library-remote-files'\]/);
+  assert.match(cmsApi, /visibilitychange/);
+  assert.match(cmsApi, /document\.visibilityState !== 'visible'/);
+  assert.doesNotMatch(cmsApi, /EventSource|realtime\/stream/);
+  assert.match(postEngine, /emitCmsSync\('prio-posts-changed'\)/);
+  assert.match(eventRepository, /emitCmsSync\('prio-events-changed'\)/);
+});
+
+test('Wide Slider scales proportionally to 1792px reference width with zero-cut aspect mismatch protection', async () => {
+  const styles = await readFile(new URL('../styles/globals.css', import.meta.url), 'utf8');
+  const sliders = await readFile(new URL('../components/home/HomeVisualSliders.tsx', import.meta.url), 'utf8');
+  const wideBuilder = await readFile(new URL('../components/manager/galleryBuilder/WideSliderBuilder.tsx', import.meta.url), 'utf8');
+
+  assert.match(styles, /\.home-banner-frame[\s\S]*height:\s*auto;/);
+  assert.match(sliders, /const referenceWidth = isCustomWidth \? slider\.width : 1792;/);
+  assert.match(sliders, /ratioMismatch > 1\.08/);
+  assert.match(wideBuilder, /Standard \(500px\)/);
+  assert.match(wideBuilder, /4:1 \(450px\)/);
+  assert.match(wideBuilder, /16:5 \(560px\)/);
+});
+
+test('Legacy UI Builder embeds Smart File Manager picker and exposes size/ratio controls across all gadgets', async () => {
+  const mediaManager = await readFile(new URL('../components/manager/MediaManager.tsx', import.meta.url), 'utf8');
+  const galleryPicker = await readFile(new URL('../components/manager/galleryBuilder/GalleryMediaPicker.tsx', import.meta.url), 'utf8');
+  const galleryManager = await readFile(new URL('../components/manager/GalleryManager.tsx', import.meta.url), 'utf8');
+  const ratios = await readFile(new URL('../components/gallery/aspectRatios.ts', import.meta.url), 'utf8');
+  const sliders = await readFile(new URL('../components/home/HomeVisualSliders.tsx', import.meta.url), 'utf8');
+  const renderer = await readFile(new URL('../components/gallery/DisplayRenderer.tsx', import.meta.url), 'utf8');
+
+  assert.match(mediaManager, /MediaManagerPickerProps/);
+  assert.match(mediaManager, /Use Selected/);
+  assert.match(galleryPicker, /File Manager &amp; Upload/);
+  assert.match(galleryPicker, /EmbeddedFileManager/);
+  assert.match(ratios, /BANNER_SIZE_OPTIONS/);
+  assert.match(ratios, /CARD_ASPECT_OPTIONS/);
+  assert.match(ratios, /VIDEO_ASPECT_OPTIONS/);
+  assert.match(galleryManager, /sliderAspect/);
+  assert.match(galleryManager, /tabsAspect/);
+  assert.match(galleryManager, /videoAspect/);
+  assert.match(sliders, /cardAspectClass/);
+  assert.match(renderer, /bannerSizeClass/);
+  assert.match(renderer, /videoAspectClass/);
+});

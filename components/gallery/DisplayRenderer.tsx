@@ -13,6 +13,7 @@ import { useIsMobileViewport } from '../../hooks/useIsMobileViewport';
 import { MobileSwipeCarousel } from '../ui/MobileSwipeCarousel';
 import { ScrollableTabStrip } from '../ui/ScrollableTabStrip';
 import { PhotoCollageGrid } from './PhotoCollageGrid';
+import { bannerSizeClass, bannerTargetRatio, cardAspectClass, videoAspectClass } from './aspectRatios';
 
 // ─────────────────────────────────────────────
 // Types
@@ -151,10 +152,13 @@ const BannerDisplay: React.FC<{ display: GalleryDisplayRecord; sources: Source[]
   const [current, setCurrent] = useState(0);
   const [direction, setDirection] = useState<1 | -1>(1);
   const [paused, setPaused] = useState(false);
+  const [naturalRatios, setNaturalRatios] = useState<Record<string, number>>({});
   const [lightboxIdx, setLightboxIdx] = useState<number | null>(null);
   const speed = Math.max(2500, Number(display.behavior?.speed) || 5000);
   const style = String(display.behavior?.style || 'classic');
   const bannerTheme = String(display.behavior?.bannerTheme || 'clean-banner');
+  const bannerSize = String(display.behavior?.height || 'cinematic');
+  const bannerFitMode = display.behavior?.fitMode === 'contain' ? 'contain' : 'smart';
 
   const sectionRef = useRef<HTMLElement>(null);
   const touchStartX = useRef<number | null>(null);
@@ -188,11 +192,9 @@ const BannerDisplay: React.FC<{ display: GalleryDisplayRecord; sources: Source[]
   if (!items.length) return null;
   const item = items[current];
 
-  // Height based on behavior.height — restored to proper cinematic sizes
-  const heightClass =
-    display.behavior?.height === 'hero'    ? 'h-72 md:h-[520px]' :
-    display.behavior?.height === 'compact' ? 'h-36 md:h-48' :
-                                             'h-56 md:h-80'; // cinematic / default
+  // Height / Aspect ratio based on behavior.height
+  const heightClass = bannerSizeClass(bannerSize);
+  const boxRatio = bannerTargetRatio(bannerSize);
 
   const effect = normalizeSliderMotionEffect(style);
   const isCards = effect === 'cards';
@@ -276,7 +278,14 @@ const BannerDisplay: React.FC<{ display: GalleryDisplayRecord; sources: Source[]
                     panY = parseFloat(pctMatch[2]);
                   }
                 }
-                const cropStyle: React.CSSProperties = isSmartFit
+                const naturalRatio = naturalRatios[imageUrl];
+                const ratioMismatch = naturalRatio && boxRatio > 0
+                  ? Math.max(naturalRatio / boxRatio, boxRatio / naturalRatio)
+                  : 1;
+                const autoContain = bannerFitMode === 'contain' || (bannerFitMode === 'smart' && ratioMismatch > 1.08);
+                const effectiveContain = isSmartFit || (!fp && !fpUrl && autoContain);
+
+                const cropStyle: React.CSSProperties = effectiveContain
                   ? {
                       objectPosition: 'center',
                       transform: panX !== 50 || panY !== 50 || scale !== 1
@@ -285,10 +294,10 @@ const BannerDisplay: React.FC<{ display: GalleryDisplayRecord; sources: Source[]
                     }
                   : { objectPosition, transform: scale !== 1 ? `scale(${scale})` : undefined };
 
-                const innerMotion = getInnerMediaMotionProps(effect, current, speed, isSmartFit);
+                const innerMotion = getInnerMediaMotionProps(effect, current, speed, effectiveContain);
                 const mediaNode = (
                   <>
-                    {isSmartFit && (
+                    {effectiveContain && (
                       <div className="absolute inset-0 overflow-hidden pointer-events-none z-0">
                         <img src={item.thumbnailUrl || item.url} className="w-full h-full object-cover blur-3xl opacity-60 scale-110" alt="" />
                         <div className="absolute inset-0 bg-slate-900/20"></div>
@@ -297,10 +306,18 @@ const BannerDisplay: React.FC<{ display: GalleryDisplayRecord; sources: Source[]
                     <img
                       src={imageUrl}
                       alt={item.altOverride || item.caption || display.name}
-                      className={`h-full w-full select-none transition-all ${isSmartFit ? 'object-contain drop-shadow-2xl z-10 relative' : 'object-cover'}`}
+                      className={`h-full w-full select-none transition-all ${effectiveContain ? 'object-contain drop-shadow-2xl z-10 relative' : 'object-cover'}`}
                       style={cropStyle}
                       loading="eager"
                       decoding="async"
+                      onLoad={event => {
+                        const w = event.currentTarget.naturalWidth;
+                        const h = event.currentTarget.naturalHeight;
+                        if (w > 0 && h > 0) {
+                          const r = Number((w / h).toFixed(3));
+                          setNaturalRatios(prev => (prev[imageUrl] === r ? prev : { ...prev, [imageUrl]: r }));
+                        }
+                      }}
                       onError={(e) => { (e.target as HTMLImageElement).style.display = 'none'; }}
                     />
                   </>
@@ -503,6 +520,9 @@ const TabsDisplay: React.FC<{ display: GalleryDisplayRecord; sources: Source[] }
   // photosPerRow: how many photos appear per row (3, 4, 5, 6)
   const photosPerRow = Math.max(3, Math.min(6, Number(display.behavior?.columns) || 4));
   const maxItems = Math.min(40, Math.max(4, Number(display.behavior?.maxItems) || 16));
+  const tabsAspect = String(display.behavior?.aspect || 'square');
+  const tabsFitMode = display.behavior?.fitMode === 'contain' || tabsAspect === 'auto' ? 'contain' : 'cover';
+  const tabsAspectClass = cardAspectClass(tabsAspect, 'aspect-square');
   const mobileConfig = normalizeMobileLayout(
     (display.behavior?.mobile as Record<string, unknown> | undefined) ?? display.behavior,
     { mode: 'grid', columns: 3, rows: 3 },
@@ -658,14 +678,14 @@ const TabsDisplay: React.FC<{ display: GalleryDisplayRecord; sources: Source[] }
                 {tabItems.map((item, i) => (
                   <div
                     key={`${activeIdx}-${item.id}-${i}`}
-                    className="relative aspect-square overflow-hidden rounded-lg bg-slate-100 group cursor-pointer"
+                    className={`relative ${tabsAspectClass} overflow-hidden rounded-lg bg-slate-100 group cursor-pointer`}
                     onClick={() => setLightboxIdx(i)}
                   >
                     <img
                       src={item.thumbnailUrl || item.url}
                       alt={item.altOverride || item.caption || ''}
                       loading={i < 4 ? 'eager' : 'lazy'}
-                      className="w-full h-full object-cover"
+                      className={`w-full h-full ${tabsFitMode === 'contain' ? 'object-contain p-0.5' : 'object-cover'}`}
                       onError={(e) => { (e.target as HTMLImageElement).style.opacity = '0'; }}
                     />
                   </div>
@@ -686,7 +706,8 @@ const TabsDisplay: React.FC<{ display: GalleryDisplayRecord; sources: Source[] }
               cardFrame={cardFrame}
               columns={photosPerRow}
               mobileColumns={mobileConfig.columns}
-              aspect="square"
+              aspect={tabsAspect}
+              fitMode={tabsFitMode}
               focalPoints={display.behavior?.focalPoints as Record<string, { x: number; y: number; scale?: number }> | undefined}
               focalPointsByUrl={display.behavior?.focalPointsByUrl as Record<string, string> | undefined}
               onSelect={idx => setLightboxIdx(idx)}
@@ -727,6 +748,7 @@ const GridDisplay: React.FC<{ display: GalleryDisplayRecord; sources: Source[] }
   const columns = Number(display.behavior?.columns) || 4;
   const maxItems = Math.min(60, Math.max(4, Number(display.behavior?.maxItems) || 12));
   const aspect = String(display.behavior?.aspect || 'square');
+  const fitMode = display.behavior?.fitMode === 'contain' || aspect === 'auto' ? 'contain' : 'cover';
   const mobileConfig = normalizeMobileLayout(
     (display.behavior?.mobile as Record<string, unknown> | undefined) ?? display.behavior,
     { mode: 'grid', columns: 2, rows: 3 },
@@ -747,11 +769,7 @@ const GridDisplay: React.FC<{ display: GalleryDisplayRecord; sources: Source[] }
 
   if (!allItems.length) return null;
 
-  const aspectClass =
-    aspect === 'landscape' ? 'aspect-[4/3]' :
-    aspect === 'portrait'  ? 'aspect-[3/4]' :
-    aspect === 'wide'      ? 'aspect-[16/9]' :
-                             'aspect-square';
+  const aspectClass = cardAspectClass(aspect, 'aspect-square');
 
   const eligibleItems = allItems.slice(0, maxItems);
   const useMobileSlider = isMobile && mobileConfig.mode === 'slider' && eligibleItems.length > 1;
@@ -783,7 +801,7 @@ const GridDisplay: React.FC<{ display: GalleryDisplayRecord; sources: Source[] }
                   src={item.thumbnailUrl || item.url}
                   alt={item.altOverride || item.caption || ''}
                   loading={i === 0 ? 'eager' : 'lazy'}
-                  className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105"
+                  className={`w-full h-full ${fitMode === 'contain' ? 'object-contain p-0.5' : 'object-cover'} transition-transform duration-500 group-hover:scale-105`}
                   onError={(e) => { (e.target as HTMLImageElement).style.opacity = '0'; }}
                 />
                 <div className="absolute inset-0 bg-black/0 group-hover:bg-black/35 transition-colors duration-250" />
@@ -801,6 +819,7 @@ const GridDisplay: React.FC<{ display: GalleryDisplayRecord; sources: Source[] }
             columns={columns}
             mobileColumns={mobileConfig.columns}
             aspect={aspect}
+            fitMode={fitMode}
             focalPoints={display.behavior?.focalPoints as Record<string, { x: number; y: number; scale?: number }> | undefined}
             focalPointsByUrl={display.behavior?.focalPointsByUrl as Record<string, string> | undefined}
             onSelect={idx => setLightboxIdx(idx)}
@@ -1123,7 +1142,8 @@ const ModernPlaylistView: React.FC<{
   activeVideo: string | null; 
   setActiveVideo: (url: string | null) => void;
   defaultVideoUrl: string;
-}> = ({ items, activeVideo, setActiveVideo, defaultVideoUrl }) => {
+  aspectClass?: string;
+}> = ({ items, activeVideo, setActiveVideo, defaultVideoUrl, aspectClass = 'aspect-video' }) => {
   const [selectedUrl, setSelectedUrl] = useState(defaultVideoUrl);
   const [playerActivated, setPlayerActivated] = useState(false);
 
@@ -1140,7 +1160,7 @@ const ModernPlaylistView: React.FC<{
     <div className="grid gap-6 lg:grid-cols-[1fr_360px] bg-slate-50/50 p-4 sm:p-6 rounded-[2rem] border border-slate-100 shadow-sm text-left">
       {/* Featured Video Frame */}
       <div className="flex flex-col">
-        <div className="relative aspect-video w-full rounded-2xl overflow-hidden shadow-lg border border-slate-200/50 bg-black">
+        <div className={`relative ${aspectClass} w-full rounded-2xl overflow-hidden shadow-lg border border-slate-200/50 bg-black`}>
           {playerActivated ? (
             <iframe
               src={getEmbedUrl(selectedUrl)}
@@ -1217,7 +1237,8 @@ const CinematicGridView: React.FC<{
   items: PublicAlbumItem[];
   mobileLayout?: MobileLayoutConfig;
   setActiveVideo: (url: string | null) => void;
-}> = ({ items, mobileLayout, setActiveVideo }) => {
+  aspectClass?: string;
+}> = ({ items, mobileLayout, setActiveVideo, aspectClass = 'aspect-video' }) => {
   const isMobile = useIsMobileViewport();
   const mobile = normalizeMobileLayout(mobileLayout, { mode: 'slider', columns: 2, rows: 1 }, [1, 2]);
   const useMobileSlider = isMobile && mobile.mode === 'slider' && items.length > 1;
@@ -1234,7 +1255,7 @@ const CinematicGridView: React.FC<{
             onClick={() => setActiveVideo(itemUrl)}
             className="group cursor-pointer bg-white rounded-2xl sm:rounded-3xl border border-slate-200/60 p-2 sm:p-3 shadow-[0_10px_30px_rgba(0,0,0,0.03)] hover:shadow-[0_20px_50px_rgba(0,0,0,0.1)] hover:-translate-y-1.5 transition-all duration-500 overflow-hidden flex flex-col h-full text-left"
           >
-            <div className="relative aspect-video w-full rounded-xl sm:rounded-2xl overflow-hidden shadow-inner bg-slate-100">
+            <div className={`relative ${aspectClass} w-full rounded-xl sm:rounded-2xl overflow-hidden shadow-inner bg-slate-100`}>
               <img src={thumb} alt={item.caption} className="w-full h-full object-cover transition-transform duration-700 group-hover:scale-105" />
               <div className="absolute inset-0 bg-black/10 group-hover:bg-black/35 transition-colors duration-300 flex items-center justify-center">
                 <div className="w-9 h-9 sm:w-12 sm:h-12 rounded-full bg-orange-500/90 text-white flex items-center justify-center shadow-2xl transform transition-all duration-300 group-hover:scale-110 group-hover:bg-orange-600">
@@ -1276,7 +1297,8 @@ const CinematicGridView: React.FC<{
 const HorizontalReelView: React.FC<{
   items: PublicAlbumItem[];
   setActiveVideo: (url: string | null) => void;
-}> = ({ items, setActiveVideo }) => {
+  aspectClass?: string;
+}> = ({ items, setActiveVideo, aspectClass = 'aspect-video' }) => {
   const containerRef = useRef<HTMLDivElement>(null);
 
   const scroll = (direction: -1 | 1) => {
@@ -1316,7 +1338,7 @@ const HorizontalReelView: React.FC<{
               onClick={() => setActiveVideo(itemUrl)}
               className="w-[280px] shrink-0 scroll-snap-align-start group cursor-pointer bg-white rounded-3xl border border-slate-200/60 p-3 shadow-md hover:shadow-xl transition-all duration-500 text-left"
             >
-              <div className="relative aspect-video w-full rounded-2xl overflow-hidden shadow-inner bg-slate-100">
+              <div className={`relative ${aspectClass} w-full rounded-2xl overflow-hidden shadow-inner bg-slate-100`}>
                 <img src={thumb} alt={item.caption} className="w-full h-full object-cover transition-transform duration-700 group-hover:scale-105" />
                 <div className="absolute inset-0 bg-black/10 group-hover:bg-black/30 transition-colors flex items-center justify-center">
                   <div className="w-10 h-10 rounded-full bg-orange-500/90 text-white flex items-center justify-center shadow-lg transform transition-transform duration-300 group-hover:scale-110">
@@ -1397,7 +1419,8 @@ const BentoShowcaseView: React.FC<{
 
 const CinemaStageView: React.FC<{
   items: PublicAlbumItem[];
-}> = ({ items }) => {
+  aspectClass?: string;
+}> = ({ items, aspectClass = 'aspect-video' }) => {
   const [selectedIdx, setSelectedIdx] = useState(0);
   const [playing, setPlaying] = useState(false);
   const activeItem = items[selectedIdx] || items[0];
@@ -1406,7 +1429,7 @@ const CinemaStageView: React.FC<{
 
   return (
     <div className="stage-3d relative rounded-2xl sm:rounded-3xl bg-gradient-to-b from-slate-900 via-[#0b1120] to-slate-950 p-3 sm:p-5 text-white shadow-stage-3d ring-1 ring-orange-400/20">
-      <div className="relative aspect-video w-full overflow-hidden rounded-xl sm:rounded-2xl bg-black ring-1 ring-white/15 shadow-2xl">
+      <div className={`relative ${aspectClass} w-full overflow-hidden rounded-xl sm:rounded-2xl bg-black ring-1 ring-white/15 shadow-2xl`}>
         {playing ? (
           <iframe
             key={activeUrl}
@@ -1479,7 +1502,8 @@ const CinemaStageView: React.FC<{
 const VideoCollageMosaicView: React.FC<{
   items: PublicAlbumItem[];
   setActiveVideo: (url: string | null) => void;
-}> = ({ items, setActiveVideo }) => {
+  aspectClass?: string;
+}> = ({ items, setActiveVideo, aspectClass = 'aspect-video' }) => {
   const lead = items[0];
   const rest = items.slice(1, 5);
   if (!lead) return null;
@@ -1512,7 +1536,7 @@ const VideoCollageMosaicView: React.FC<{
               <div
                 key={item.id || idx}
                 onClick={() => setActiveVideo(url)}
-                className="group relative aspect-video cursor-pointer overflow-hidden rounded-xl sm:rounded-2xl bg-slate-900 shadow-layered-card ring-1 ring-slate-200/70 transition-all duration-300 hover:-translate-y-1 hover:ring-orange-400"
+                className={`group relative ${aspectClass} cursor-pointer overflow-hidden rounded-xl sm:rounded-2xl bg-slate-900 shadow-layered-card ring-1 ring-slate-200/70 transition-all duration-300 hover:-translate-y-1 hover:ring-orange-400`}
               >
                 <img src={getVideoThumbnail(url)} alt={item.caption || ''} className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-105" loading="lazy" />
                 <div className="absolute inset-0 bg-gradient-to-t from-slate-950/80 via-black/15 to-transparent" />
@@ -1533,6 +1557,7 @@ const VideoCollageMosaicView: React.FC<{
 
 const VideoGalleryDisplay: React.FC<{ display: GalleryDisplayRecord; sources: Source[] }> = ({ display, sources }) => {
   const videoStyle = String(display.behavior?.videoStyle || 'modern-playlist');
+  const videoAspectCls = videoAspectClass(String(display.behavior?.aspect || 'wide'));
   const maxItems = Number(display.behavior?.maxItems || 12);
   const autoplay = Boolean(display.behavior?.autoTabCycle);
   const interval = Number(display.behavior?.autoplayInterval || 6) * 1000;
@@ -1611,26 +1636,27 @@ const VideoGalleryDisplay: React.FC<{ display: GalleryDisplayRecord; sources: So
 
       {/* Render selected style */}
       {videoStyle === 'modern-playlist' && (
-        <ModernPlaylistView items={items} activeVideo={activeVideo} setActiveVideo={setActiveVideo} defaultVideoUrl={defaultVideoUrl} />
+        <ModernPlaylistView items={items} activeVideo={activeVideo} setActiveVideo={setActiveVideo} defaultVideoUrl={defaultVideoUrl} aspectClass={videoAspectCls} />
       )}
       {videoStyle === 'cinematic-grid' && (
         <CinematicGridView
           items={items}
           mobileLayout={normalizeMobileLayout((display.behavior?.mobile as Record<string, unknown> | undefined) ?? display.behavior, { mode: 'slider', columns: 2, rows: 1 }, [1, 2])}
           setActiveVideo={setActiveVideo}
+          aspectClass={videoAspectCls}
         />
       )}
       {videoStyle === 'horizontal-reel' && (
-        <HorizontalReelView items={items} setActiveVideo={setActiveVideo} />
+        <HorizontalReelView items={items} setActiveVideo={setActiveVideo} aspectClass={videoAspectCls} />
       )}
       {videoStyle === 'bento-showcase' && (
         <BentoShowcaseView items={items} setActiveVideo={setActiveVideo} />
       )}
       {videoStyle === '3d-cinema-stage' && (
-        <CinemaStageView items={items} />
+        <CinemaStageView items={items} aspectClass={videoAspectCls} />
       )}
       {videoStyle === 'video-collage-mosaic' && (
-        <VideoCollageMosaicView items={items} setActiveVideo={setActiveVideo} />
+        <VideoCollageMosaicView items={items} setActiveVideo={setActiveVideo} aspectClass={videoAspectCls} />
       )}
 
       {/* Shared Video Player Modal Lightbox */}

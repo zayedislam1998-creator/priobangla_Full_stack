@@ -1,3 +1,4 @@
+import { emitCmsSync } from './cmsApi.ts';
 import { localRequest } from './libraryApi.ts';
 import type { PostDraft, PostRecord, PostRevision, PostTaxonomy } from '../domain/posts';
 
@@ -60,15 +61,33 @@ export const postEngine: PostEngineAdapter = {
   async getAdmin(id) { const post = await localRequest<PostRecord | null>('/api/posts/manage/' + id); return post && revivePost(post); },
   async listPublic(limit = 24) { return (await localRequest<PostRecord[]>('/api/posts?limit=' + limit)).map(revivePost); },
   async getPublicBySlug(slug) { const post = await localRequest<PostRecord | null>('/api/posts/published/' + encodeURIComponent(slug)); return post && revivePost(post); },
-  save(draft, id) { return localRequest<string>('/api/posts/manage' + (id ? '/' + id : ''), id ? 'PUT' : 'POST', draft); },
+  async save(draft, id) {
+    const savedId = await localRequest<string>('/api/posts/manage' + (id ? '/' + id : ''), id ? 'PUT' : 'POST', draft);
+    emitCmsSync('prio-post-gadgets-changed');
+    emitCmsSync('prio-posts-changed');
+    return savedId;
+  },
   async archive(post) { await this.save({ ...post, status: 'archived' }, post.id); },
   duplicate(post) { return this.save({ ...post, title: post.title + ' (Copy)', slug: post.slug.slice(0, 100) + '-copy-' + crypto.randomUUID().slice(0, 8), status: 'draft', publishAt: null, revision: 0 }); },
-  async remove(id) { await localRequest('/api/posts/manage/' + id, 'DELETE'); },
+  async remove(id) {
+    await localRequest('/api/posts/manage/' + id, 'DELETE');
+    emitCmsSync('prio-post-gadgets-changed');
+    emitCmsSync('prio-posts-changed');
+  },
   async listRevisions(id) {
     const revisions = await localRequest<PostRevision[]>('/api/posts/manage/' + id + '/revisions');
     return revisions.map(item => ({...item, savedAt:item.savedAt ? new Date(item.savedAt) : null, snapshot:{...item.snapshot, publishAt:item.snapshot.publishAt ? new Date(item.snapshot.publishAt) : null}}));
   },
   listTaxonomies(kind) { return localRequest('/api/posts/taxonomy/' + kind); },
-  saveTaxonomy(kind, input) { return localRequest('/api/posts/taxonomy/' + kind, 'POST', input); },
-  async removeTaxonomy(kind, id) { await localRequest('/api/posts/taxonomy/' + kind + '/' + id, 'DELETE'); },
+  async saveTaxonomy(kind, input) {
+    const savedId = await localRequest<string>('/api/posts/taxonomy/' + kind, 'POST', input);
+    emitCmsSync('prio-post-gadgets-changed');
+    emitCmsSync('prio-posts-changed');
+    return savedId;
+  },
+  async removeTaxonomy(kind, id) {
+    await localRequest('/api/posts/taxonomy/' + kind + '/' + id, 'DELETE');
+    emitCmsSync('prio-post-gadgets-changed');
+    emitCmsSync('prio-posts-changed');
+  },
 };

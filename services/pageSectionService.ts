@@ -51,6 +51,7 @@ export interface PageSection {
 
   // ── Simple flat settings (no nested behavior object) ──
   style: string;
+  aspect?: string;
   maxItems: number;
   mobileLayout?: MobileLayoutConfig;
   /** Shared media policy for standalone page sections. */

@@ -119,6 +119,7 @@ export const HomePage: React.FC<{ onNavigate: (p: Page) => void }> = ({ onNaviga
             videoUrls: Array.isArray(videoBehavior.externalUrls) ? videoBehavior.externalUrls.map(String) : [],
             featuredUrls: Array.isArray(videoBehavior.featuredVideoUrls) ? videoBehavior.featuredVideoUrls.map(String) : [],
             style: String(videoBehavior.videoStyle || 'modern-playlist'),
+            aspect: String(videoBehavior.aspect || 'wide'),
             maxItems: Math.max(1, Number(videoBehavior.maxItems) || 12),
             mobileLayout: normalizeMobileLayout(
               (videoBehavior.mobile as Record<string, unknown> | undefined) ?? videoBehavior,

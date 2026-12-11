@@ -55,7 +55,15 @@ export const ArticleGrid: React.FC<{ articleSlug?: string | null; onOpenArticle?
   const [search, setSearch] = useState('');
   const [category, setCategory] = useState('all');
 
-  useEffect(() => { postEngine.listPublic(36).then(setPosts); }, []);
+  useEffect(() => {
+    let active = true;
+    const load = () => {
+      postEngine.listPublic(36).then(list => { if (active) setPosts(list); }).catch(() => undefined);
+    };
+    load();
+    window.addEventListener('prio-posts-changed', load);
+    return () => { active = false; window.removeEventListener('prio-posts-changed', load); };
+  }, []);
   useEffect(() => {
     if (!articleSlug) {
       setSelected(null);
@@ -63,12 +71,17 @@ export const ArticleGrid: React.FC<{ articleSlug?: string | null; onOpenArticle?
       return;
     }
     let active = true;
-    setLoadingSlug(true);
-    postEngine.getPublicBySlug(articleSlug)
-      .then(post => { if (active) setSelected(post); })
-      .catch(() => { if (active) setSelected(null); })
-      .finally(() => { if (active) setLoadingSlug(false); });
-    return () => { active = false; };
+    const loadSlug = (showSpinner: boolean) => {
+      if (showSpinner) setLoadingSlug(true);
+      postEngine.getPublicBySlug(articleSlug)
+        .then(post => { if (active) setSelected(post); })
+        .catch(() => { if (active && showSpinner) setSelected(null); })
+        .finally(() => { if (active && showSpinner) setLoadingSlug(false); });
+    };
+    loadSlug(true);
+    const onPostsChanged = () => loadSlug(false);
+    window.addEventListener('prio-posts-changed', onPostsChanged);
+    return () => { active = false; window.removeEventListener('prio-posts-changed', onPostsChanged); };
   }, [articleSlug]);
   const categories = useMemo(() => Array.from(new Set(posts.map(post => post.categoryName).filter(Boolean))), [posts]);
   const filtered = useMemo(() => posts.filter(post => {

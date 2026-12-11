@@ -1,6 +1,7 @@
 import React from 'react';
 import { ZoomIn } from 'lucide-react';
 import type { PublicAlbumItem } from '../../services/publicGalleryService';
+import { cardAspectClass } from './aspectRatios';
 
 export type PhotoCollagePreset =
   | 'uniform'
@@ -25,6 +26,7 @@ interface PhotoCollageGridProps {
   columns: number;
   mobileColumns: number;
   aspect?: string;
+  fitMode?: 'cover' | 'contain';
   focalPoints?: Record<string, { x: number; y: number; scale?: number }>;
   focalPointsByUrl?: Record<string, string>;
   onSelect: (index: number) => void;
@@ -82,17 +84,6 @@ const desktopColsClass = (columns: number, mobileColumns: number): string => {
   return `${mob} sm:grid-cols-3 md:grid-cols-4`;
 };
 
-const aspectToClass = (aspect: string): string =>
-  aspect === 'landscape' ? 'aspect-[4/3]' :
-  aspect === 'portrait'  ? 'aspect-[3/4]' :
-  aspect === 'wide'      ? 'aspect-[16/9]' :
-                           'aspect-square';
-
-/**
- * Reusable Photo Collage & Editorial Layout Engine shared by Tab Gallery (T-GALLERY)
- * and Grid Gallery (G-GALLERY). Adapts automatically from desktop collage compositions
- * to mobile-first 2-col app layouts without leaving empty grid gaps.
- */
 export const PhotoCollageGrid: React.FC<PhotoCollageGridProps> = ({
   items,
   layout,
@@ -100,13 +91,15 @@ export const PhotoCollageGrid: React.FC<PhotoCollageGridProps> = ({
   columns,
   mobileColumns,
   aspect = 'square',
+  fitMode = 'cover',
   focalPoints,
   focalPointsByUrl,
   onSelect,
   keyPrefix = 'collage',
 }) => {
   const normalizedLayout = (layout === 'columns' ? 'uniform' : layout) as PhotoCollagePreset;
-  const aspectClass = aspectToClass(aspect);
+  const aspectClass = cardAspectClass(aspect, 'aspect-square');
+  const fitClass = fitMode === 'contain' || aspect === 'auto' ? 'object-contain bg-slate-900/5 p-0.5' : 'object-cover';
   const frameClass = frameWrapperClasses(cardFrame);
   const colsClass = desktopColsClass(columns, mobileColumns);
 
@@ -150,12 +143,12 @@ export const PhotoCollageGrid: React.FC<PhotoCollageGridProps> = ({
               onClick={() => onSelect(i)}
               className={`group relative cursor-pointer rounded-xl bg-white p-1.5 pb-6 sm:p-2 sm:pb-7 border border-slate-200/90 shadow-[0_14px_30px_-14px_rgba(15,23,42,0.26)] transition-all duration-300 ${tilt} hover:rotate-0 hover:-translate-y-1.5 hover:shadow-[0_24px_42px_-14px_rgba(234,88,12,0.28)]`}
             >
-              <div className="relative aspect-[4/3] w-full overflow-hidden rounded-lg bg-slate-100">
+              <div className={`relative ${aspect === 'square' ? 'aspect-[4/3]' : aspectClass} w-full overflow-hidden rounded-lg bg-slate-100`}>
                 <img
                   src={item.thumbnailUrl || item.url}
                   alt={item.altOverride || item.caption || ''}
                   loading={i === 0 ? 'eager' : 'lazy'}
-                  className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-105"
+                  className={`h-full w-full ${fitClass} transition-transform duration-500 group-hover:scale-105`}
                   style={resolveFocalStyle(item, focalPoints, focalPointsByUrl)}
                   onError={e => { (e.target as HTMLImageElement).style.opacity = '0'; }}
                 />
@@ -190,13 +183,13 @@ export const PhotoCollageGrid: React.FC<PhotoCollageGridProps> = ({
             />
             <div
               onClick={() => onSelect(i)}
-              className="relative aspect-[4/3] cursor-pointer overflow-hidden rounded-2xl border-2 border-white bg-slate-100 shadow-[0_14px_30px_-14px_rgba(15,23,42,0.28)] transition-all duration-300 group-hover:-translate-y-1 group-hover:shadow-[0_22px_40px_-14px_rgba(234,88,12,0.3)]"
+              className={`relative ${aspect === 'square' ? 'aspect-[4/3]' : aspectClass} cursor-pointer overflow-hidden rounded-2xl border-2 border-white bg-slate-100 shadow-[0_14px_30px_-14px_rgba(15,23,42,0.28)] transition-all duration-300 group-hover:-translate-y-1 group-hover:shadow-[0_22px_40px_-14px_rgba(234,88,12,0.3)]`}
             >
               <img
                 src={item.thumbnailUrl || item.url}
                 alt={item.altOverride || item.caption || ''}
                 loading={i === 0 ? 'eager' : 'lazy'}
-                className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-105"
+                className={`h-full w-full ${fitClass} transition-transform duration-500 group-hover:scale-105`}
                 style={resolveFocalStyle(item, focalPoints, focalPointsByUrl)}
                 onError={e => { (e.target as HTMLImageElement).style.opacity = '0'; }}
               />
@@ -222,7 +215,7 @@ export const PhotoCollageGrid: React.FC<PhotoCollageGridProps> = ({
             <div
               key={`${keyPrefix}-${item.id}-${i}`}
               onClick={() => onSelect(i)}
-              className={`group relative aspect-[4/5] cursor-pointer overflow-hidden bg-slate-100 p-1 ring-1 ring-slate-200/90 shadow-[0_12px_26px_-14px_rgba(15,23,42,0.22)] transition-all duration-300 hover:-translate-y-1 hover:ring-orange-300 hover:shadow-[0_20px_38px_-14px_rgba(234,88,12,0.26)] ${
+              className={`group relative ${aspect === 'square' ? 'aspect-[4/5]' : aspectClass} cursor-pointer overflow-hidden bg-slate-100 p-1 ring-1 ring-slate-200/90 shadow-[0_12px_26px_-14px_rgba(15,23,42,0.22)] transition-all duration-300 hover:-translate-y-1 hover:ring-orange-300 hover:shadow-[0_20px_38px_-14px_rgba(234,88,12,0.26)] ${
                 isArch ? 'rounded-t-full rounded-b-2xl' : 'rounded-2xl sm:rounded-[28px]'
               }`}
             >
@@ -231,7 +224,7 @@ export const PhotoCollageGrid: React.FC<PhotoCollageGridProps> = ({
                   src={item.thumbnailUrl || item.url}
                   alt={item.altOverride || item.caption || ''}
                   loading={i === 0 ? 'eager' : 'lazy'}
-                  className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-105"
+                  className={`h-full w-full ${fitClass} transition-transform duration-500 group-hover:scale-105`}
                   style={resolveFocalStyle(item, focalPoints, focalPointsByUrl)}
                   onError={e => { (e.target as HTMLImageElement).style.opacity = '0'; }}
                 />
@@ -275,7 +268,7 @@ export const PhotoCollageGrid: React.FC<PhotoCollageGridProps> = ({
                 src={item.thumbnailUrl || item.url}
                 alt={item.altOverride || item.caption || ''}
                 loading={i === 0 ? 'eager' : 'lazy'}
-                className="h-full w-full rounded-lg object-cover transition-transform duration-500 group-hover:scale-105"
+                className={`h-full w-full rounded-lg ${fitClass} transition-transform duration-500 group-hover:scale-105`}
                 style={resolveFocalStyle(item, focalPoints, focalPointsByUrl)}
                 onError={e => { (e.target as HTMLImageElement).style.opacity = '0'; }}
               />
@@ -308,7 +301,7 @@ export const PhotoCollageGrid: React.FC<PhotoCollageGridProps> = ({
             src={item.thumbnailUrl || item.url}
             alt={item.altOverride || item.caption || ''}
             loading={i === 0 ? 'eager' : 'lazy'}
-            className="h-full w-full rounded-lg object-cover transition-transform duration-500 group-hover:scale-105"
+            className={`h-full w-full rounded-lg ${fitClass} transition-transform duration-500 group-hover:scale-105`}
             style={resolveFocalStyle(item, focalPoints, focalPointsByUrl)}
             onError={e => { (e.target as HTMLImageElement).style.opacity = '0'; }}
           />

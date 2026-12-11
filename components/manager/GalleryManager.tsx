@@ -20,6 +20,7 @@ import { DisplayList } from './galleryBuilder/DisplayList';
 import { FocusPointPicker, type SavedFocalPoint } from './galleryBuilder/FocusPointPicker';
 import { GalleryMediaPicker } from './galleryBuilder/GalleryMediaPicker';
 import { MobileLayoutControls } from './ui/MobileLayoutControls';
+import { aspectToRatioString, BANNER_SIZE_OPTIONS, CARD_ASPECT_OPTIONS, VIDEO_ASPECT_OPTIONS } from '../gallery/aspectRatios';
 import { GallerySourceDetails } from './galleryBuilder/GallerySourceDetails';
 import { RenderSettings } from './galleryBuilder/RenderSettings';
 import { TabSourcesBuilder } from './galleryBuilder/TabSourcesBuilder';
@@ -84,31 +85,38 @@ export const GalleryManager: React.FC<Props> = ({ notify }) => {
   // Advanced Slider settings
   const [sliderColumns, setSliderColumns] = useState<number>(6);
   const [sliderStyle, setSliderStyle] = useState<string>('classic');
+  const [sliderAspect, setSliderAspect] = useState<string>('landscape');
+  const [sliderFit, setSliderFit] = useState<'cover' | 'contain'>('cover');
   const [wideDesignStyle, setWideDesignStyle] = useState<string>('classic');
   const [wideTransition, setWideTransition] = useState<string>('slide');
   const [wideSpeed, setWideSpeed] = useState<number>(5000);
   const [wideWidthMode, setWideWidthMode] = useState<'full' | 'custom'>('full');
   const [wideWidth, setWideWidth] = useState<number>(870);
-  const [wideHeight, setWideHeight] = useState<number>(260);
+  const [wideHeight, setWideHeight] = useState<number>(500);
   const [wideFocalPoint, setWideFocalPoint] = useState<string>('center');
   const [wideShowAdvanced, setWideShowAdvanced] = useState<boolean>(false);
   const [bannerHeight, setBannerHeight] = useState<string>('cinematic');
+  const [bannerFit, setBannerFit] = useState<'smart' | 'contain'>('smart');
   const [bannerSpeed, setBannerSpeed] = useState<number>(5000);
   const [tabsColumns, setTabsColumns] = useState<number>(4);
   const [tabsStyle, setTabsStyle] = useState<string>('glass-pills');
   const [tabsPhotoLayout, setTabsPhotoLayout] = useState<string>('uniform');
   const [tabsCardFrame, setTabsCardFrame] = useState<string>('clean');
+  const [tabsAspect, setTabsAspect] = useState<string>('square');
+  const [tabsFit, setTabsFit] = useState<'cover' | 'contain'>('cover');
   const [tabsAutoplay, setTabsAutoplay] = useState<boolean>(false);
   const [tabsAutoInterval, setTabsAutoInterval] = useState<number>(6);
   const [tabSourceLabels, setTabSourceLabels] = useState<Record<string, string>>({});
   const [gridColumns, setGridColumns] = useState<number>(4);
   const [gridAspect, setGridAspect] = useState<string>('square');
+  const [gridFit, setGridFit] = useState<'cover' | 'contain'>('cover');
   const [gridLayout, setGridLayout] = useState<string>('bento');
   const [gridCardFrame, setGridCardFrame] = useState<string>('clean');
   const [bannerStyle, setBannerStyle] = useState<string>('classic');
   const [bannerTheme, setBannerTheme] = useState<string>('clean-banner');
   const [displayLimit, setDisplayLimit] = useState<number>(12);
   const [videoStyle, setVideoStyle] = useState<string>('modern-playlist');
+  const [videoAspect, setVideoAspect] = useState<string>('wide');
   const [mobileLayout, setMobileLayout] = useState<MobileLayoutConfig>({ mode: 'slider', columns: 2, rows: 1 });
 
   const defaultMobileForTab = (kind: DisplayKind): MobileLayoutConfig => {
@@ -245,6 +253,8 @@ export const GalleryManager: React.FC<Props> = ({ notify }) => {
       if (displayTab === 'slider') {
         behavior.columns = sliderColumns;
         behavior.designStyle = sliderStyle;
+        behavior.aspect = sliderAspect;
+        behavior.fitMode = sliderFit;
         behavior.mobile = mobileLayout;
         behavior.mobileLayout = mobileLayout.mode;
         behavior.mobileColumns = mobileLayout.columns;
@@ -260,6 +270,7 @@ export const GalleryManager: React.FC<Props> = ({ notify }) => {
         behavior.externalUrls = displayUrls.filter(url => /^https?:\/\//i.test(url));
       } else if (displayTab === 'banner') {
         behavior.height = bannerHeight;
+        behavior.fitMode = bannerFit;
         behavior.speed = bannerSpeed;
         behavior.style = bannerStyle;
         behavior.bannerTheme = bannerTheme;
@@ -268,6 +279,8 @@ export const GalleryManager: React.FC<Props> = ({ notify }) => {
         behavior.tabStyle = tabsStyle;
         behavior.photoLayout = tabsPhotoLayout;
         behavior.cardFrame = tabsCardFrame;
+        behavior.aspect = tabsAspect;
+        behavior.fitMode = tabsFit;
         behavior.autoTabCycle = tabsAutoplay;
         behavior.autoplayInterval = tabsAutoInterval;
         behavior.maxItems = displayLimit;
@@ -285,6 +298,7 @@ export const GalleryManager: React.FC<Props> = ({ notify }) => {
       } else if (displayTab === 'grid') {
         behavior.columns = gridColumns;
         behavior.aspect = gridAspect;
+        behavior.fitMode = gridFit;
         behavior.layout = gridLayout;
         behavior.cardFrame = gridCardFrame;
         behavior.maxItems = displayLimit;
@@ -294,6 +308,7 @@ export const GalleryManager: React.FC<Props> = ({ notify }) => {
         behavior.mobileRows = mobileLayout.rows;
       } else if (displayTab === 'video_gallery') {
         behavior.videoStyle = videoStyle;
+        behavior.aspect = videoAspect;
         behavior.maxItems = displayLimit;
         behavior.mobile = mobileLayout;
         behavior.mobileLayout = mobileLayout.mode;
@@ -456,17 +471,20 @@ export const GalleryManager: React.FC<Props> = ({ notify }) => {
                               if (display.kind === 'slider') {
                                 setSliderStyle(String(display.behavior.designStyle || 'classic'));
                                 setSliderColumns(Number(display.behavior.columns || 6));
+                                setSliderAspect(String(display.behavior.aspect || 'landscape'));
+                                setSliderFit(display.behavior.fitMode === 'contain' ? 'contain' : 'cover');
                               } else if (display.kind === 'wide_slider') {
                                 setWideDesignStyle(String(display.behavior.designStyle || 'classic'));
                                 setWideTransition(String(display.behavior.transitionEffect || 'slide'));
                                 setWideSpeed(Number(display.behavior.speed || 5000));
                                 setWideWidthMode(display.behavior.widthMode === 'custom' ? 'custom' : 'full');
                                 setWideWidth(Number(display.behavior.width || 870));
-                                setWideHeight(Number(display.behavior.height || 260));
+                                setWideHeight(Number(display.behavior.height || 500));
                                 setWideFocalPoint(String(display.behavior.focalPoint || 'center'));
                                 setWideShowAdvanced(false);
                               } else if (display.kind === 'banner') {
                                 setBannerHeight(String(display.behavior.height || 'cinematic'));
+                                setBannerFit(display.behavior.fitMode === 'contain' ? 'contain' : 'smart');
                                 setBannerSpeed(Number(display.behavior.speed || 5000));
                                 setBannerStyle(String(display.behavior.style || 'classic'));
                                 setBannerTheme(String(display.behavior.bannerTheme || 'clean-banner'));
@@ -475,6 +493,8 @@ export const GalleryManager: React.FC<Props> = ({ notify }) => {
                                 setTabsStyle(String(display.behavior.tabStyle || 'glass-pills'));
                                 setTabsPhotoLayout(String(display.behavior.photoLayout || 'uniform'));
                                 setTabsCardFrame(String(display.behavior.cardFrame || 'clean'));
+                                setTabsAspect(String(display.behavior.aspect || 'square'));
+                                setTabsFit(display.behavior.fitMode === 'contain' ? 'contain' : 'cover');
                                 setTabsAutoplay(Boolean(display.behavior.autoTabCycle));
                                 setTabsAutoInterval(Number(display.behavior.autoplayInterval || 6));
                                 setDisplayLimit(Number(display.behavior.maxItems || 12));
@@ -484,11 +504,13 @@ export const GalleryManager: React.FC<Props> = ({ notify }) => {
                               } else if (display.kind === 'grid') {
                                 setGridColumns(Number(display.behavior.columns || 4));
                                 setGridAspect(String(display.behavior.aspect || 'square'));
+                                setGridFit(display.behavior.fitMode === 'contain' ? 'contain' : 'cover');
                                 setGridLayout(String(display.behavior.layout || 'bento'));
                                 setGridCardFrame(String(display.behavior.cardFrame || 'clean'));
                                 setDisplayLimit(Number(display.behavior.maxItems || 12));
                               } else if (display.kind === 'video_gallery') {
                                 setVideoStyle(String(display.behavior.videoStyle || 'modern-playlist'));
+                                setVideoAspect(String(display.behavior.aspect || 'wide'));
                                 setTabsAutoplay(Boolean(display.behavior.autoTabCycle));
                                 setTabsAutoInterval(Number(display.behavior.autoplayInterval || 6));
                                 setDisplayLimit(Number(display.behavior.maxItems || 12));
@@ -532,7 +554,7 @@ export const GalleryManager: React.FC<Props> = ({ notify }) => {
                 </h2>
               </div>
               {!showDisplayForm && (
-                <button onClick={() => { setShowDisplayForm(true); setEditingDisplayId(null); setDisplayName(''); setDisplayAlbums([]); setDisplayFiles([]); setTabSources([]); setSelectedTabId(''); setEditingTabId(''); setShowSelectedTabMedia(false); setDisplayFolderId('all'); setMediaVisibleLimit(12); setSelectedPreviewLimit(10); setDisplayUrls([]); setMainVideoUrls([]); setFeaturedVideoUrls([]); setDirectSourceLabel('Featured gallery'); setFocalPoints({}); setDisplayPlacement(defaultPlacement[displayTab]); setDisplayPublished(true); setDisplayLoadStrategy(displayTab === 'wide_slider' ? 'eager' : 'viewport'); setDisplayAutoplay(true); setSliderStyle('classic'); setSliderColumns(6); setBannerStyle('classic'); setBannerTheme('clean-banner'); setBannerHeight('cinematic'); setBannerSpeed(5000); setTabsStyle('glass-pills'); setTabsPhotoLayout('uniform'); setTabsCardFrame('clean'); setGridLayout('bento'); setGridCardFrame('clean'); setVideoStyle('modern-playlist'); setWideDesignStyle('classic'); setWideTransition('slide'); setWideSpeed(5000); setWideWidthMode('full'); setWideWidth(870); setWideHeight(260); setWideFocalPoint('center'); setWideShowAdvanced(false); setMobileLayout(defaultMobileForTab(displayTab)); }} className="flex h-9 items-center gap-1.5 rounded-lg bg-slate-900 px-3.5 text-xs font-semibold text-white shadow-xs transition hover:bg-slate-800">
+                <button onClick={() => { setShowDisplayForm(true); setEditingDisplayId(null); setDisplayName(''); setDisplayAlbums([]); setDisplayFiles([]); setTabSources([]); setSelectedTabId(''); setEditingTabId(''); setShowSelectedTabMedia(false); setDisplayFolderId('all'); setMediaVisibleLimit(12); setSelectedPreviewLimit(10); setDisplayUrls([]); setMainVideoUrls([]); setFeaturedVideoUrls([]); setDirectSourceLabel('Featured gallery'); setFocalPoints({}); setDisplayPlacement(defaultPlacement[displayTab]); setDisplayPublished(true); setDisplayLoadStrategy(displayTab === 'wide_slider' ? 'eager' : 'viewport'); setDisplayAutoplay(true); setSliderStyle('classic'); setSliderColumns(6); setSliderAspect('landscape'); setSliderFit('cover'); setBannerStyle('classic'); setBannerTheme('clean-banner'); setBannerHeight('cinematic'); setBannerFit('smart'); setBannerSpeed(5000); setTabsStyle('glass-pills'); setTabsPhotoLayout('uniform'); setTabsCardFrame('clean'); setTabsAspect('square'); setTabsFit('cover'); setGridLayout('bento'); setGridCardFrame('clean'); setGridAspect('square'); setGridFit('cover'); setVideoStyle('modern-playlist'); setVideoAspect('wide'); setWideDesignStyle('classic'); setWideTransition('slide'); setWideSpeed(5000); setWideWidthMode('full'); setWideWidth(870); setWideHeight(500); setWideFocalPoint('center'); setWideShowAdvanced(false); setMobileLayout(defaultMobileForTab(displayTab)); }} className="flex h-9 items-center gap-1.5 rounded-lg bg-slate-900 px-3.5 text-xs font-semibold text-white shadow-xs transition hover:bg-slate-800">
                   <Plus size={15} /> Create New
                 </button>
               )}
@@ -553,20 +575,23 @@ export const GalleryManager: React.FC<Props> = ({ notify }) => {
                     displaySaveDisabled={displaySaveDisabled} saveDisplay={saveDisplay} busy={busy}
                     setShowDisplayForm={setShowDisplayForm} setEditingDisplayId={setEditingDisplayId}
                     sliderStyle={sliderStyle} setSliderStyle={setSliderStyle} sliderColumns={sliderColumns} setSliderColumns={setSliderColumns}
-                    bannerHeight={bannerHeight} setBannerHeight={setBannerHeight} bannerStyle={bannerStyle} setBannerStyle={setBannerStyle}
+                    sliderAspect={sliderAspect} setSliderAspect={setSliderAspect} sliderFit={sliderFit} setSliderFit={setSliderFit}
+                    bannerHeight={bannerHeight} setBannerHeight={setBannerHeight} bannerFit={bannerFit} setBannerFit={setBannerFit} bannerStyle={bannerStyle} setBannerStyle={setBannerStyle}
                     bannerTheme={bannerTheme} setBannerTheme={setBannerTheme}
                     bannerSpeed={bannerSpeed} setBannerSpeed={setBannerSpeed}
                     tabsStyle={tabsStyle} setTabsStyle={setTabsStyle}
                     tabsPhotoLayout={tabsPhotoLayout} setTabsPhotoLayout={setTabsPhotoLayout}
                     tabsCardFrame={tabsCardFrame} setTabsCardFrame={setTabsCardFrame}
                     tabsColumns={tabsColumns} setTabsColumns={setTabsColumns}
+                    tabsAspect={tabsAspect} setTabsAspect={setTabsAspect} tabsFit={tabsFit} setTabsFit={setTabsFit}
                     tabsAutoplay={tabsAutoplay} setTabsAutoplay={setTabsAutoplay}
                     tabsAutoInterval={tabsAutoInterval} setTabsAutoInterval={setTabsAutoInterval}
                     gridLayout={gridLayout} setGridLayout={setGridLayout}
                     gridCardFrame={gridCardFrame} setGridCardFrame={setGridCardFrame}
                     gridColumns={gridColumns} setGridColumns={setGridColumns}
-                    gridAspect={gridAspect} setGridAspect={setGridAspect}
+                    gridAspect={gridAspect} setGridAspect={setGridAspect} gridFit={gridFit} setGridFit={setGridFit}
                     videoStyle={videoStyle} setVideoStyle={setVideoStyle}
+                    videoAspect={videoAspect} setVideoAspect={setVideoAspect}
                     displayLimit={displayLimit} setDisplayLimit={setDisplayLimit}
                     mobileLayout={mobileLayout} setMobileLayout={setMobileLayout}
                     wideShowAdvanced={wideShowAdvanced} setWideShowAdvanced={setWideShowAdvanced}
@@ -601,15 +626,20 @@ export const GalleryManager: React.FC<Props> = ({ notify }) => {
                       activeValue={bannerTheme}
                       options={BANNER_THEME_PRESETS}
                       onChange={setBannerTheme}
-                      dropdownGridClass="grid-cols-1 sm:grid-cols-2 lg:grid-cols-4"
+                      dropdownGridClass="grid-cols-1 sm:grid-cols-2 lg:grid-cols-5"
                       extraControls={
                         <>
                           <label className="block min-w-0">
-                            <span className="mb-1 block text-[11.5px] font-semibold text-slate-700">Height</span>
+                            <span className="mb-1 block text-[11.5px] font-semibold text-slate-700">Size / Ratio</span>
                             <select value={bannerHeight} onChange={e => setBannerHeight(e.target.value)} className="h-9 w-full rounded-lg border border-slate-200/90 bg-white px-2.5 text-xs font-semibold text-slate-800 outline-none focus:border-slate-900">
-                              <option value="compact">Compact strip</option>
-                              <option value="cinematic">Cinematic banner</option>
-                              <option value="hero">Large hero</option>
+                              {BANNER_SIZE_OPTIONS.map(opt => <option key={opt.value} value={opt.value}>{opt.label}</option>)}
+                            </select>
+                          </label>
+                          <label className="block min-w-0">
+                            <span className="mb-1 block text-[11.5px] font-semibold text-slate-700">Image Fit</span>
+                            <select value={bannerFit} onChange={e => setBannerFit(e.target.value === 'contain' ? 'contain' : 'smart')} className="h-9 w-full rounded-lg border border-slate-200/90 bg-white px-2.5 text-xs font-semibold text-slate-800 outline-none focus:border-slate-900">
+                              <option value="smart">Smart Auto (Zero-cut)</option>
+                              <option value="contain">Fit full poster (No crop)</option>
                             </select>
                           </label>
                           <label className="block min-w-0">
@@ -637,7 +667,7 @@ export const GalleryManager: React.FC<Props> = ({ notify }) => {
                       activeValue={sliderStyle}
                       options={SMART_SLIDER_PRESETS}
                       onChange={setSliderStyle}
-                      dropdownGridClass="grid-cols-1 sm:grid-cols-2 lg:grid-cols-[minmax(0,1.2fr)_160px_auto]"
+                      dropdownGridClass="grid-cols-1 sm:grid-cols-2 lg:grid-cols-[minmax(0,1.1fr)_130px_145px_130px_auto]"
                       extraControls={
                         <>
                           <label className="block min-w-0">
@@ -646,6 +676,19 @@ export const GalleryManager: React.FC<Props> = ({ notify }) => {
                               <option value="4">4 columns</option>
                               <option value="5">5 columns</option>
                               <option value="6">6 columns</option>
+                            </select>
+                          </label>
+                          <label className="block min-w-0">
+                            <span className="mb-1 block text-[11.5px] font-semibold text-slate-700">Card Ratio</span>
+                            <select value={sliderAspect} onChange={e => setSliderAspect(e.target.value)} className="h-9 w-full rounded-lg border border-slate-200/90 bg-white px-2.5 text-xs font-semibold text-slate-800 outline-none focus:border-slate-900">
+                              {CARD_ASPECT_OPTIONS.map(opt => <option key={opt.value} value={opt.value}>{opt.label}</option>)}
+                            </select>
+                          </label>
+                          <label className="block min-w-0">
+                            <span className="mb-1 block text-[11.5px] font-semibold text-slate-700">Image Fit</span>
+                            <select value={sliderFit} onChange={e => setSliderFit(e.target.value === 'contain' ? 'contain' : 'cover')} className="h-9 w-full rounded-lg border border-slate-200/90 bg-white px-2.5 text-xs font-semibold text-slate-800 outline-none focus:border-slate-900">
+                              <option value="cover">Fill frame</option>
+                              <option value="contain">No crop (Full)</option>
                             </select>
                           </label>
                           <div>
@@ -669,7 +712,7 @@ export const GalleryManager: React.FC<Props> = ({ notify }) => {
                       activeValue={tabsPhotoLayout}
                       options={PHOTO_COLLAGE_PRESETS}
                       onChange={setTabsPhotoLayout}
-                      dropdownGridClass="grid-cols-1 sm:grid-cols-2 lg:grid-cols-4"
+                      dropdownGridClass="grid-cols-1 sm:grid-cols-2 lg:grid-cols-6"
                       extraControls={
                         <>
                           <label className="block min-w-0">
@@ -688,6 +731,19 @@ export const GalleryManager: React.FC<Props> = ({ notify }) => {
                               <option value="elevated-3d-shadow">3D elevated shadow</option>
                               <option value="glass-border">Frosted glass mat</option>
                               <option value="polaroid-frame">Polaroid white border</option>
+                            </select>
+                          </label>
+                          <label className="block min-w-0">
+                            <span className="mb-1 block text-[11.5px] font-semibold text-slate-700">Image Shape</span>
+                            <select value={tabsAspect} onChange={e => setTabsAspect(e.target.value)} className="h-9 w-full rounded-lg border border-slate-200/90 bg-white px-2.5 text-xs font-semibold text-slate-800 outline-none focus:border-slate-900">
+                              {CARD_ASPECT_OPTIONS.map(opt => <option key={opt.value} value={opt.value}>{opt.label}</option>)}
+                            </select>
+                          </label>
+                          <label className="block min-w-0">
+                            <span className="mb-1 block text-[11.5px] font-semibold text-slate-700">Image Fit</span>
+                            <select value={tabsFit} onChange={e => setTabsFit(e.target.value === 'contain' ? 'contain' : 'cover')} className="h-9 w-full rounded-lg border border-slate-200/90 bg-white px-2.5 text-xs font-semibold text-slate-800 outline-none focus:border-slate-900">
+                              <option value="cover">Fill</option>
+                              <option value="contain">No crop</option>
                             </select>
                           </label>
                           <label className="block min-w-0">
@@ -713,7 +769,7 @@ export const GalleryManager: React.FC<Props> = ({ notify }) => {
                       activeValue={gridLayout}
                       options={GRID_GALLERY_PRESETS}
                       onChange={setGridLayout}
-                      dropdownGridClass="grid-cols-1 sm:grid-cols-2 lg:grid-cols-4"
+                      dropdownGridClass="grid-cols-1 sm:grid-cols-2 lg:grid-cols-5"
                       extraControls={
                         <>
                           <label className="block min-w-0">
@@ -728,10 +784,14 @@ export const GalleryManager: React.FC<Props> = ({ notify }) => {
                           <label className="block min-w-0">
                             <span className="mb-1 block text-[11.5px] font-semibold text-slate-700">Image Shape</span>
                             <select value={gridAspect} onChange={e => setGridAspect(e.target.value)} className="h-9 w-full rounded-lg border border-slate-200/90 bg-white px-2.5 text-xs font-semibold text-slate-800 outline-none focus:border-slate-900">
-                              <option value="square">Square</option>
-                              <option value="landscape">Landscape</option>
-                              <option value="portrait">Portrait</option>
-                              <option value="wide">Wide</option>
+                              {CARD_ASPECT_OPTIONS.map(opt => <option key={opt.value} value={opt.value}>{opt.label}</option>)}
+                            </select>
+                          </label>
+                          <label className="block min-w-0">
+                            <span className="mb-1 block text-[11.5px] font-semibold text-slate-700">Image Fit</span>
+                            <select value={gridFit} onChange={e => setGridFit(e.target.value === 'contain' ? 'contain' : 'cover')} className="h-9 w-full rounded-lg border border-slate-200/90 bg-white px-2.5 text-xs font-semibold text-slate-800 outline-none focus:border-slate-900">
+                              <option value="cover">Fill</option>
+                              <option value="contain">No crop</option>
                             </select>
                           </label>
                           <label className="block min-w-0">
@@ -757,9 +817,15 @@ export const GalleryManager: React.FC<Props> = ({ notify }) => {
                       activeValue={videoStyle}
                       options={VIDEO_GALLERY_PRESETS}
                       onChange={setVideoStyle}
-                      dropdownGridClass="grid-cols-1 sm:grid-cols-2 lg:grid-cols-[minmax(0,1.2fr)_140px_auto]"
+                      dropdownGridClass="grid-cols-1 sm:grid-cols-2 lg:grid-cols-[minmax(0,1.15fr)_145px_120px_auto]"
                       extraControls={
                         <>
+                          <label className="block min-w-0">
+                            <span className="mb-1 block text-[11.5px] font-semibold text-slate-700">Video Ratio</span>
+                            <select value={videoAspect} onChange={e => setVideoAspect(e.target.value)} className="h-9 w-full rounded-lg border border-slate-200/90 bg-white px-2.5 text-xs font-semibold text-slate-800 outline-none focus:border-slate-900">
+                              {VIDEO_ASPECT_OPTIONS.map(opt => <option key={opt.value} value={opt.value}>{opt.label}</option>)}
+                            </select>
+                          </label>
                           <label className="block min-w-0">
                             <span className="mb-1 block text-[11.5px] font-semibold text-slate-700">Max Items</span>
                             <input type="number" min="4" max="30" value={displayLimit} onChange={e => setDisplayLimit(Number(e.target.value))} className="h-9 w-full rounded-lg border border-slate-200/90 bg-white px-2.5 text-xs font-semibold text-slate-800 outline-none focus:border-slate-900" />
@@ -820,6 +886,13 @@ export const GalleryManager: React.FC<Props> = ({ notify }) => {
                     mediaVisibleLimit={mediaVisibleLimit} setMediaVisibleLimit={setMediaVisibleLimit}
                     library={library} selectedMedia={selectedMedia}
                     displayUrls={displayUrls} setDisplayUrls={setDisplayUrls}
+                    onApplyFiles={nextIds => {
+                      if (displayTab === 'tabs' && selectedTab) {
+                        setTabSources(current => current.map(tab => tab.id === selectedTab.id ? { ...tab, fileIds: nextIds } : tab));
+                      } else {
+                        setDisplayFiles(nextIds);
+                      }
+                    }}
                   />
                 </div>
 
@@ -843,7 +916,19 @@ export const GalleryManager: React.FC<Props> = ({ notify }) => {
         src={focusModalUrl}
         displayTab={displayTab}
         initialPoint={focalPoints[focusModalFileId] || null}
-        customAspect={displayTab === 'wide_slider' ? `${wideWidthMode === 'full' ? 1280 : wideWidth}/${wideHeight}` : undefined}
+        customAspect={
+          displayTab === 'wide_slider'
+            ? `${wideWidthMode === 'full' ? 1792 : wideWidth}/${wideHeight}`
+            : displayTab === 'slider'
+              ? aspectToRatioString(sliderAspect, '4/3')
+              : displayTab === 'tabs'
+                ? aspectToRatioString(tabsAspect, '1/1')
+                : displayTab === 'grid'
+                  ? aspectToRatioString(gridAspect, '1/1')
+                  : displayTab === 'banner'
+                    ? (bannerHeight === 'ratio-4-1' ? '4/1' : bannerHeight === 'ratio-standard' ? '1792/500' : bannerHeight === 'ratio-16-5' ? '16/5' : bannerHeight === 'ratio-21-9' ? '21/9' : bannerHeight === 'ratio-16-9' ? '16/9' : '16/5')
+                    : undefined
+        }
         defaultSmartFit={false}
         onSave={(point) => {
           if (point) {

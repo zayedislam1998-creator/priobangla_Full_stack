@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { retainsSections, usesGadget } from './gadget-links.ts';
 import { visualRequest } from './visual.ts';
 import { getDatabase } from './database.ts';
@@ -60,10 +61,72 @@ function validateMenus(data: unknown) {
   if (!ids.has(String(config.activeHeaderMenu)) || !ids.has(String(config.activeFooterMenu))) throw new MediaError(400, 'Choose a header menu and a footer menu.');
 }
 
+const fingerprint = (value: unknown) =>
+  createHash('sha1').update(JSON.stringify(value)).digest('hex').slice(0, 12);
+
+async function cmsSyncSnapshot() {
+  const db = getDatabase();
+  const [cmsGroups, postAgg, publishedProjects, publishedEvents, mediaAgg, mediaFolders, albumAgg, albumItems] = await Promise.all([
+    db.cmsEntry.groupBy({
+      by: ['kind'],
+      where: { published: { not: Db.DbNull } },
+      _count: { _all: true },
+      _max: { updatedAt: true },
+    }),
+    db.post.aggregate({
+      where: { status: 'PUBLISHED' },
+      _count: { _all: true },
+      _max: { updatedAt: true },
+    }),
+    db.project.findMany({
+      where: { status: 'PUBLISHED' },
+      select: { id: true, slug: true, title: true, description: true, kind: true, coverId: true, acceptingApplications: true },
+      orderBy: { id: 'asc' },
+    }),
+    db.event.findMany({
+      where: { status: 'PUBLISHED' },
+      select: { id: true, slug: true, title: true, description: true, location: true, startsAt: true, endsAt: true, coverId: true },
+      orderBy: { id: 'asc' },
+    }),
+    db.mediaAsset.aggregate({
+      where: { state: { in: ['READY', 'TRASHED'] } },
+      _count: { _all: true },
+      _max: { updatedAt: true },
+    }),
+    db.mediaFolder.findMany({
+      select: { id: true, parentId: true, name: true, trashedAt: true },
+      orderBy: { id: 'asc' },
+    }),
+    db.album.aggregate({
+      _count: { _all: true },
+      _max: { updatedAt: true },
+    }),
+    db.albumItem.findMany({
+      select: { id: true, albumId: true, position: true, caption: true },
+      orderBy: { id: 'asc' },
+    }),
+  ]);
+
+  const versions: Record<string, string> = {};
+  for (const row of cmsGroups) {
+    versions[row.kind] = `${row._count._all}:${row._max.updatedAt ? row._max.updatedAt.getTime() : 0}`;
+  }
+  versions.post = `${postAgg._count._all}:${postAgg._max.updatedAt ? postAgg._max.updatedAt.getTime() : 0}`;
+  versions.project = `${publishedProjects.length}:${fingerprint(publishedProjects)}`;
+  versions.event = `${publishedEvents.length}:${fingerprint(publishedEvents)}`;
+  versions['media-files'] = `${mediaAgg._count._all}:${mediaAgg._max.updatedAt ? mediaAgg._max.updatedAt.getTime() : 0}`;
+  versions['media-folders'] = `${mediaFolders.length}:${fingerprint(mediaFolders)}`;
+  versions['media-albums'] = `${albumAgg._count._all}:${albumAgg._max.updatedAt ? albumAgg._max.updatedAt.getTime() : 0}:${fingerprint(albumItems)}`;
+  return json(200, { versions });
+}
+
 export async function handleCms(req: Request): Promise<Response> {
   try {
     const url = new URL(req.url ?? '/', 'http://127.0.0.1');
     const [, , , kind, name, extra] = url.pathname.split('/');
+    if (kind === 'sync' && name === undefined && extra === undefined && req.method === 'GET') {
+      return await cmsSyncSnapshot();
+    }
     if (kind === 'visual' && extra === undefined) return await visualRequest(req, url, name);
     if (!kinds.has(kind) || extra !== undefined || (name && !/^[a-z0-9][a-z0-9_-]{0,150}$/i.test(name))) throw new MediaError(404, 'CMS entry was not found.');
     const key = kind + ':' + name;

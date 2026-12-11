@@ -9,6 +9,7 @@ import { mobileGridColsClass, mobileItemBudget, normalizeMobileLayout } from '..
 import { useIsMobileViewport } from '../../hooks/useIsMobileViewport';
 import { useDisplayAutoplay } from '../gallery/DisplayRuntime';
 import { getInnerMediaMotionProps, getSliderContainerVariants, normalizeSliderMotionEffect } from '../gallery/sliderMotion';
+import { cardAspectClass } from '../gallery/aspectRatios';
 import { MobileSwipeCarousel } from '../ui/MobileSwipeCarousel';
 
 const HOME_PHOTO_LIMIT = 24;
@@ -116,6 +117,10 @@ export const HomeSmartSlider: React.FC<{ display?: GalleryDisplayRecord | null }
 
     const cols = sliderAlbum.columns || 6;
     const stylePreset = sliderAlbum.designStyle || 'classic';
+    const cardAspect = String(sliderAlbum.behavior?.aspect || 'landscape');
+    const cardFitMode = sliderAlbum.behavior?.fitMode === 'contain' || cardAspect === 'auto' ? 'contain' : 'cover';
+    const cardAspectCls = cardAspectClass(cardAspect, 'aspect-[4/3]');
+    const cardFitCls = cardFitMode === 'contain' ? 'object-contain p-1' : 'object-cover';
     const mobileConfig = normalizeMobileLayout(
         (sliderAlbum.behavior?.mobile as Record<string, unknown> | undefined) ?? sliderAlbum.behavior,
         { mode: 'slider', columns: 2, rows: 1 },
@@ -159,24 +164,24 @@ export const HomeSmartSlider: React.FC<{ display?: GalleryDisplayRecord | null }
 
         switch (stylePreset) {
             case 'glassmorphism':
-                containerClass = "relative aspect-[4/3] rounded-2xl sm:rounded-3xl overflow-hidden bg-gradient-to-br from-orange-50/90 via-white/95 to-sky-50/90 backdrop-blur-xl border border-white ring-1 ring-slate-200/80 shadow-[0_14px_34px_-14px_rgba(15,23,42,0.18)] p-1.5 sm:p-2 group hover:-translate-y-1 transition-all duration-300";
-                imageClass = "w-full h-full rounded-xl sm:rounded-2xl object-cover transition-transform duration-700 group-hover:scale-105";
+                containerClass = `relative ${cardAspectCls} rounded-2xl sm:rounded-3xl overflow-hidden bg-gradient-to-br from-orange-50/90 via-white/95 to-sky-50/90 backdrop-blur-xl border border-white ring-1 ring-slate-200/80 shadow-[0_14px_34px_-14px_rgba(15,23,42,0.18)] p-1.5 sm:p-2 group hover:-translate-y-1 transition-all duration-300`;
+                imageClass = `w-full h-full rounded-xl sm:rounded-2xl ${cardFitCls} transition-transform duration-700 group-hover:scale-105`;
                 overlayClass = "pointer-events-none absolute inset-1.5 sm:inset-2 rounded-xl sm:rounded-2xl bg-gradient-to-tr from-white/25 via-transparent to-orange-200/20 opacity-0 group-hover:opacity-100 transition-opacity duration-500";
                 initial = { opacity: 0, y: 24, scale: 0.94 };
                 animate = { opacity: 1, y: 0, scale: 1 };
                 exit = { opacity: 0, y: -24, scale: 0.94 };
                 break;
             case 'modern-card':
-                containerClass = "relative aspect-[4/3] rounded-xl sm:rounded-2xl overflow-hidden bg-white p-1 sm:p-1.5 border border-slate-200/90 shadow-[0_12px_28px_-14px_rgba(15,23,42,0.18)] group hover:-translate-y-1 hover:border-orange-300 hover:shadow-[0_18px_36px_-12px_rgba(234,88,12,0.22)] transition-all duration-300";
-                imageClass = "w-full h-full rounded-lg sm:rounded-xl object-cover transition-transform duration-700 group-hover:scale-105";
+                containerClass = `relative ${cardAspectCls} rounded-xl sm:rounded-2xl overflow-hidden bg-white p-1 sm:p-1.5 border border-slate-200/90 shadow-[0_12px_28px_-14px_rgba(15,23,42,0.18)] group hover:-translate-y-1 hover:border-orange-300 hover:shadow-[0_18px_36px_-12px_rgba(234,88,12,0.22)] transition-all duration-300`;
+                imageClass = `w-full h-full rounded-lg sm:rounded-xl ${cardFitCls} transition-transform duration-700 group-hover:scale-105`;
                 overlayClass = "pointer-events-none absolute inset-x-1 bottom-1 h-1 rounded-b-xl bg-gradient-to-r from-orange-500 to-amber-400 opacity-0 group-hover:opacity-100 transition-opacity duration-300";
                 initial = { opacity: 0, x: 30, scale: 0.96 };
                 animate = { opacity: 1, x: 0, scale: 1 };
                 exit = { opacity: 0, x: -30, scale: 0.96 };
                 break;
             case 'cinematic':
-                containerClass = "relative aspect-[4/3] rounded-xl overflow-hidden bg-slate-950 p-1 ring-1 ring-slate-800 group shadow-[0_18px_38px_-14px_rgba(15,23,42,0.5)] hover:-translate-y-1 transition-all duration-300";
-                imageClass = "w-full h-full rounded-lg object-cover transition-transform duration-700 group-hover:scale-105";
+                containerClass = `relative ${cardAspectCls} rounded-xl overflow-hidden bg-slate-950 p-1 ring-1 ring-slate-800 group shadow-[0_18px_38px_-14px_rgba(15,23,42,0.5)] hover:-translate-y-1 transition-all duration-300`;
+                imageClass = `w-full h-full rounded-lg ${cardFitCls} transition-transform duration-700 group-hover:scale-105`;
                 overlayClass = "pointer-events-none absolute inset-1 rounded-lg bg-gradient-to-t from-black/65 via-transparent to-black/15 opacity-85 group-hover:opacity-60 transition-opacity duration-500";
                 initial = { opacity: 0, rotateX: 14, scale: 0.88 };
                 animate = { opacity: 1, rotateX: 0, scale: 1 };
@@ -189,12 +194,12 @@ export const HomeSmartSlider: React.FC<{ display?: GalleryDisplayRecord | null }
                 const rel = index - centerSlot;
                 const rotY = rel === 0 ? 0 : rel < 0 ? 10 : -10;
                 const depthScale = rel === 0 ? 1.03 : 0.94;
-                containerClass = `relative aspect-[4/3] rounded-2xl overflow-hidden bg-white p-1.5 border ${
+                containerClass = `relative ${cardAspectCls} rounded-2xl overflow-hidden bg-white p-1.5 border ${
                   rel === 0
                     ? 'border-orange-300/80 shadow-[0_24px_46px_-16px_rgba(234,88,12,0.32)] z-10'
                     : 'border-slate-200/80 shadow-[0_14px_30px_-16px_rgba(15,23,42,0.22)] opacity-90 hover:opacity-100'
                 } group transition-all duration-500`;
-                imageClass = "w-full h-full rounded-xl object-cover transition-transform duration-700 group-hover:scale-105";
+                imageClass = `w-full h-full rounded-xl ${cardFitCls} transition-transform duration-700 group-hover:scale-105`;
                 overlayClass = "pointer-events-none absolute inset-1.5 rounded-xl bg-gradient-to-t from-slate-950/35 via-transparent to-transparent";
                 initial = { opacity: 0, scale: 0.86, rotateY: rotY * 1.4 };
                 animate = { opacity: 1, scale: useMobileSlider ? 1 : depthScale, rotateY: useMobileSlider ? 0 : rotY };
@@ -204,8 +209,8 @@ export const HomeSmartSlider: React.FC<{ display?: GalleryDisplayRecord | null }
             }
             case 'layered-polaroid': {
                 const tiltClass = index % 2 === 0 ? '-rotate-1 sm:-rotate-2' : 'rotate-1 sm:rotate-2';
-                containerClass = `relative aspect-[4/3] rounded-xl sm:rounded-2xl bg-white p-1.5 pb-4 sm:p-2 sm:pb-6 border border-slate-200 shadow-[0_16px_32px_-16px_rgba(15,23,42,0.26)] group transition-all duration-300 ${tiltClass} hover:rotate-0 hover:-translate-y-1.5 hover:shadow-[0_24px_44px_-14px_rgba(234,88,12,0.25)]`;
-                imageClass = "w-full h-full rounded-lg object-cover transition-transform duration-700 group-hover:scale-105";
+                containerClass = `relative ${cardAspectCls} rounded-xl sm:rounded-2xl bg-white p-1.5 pb-4 sm:p-2 sm:pb-6 border border-slate-200 shadow-[0_16px_32px_-16px_rgba(15,23,42,0.26)] group transition-all duration-300 ${tiltClass} hover:rotate-0 hover:-translate-y-1.5 hover:shadow-[0_24px_44px_-14px_rgba(234,88,12,0.25)]`;
+                imageClass = `w-full h-full rounded-lg ${cardFitCls} transition-transform duration-700 group-hover:scale-105`;
                 overlayClass = "pointer-events-none absolute inset-0 rounded-xl sm:rounded-2xl ring-1 ring-inset ring-slate-900/5";
                 initial = { opacity: 0, y: 20, scale: 0.92 };
                 animate = { opacity: 1, y: 0, scale: 1 };
@@ -221,8 +226,8 @@ export const HomeSmartSlider: React.FC<{ display?: GalleryDisplayRecord | null }
             }
             case 'classic':
             default:
-                containerClass = "relative aspect-[4/3] rounded-xl sm:rounded-2xl overflow-hidden bg-slate-100 shadow-sm border border-slate-200/60 group hover:shadow-xl transition-shadow duration-500";
-                imageClass = "w-full h-full object-cover transition-transform duration-700 group-hover:scale-110";
+                containerClass = `relative ${cardAspectCls} rounded-xl sm:rounded-2xl overflow-hidden bg-slate-100 shadow-sm border border-slate-200/60 group hover:shadow-xl transition-shadow duration-500`;
+                imageClass = `w-full h-full ${cardFitCls} transition-transform duration-700 group-hover:scale-110`;
                 overlayClass = "absolute inset-0 bg-slate-900/0 group-hover:bg-slate-900/5 transition-colors duration-300 pointer-events-none";
                 initial = { opacity: 0, scale: 0.8 };
                 animate = { opacity: 1, scale: 1 };
@@ -306,11 +311,12 @@ export const HomeSmartSlider: React.FC<{ display?: GalleryDisplayRecord | null }
 };
 
 export const HomeWideSlider: React.FC<{ display?: GalleryDisplayRecord | null; fluid?: boolean }> = ({ display, fluid = false }) => {
-    const [slider, setSlider] = useState<any>(() => display ? { ...display, photos: [], designStyle: String(display.behavior?.designStyle || 'classic'), transitionEffect: display.behavior?.transitionEffect || 'slide', speed: display.behavior?.speed || 5000, widthMode: display.behavior?.widthMode === 'custom' ? 'custom' : 'full', width: Number(display.behavior?.width) || 870, height: Number(display.behavior?.height) || 260, focalPoint: display.behavior?.focalPoint || 'center' } : null);
+    const [slider, setSlider] = useState<any>(() => display ? { ...display, photos: [], designStyle: String(display.behavior?.designStyle || 'classic'), transitionEffect: display.behavior?.transitionEffect || 'slide', speed: display.behavior?.speed || 5000, widthMode: display.behavior?.widthMode === 'custom' ? 'custom' : 'full', width: Number(display.behavior?.width) || 870, height: Number(display.behavior?.height) || 500, focalPoint: display.behavior?.focalPoint || 'center' } : null);
     const [currentIndex, setCurrentIndex] = useState(0);
     const [direction, setDirection] = useState<1 | -1>(1);
     const [naturalRatios, setNaturalRatios] = useState<Record<string, number>>({});
     const [isHovered, setIsHovered] = useState(false);
+    const isMobile = useIsMobileViewport();
     const touchStartX = useRef<number | null>(null);
     const sliderRef = useRef<HTMLDivElement>(null);
     const autoplayActive = useDisplayAutoplay(display, sliderRef);
@@ -340,7 +346,7 @@ export const HomeWideSlider: React.FC<{ display?: GalleryDisplayRecord | null; f
                     speed: activeWide.behavior?.speed || 5000,
                     widthMode: activeWide.behavior?.widthMode === 'custom' ? 'custom' : 'full',
                     width: Math.max(320, Number(activeWide.behavior?.width) || 870),
-                    height: Math.max(120, Number(activeWide.behavior?.height) || 260),
+                    height: Math.max(120, Number(activeWide.behavior?.height) || 500),
                     focalPoint: activeWide.behavior?.focalPoint || 'center'
                 });
                 setCurrentIndex(0);
@@ -383,7 +389,8 @@ export const HomeWideSlider: React.FC<{ display?: GalleryDisplayRecord | null; f
     if (!slider || slider.photos.length === 0) return <div ref={sliderRef} className="contents" aria-hidden="true" />;
 
     const isCustomWidth = slider.widthMode === 'custom' || !fluid;
-    const aspectRatio = `${slider.width} / ${slider.height}`;
+    const referenceWidth = isCustomWidth ? slider.width : 1792;
+    const aspectRatio = `${referenceWidth} / ${slider.height}`;
     const frameStyle = fluid && !isCustomWidth
         ? {
             '--banner-ratio': aspectRatio,
@@ -508,13 +515,27 @@ export const HomeWideSlider: React.FC<{ display?: GalleryDisplayRecord | null; f
                                     let objectPosition = slider.focalPoint || 'center 35%';
                                     const hasExplicitSmart = Boolean(fpUrlRaw && fpUrlRaw.includes('|smart'));
                                     const hasExplicitCover = Boolean(fpUrlRaw && fpUrlRaw.includes('|cover'));
-                                    const naturalRatio = naturalRatios[photo] ?? 1.5;
-                                    // Smart Automatic Fit: edge-to-edge full-box cover for landscape/standard photos (head-safe 50% 25%),
-                                    // automatically preserving vertical flyers (ratio < 0.85) or explicit Full Photo overrides cleanly.
+                                    const boxRatio = isMobile && fluid && !isCustomWidth
+                                        ? 2
+                                        : referenceWidth / Math.max(120, slider.height);
+                                    const naturalRatio = naturalRatios[photo] ?? boxRatio;
+                                    // Smart Automatic Fit: fills edge-to-edge when the photo matches the box proportion,
+                                    // while preserving vertical flyers or mismatched aspect ratios uncropped so resizing box height
+                                    // never zooms in and slices off banner text or faces.
                                     const isPortraitFlyer = naturalRatio < 0.85;
-                                    const useContainFit = hasExplicitCover
+                                    const ratioMismatch = naturalRatio > 0 && boxRatio > 0
+                                        ? Math.max(naturalRatio / boxRatio, boxRatio / naturalRatio)
+                                        : 1;
+                                    const scaleVal = fpUrlRaw?.match(/\|scale=([0-9.]+)/)?.[1];
+                                    const hasCustomZoomOrPan = Boolean(
+                                        fpUrlRaw && (
+                                            (scaleVal && parseFloat(scaleVal) > 1.01)
+                                            || !fpUrlRaw.startsWith('50% 25%|cover')
+                                        )
+                                    );
+                                    const useContainFit = (hasExplicitCover && hasCustomZoomOrPan)
                                         ? false
-                                        : hasExplicitSmart || slider.focalPoint === 'fit-contain' || isPortraitFlyer;
+                                        : hasExplicitSmart || slider.focalPoint === 'fit-contain' || isPortraitFlyer || (slider.focalPoint === 'center' && ratioMismatch > 1.08);
 
                                     let panX = 50;
                                     let panY = 50;

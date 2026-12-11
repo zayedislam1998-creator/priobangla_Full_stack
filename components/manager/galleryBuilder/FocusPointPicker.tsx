@@ -29,7 +29,7 @@ export const FocusPointPicker: React.FC<{
 
   const startingRatio =
     customAspect ||
-    (displayTab === 'wide_slider' ? '870/260' : displayTab === 'slider' ? '4/3' : '16/9');
+    (displayTab === 'wide_slider' ? '1792/500' : displayTab === 'slider' ? '4/3' : '16/9');
   const [previewRatio, setPreviewRatio] = useState<string>(startingRatio);
 
   const containerRef = useRef<HTMLDivElement>(null);

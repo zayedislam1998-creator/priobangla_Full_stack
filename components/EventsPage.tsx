@@ -41,7 +41,13 @@ export function EventsList({ mode = 'all', year, title = 'Cultural events and co
       .then(result => { if (request === generation.current) { setEvents(result.items); setCursor(result.cursor); } })
       .catch(cause => { if (request === generation.current) setError(cause.message); })
       .finally(() => { if (request === generation.current) setLoading(false); });
-    return () => { generation.current++; abort.abort(); };
+    const onEventsChanged = () => {
+      eventRepository.list({ mode: targetMode, year, limit: 18 }, abort.signal)
+        .then(result => { if (request === generation.current) { setEvents(result.items); setCursor(result.cursor); } })
+        .catch(() => undefined);
+    };
+    window.addEventListener('prio-events-changed', onEventsChanged);
+    return () => { generation.current++; abort.abort(); window.removeEventListener('prio-events-changed', onEventsChanged); };
   }, [targetMode, year, reload]);
 
   async function more() {

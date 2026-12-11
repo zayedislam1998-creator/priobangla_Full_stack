@@ -39,23 +39,33 @@ export function ProjectsPage({ onNavigate, projectSlug = null, onOpenProject }: 
   useEffect(() => {
     if (projectSlug) return;
     const abort = new AbortController();
-    setLoading(true);
-    setError('');
-    projectRepository
-      .list(undefined, abort.signal)
-      .then(page => {
-        if (!abort.signal.aborted) {
-          setProjects(page.items);
-          setCursor(page.cursor);
-        }
-      })
-      .catch(cause => {
-        if (!abort.signal.aborted) setError(cause.message);
-      })
-      .finally(() => {
-        if (!abort.signal.aborted) setLoading(false);
-      });
-    return () => abort.abort();
+    const load = (showSpinner: boolean) => {
+      if (showSpinner) {
+        setLoading(true);
+        setError('');
+      }
+      projectRepository
+        .list(undefined, abort.signal)
+        .then(page => {
+          if (!abort.signal.aborted) {
+            setProjects(page.items);
+            setCursor(page.cursor);
+          }
+        })
+        .catch(cause => {
+          if (!abort.signal.aborted && showSpinner) setError(cause.message);
+        })
+        .finally(() => {
+          if (!abort.signal.aborted && showSpinner) setLoading(false);
+        });
+    };
+    load(true);
+    const onProjectsChanged = () => load(false);
+    window.addEventListener('prio-projects-changed', onProjectsChanged);
+    return () => {
+      abort.abort();
+      window.removeEventListener('prio-projects-changed', onProjectsChanged);
+    };
   }, [projectSlug]);
 
   const filtered = useMemo(() => {
@@ -233,24 +243,32 @@ function ProjectDetailPage({
     setProject(null);
     setAlbum(null);
     setLightboxIndex(null);
-    projectRepository
-      .get(slug, abort.signal)
-      .then(record => {
-        if (!abort.signal.aborted) {
-          if (record?.kind === 'MEDICAL_SUPPORT') {
-            onNavigate(Page.MEDICAL_SUPPORT);
-            return;
+    const load = (showSpinner: boolean) => {
+      projectRepository
+        .get(slug, abort.signal)
+        .then(record => {
+          if (!abort.signal.aborted) {
+            if (record?.kind === 'MEDICAL_SUPPORT') {
+              onNavigate(Page.MEDICAL_SUPPORT);
+              return;
+            }
+            setProject(record);
           }
-          setProject(record);
-        }
-      })
-      .catch(cause => {
-        if (!abort.signal.aborted) setError(cause.message || 'Could not load project.');
-      })
-      .finally(() => {
-        if (!abort.signal.aborted) setLoading(false);
-      });
-    return () => abort.abort();
+        })
+        .catch(cause => {
+          if (!abort.signal.aborted && showSpinner) setError(cause.message || 'Could not load project.');
+        })
+        .finally(() => {
+          if (!abort.signal.aborted && showSpinner) setLoading(false);
+        });
+    };
+    load(true);
+    const onProjectsChanged = () => load(false);
+    window.addEventListener('prio-projects-changed', onProjectsChanged);
+    return () => {
+      abort.abort();
+      window.removeEventListener('prio-projects-changed', onProjectsChanged);
+    };
   }, [slug]);
 
   const copyShareUrl = async () => {

@@ -11,6 +11,7 @@ import { mobileGridColsClass, mobileItemBudget, normalizeMobileLayout } from '..
 import { useIsMobileViewport } from '../../hooks/useIsMobileViewport';
 import { MobileSwipeCarousel } from '../ui/MobileSwipeCarousel';
 import { ScrollableTabStrip } from '../ui/ScrollableTabStrip';
+import { videoAspectClass } from './aspectRatios';
 
 // ─────────────────────────────────────────────
 // Types
@@ -199,6 +200,7 @@ const TAB_ANIMATION_VARIANTS = [
 
 const VideoPlaylist: React.FC<{ section: PageSection; videos: ResolvedItem[] }> = ({ section, videos }) => {
   const isTabs = section.playlistStyle === 'tabs';
+  const videoAspectCls = videoAspectClass(section.aspect);
   const visibleLimit = section.visibleTabsLimit || 4;
   const tabs = (section.tabs || []).slice(0, visibleLimit);
   
@@ -628,6 +630,7 @@ const VideoPlaylist: React.FC<{ section: PageSection; videos: ResolvedItem[] }> 
 const VideoCinematicGrid: React.FC<{ section: PageSection; videos: ResolvedItem[] }> = ({ section, videos }) => {
   const [activeVideo, setActiveVideo] = useState<string | null>(null);
   const isMobile = useIsMobileViewport();
+  const videoAspectCls = videoAspectClass(section.aspect);
   const mobileLayout = normalizeMobileLayout(section.mobileLayout, { mode: 'slider', columns: 2, rows: 1 }, [1, 2]);
   const list = videos.slice(0, section.maxItems || 12);
   const useMobileSlider = isMobile && mobileLayout.mode === 'slider' && list.length > 1;
@@ -638,7 +641,7 @@ const VideoCinematicGrid: React.FC<{ section: PageSection; videos: ResolvedItem[
   const renderVideoTile = (video: ResolvedItem) => (
             <div
               key={video.id}
-              className="group relative aspect-video cursor-pointer overflow-hidden rounded-xl sm:rounded-2xl bg-slate-100 shadow-sm border border-slate-200/60 hover:shadow-xl transition-all duration-500"
+              className={`group relative ${videoAspectCls} cursor-pointer overflow-hidden rounded-xl sm:rounded-2xl bg-slate-100 shadow-sm border border-slate-200/60 hover:shadow-xl transition-all duration-500`}
               onClick={() => setActiveVideo(getEmbedUrl(video.url))}
             >
               {getThumbnail(video.url) ? (
@@ -694,6 +697,7 @@ const VideoCinematicGrid: React.FC<{ section: PageSection; videos: ResolvedItem[
 const VideoHorizontalReel: React.FC<{ section: PageSection; videos: ResolvedItem[] }> = ({ section, videos }) => {
   const [activeVideo, setActiveVideo] = useState<string | null>(null);
   const stripRef = useRef<HTMLDivElement>(null);
+  const videoAspectCls = videoAspectClass(section.aspect);
   const list = videos.slice(0, section.maxItems || 12);
   if (!list.length) return null;
 
@@ -746,7 +750,7 @@ const VideoHorizontalReel: React.FC<{ section: PageSection; videos: ResolvedItem
                 onClick={() => setActiveVideo(getEmbedUrl(video.url))}
                 className="group w-[230px] sm:w-[300px] shrink-0 snap-start cursor-pointer rounded-2xl border border-slate-200/80 bg-white p-2 sm:p-3 shadow-[0_8px_24px_-12px_rgba(15,23,42,0.14)] transition-all duration-300 hover:-translate-y-1 hover:border-orange-200 hover:shadow-[0_18px_36px_-14px_rgba(234,88,12,0.22)]"
               >
-                <div className="relative aspect-video w-full overflow-hidden rounded-xl bg-slate-900">
+                <div className={`relative ${videoAspectCls} w-full overflow-hidden rounded-xl bg-slate-900`}>
                   {thumb ? (
                     <img src={thumb} alt={video.caption || `Video ${idx + 1}`} loading="lazy" className="h-full w-full object-cover transition-transform duration-700 group-hover:scale-105" />
                   ) : (
@@ -845,6 +849,7 @@ const VideoBentoShowcase: React.FC<{ section: PageSection; videos: ResolvedItem[
 const VideoCinemaStage: React.FC<{ section: PageSection; videos: ResolvedItem[] }> = ({ section, videos }) => {
   const [selectedIdx, setSelectedIdx] = useState(0);
   const [playing, setPlaying] = useState(false);
+  const videoAspectCls = videoAspectClass(section.aspect);
   const list = videos.slice(0, section.maxItems || 12);
   if (!list.length) return null;
   const active = list[selectedIdx] || list[0];
@@ -862,7 +867,7 @@ const VideoCinemaStage: React.FC<{ section: PageSection; videos: ResolvedItem[] 
         />
 
         <div className="stage-3d relative rounded-2xl sm:rounded-3xl bg-gradient-to-b from-slate-900 via-[#0b1120] to-slate-950 p-3 sm:p-5 text-white shadow-stage-3d ring-1 ring-orange-400/20">
-          <div className="relative aspect-video w-full overflow-hidden rounded-xl sm:rounded-2xl bg-black ring-1 ring-white/15 shadow-2xl">
+          <div className={`relative ${videoAspectCls} w-full overflow-hidden rounded-xl sm:rounded-2xl bg-black ring-1 ring-white/15 shadow-2xl`}>
             {playing ? (
               <iframe
                 key={active.url}
@@ -948,6 +953,7 @@ const VideoCinemaStage: React.FC<{ section: PageSection; videos: ResolvedItem[] 
 
 const VideoCollageMosaic: React.FC<{ section: PageSection; videos: ResolvedItem[] }> = ({ section, videos }) => {
   const [activeVideo, setActiveVideo] = useState<string | null>(null);
+  const videoAspectCls = videoAspectClass(section.aspect);
   const list = videos.slice(0, Math.min(section.maxItems || 5, 5));
   const lead = list[0];
   const rest = list.slice(1, 5);
@@ -992,7 +998,7 @@ const VideoCollageMosaic: React.FC<{ section: PageSection; videos: ResolvedItem[
                 <div
                   key={video.id}
                   onClick={() => setActiveVideo(getEmbedUrl(video.url))}
-                  className="group relative aspect-video cursor-pointer overflow-hidden rounded-xl sm:rounded-2xl bg-slate-900 shadow-layered-card ring-1 ring-slate-200/70 transition-all duration-300 hover:-translate-y-1 hover:ring-orange-400"
+                  className={`group relative ${videoAspectCls} cursor-pointer overflow-hidden rounded-xl sm:rounded-2xl bg-slate-900 shadow-layered-card ring-1 ring-slate-200/70 transition-all duration-300 hover:-translate-y-1 hover:ring-orange-400`}
                 >
                   {getThumbnail(video.url) ? (
                     <img src={getThumbnail(video.url)} alt={video.caption || ''} className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-105" loading="lazy" />

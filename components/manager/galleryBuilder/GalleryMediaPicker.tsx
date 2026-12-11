@@ -1,10 +1,12 @@
-import { useState, type Dispatch, type SetStateAction } from 'react';
-import { CheckCircle2, Crosshair, Film, FolderIcon, Layers, Link2, X } from 'lucide-react';
+import { lazy, Suspense, useState, type Dispatch, type SetStateAction } from 'react';
+import { CheckCircle2, Crosshair, Film, FolderIcon, FolderUp, Layers, Link2, X } from 'lucide-react';
 import type { DisplayKind, MediaAlbumRecord } from '../../../domain/media';
 import type { MediaFile, MediaFolder } from '../../../services/mediaService';
 import type { useMediaLibrary } from '../../../hooks/useMediaLibrary';
 import SmartMedia from '../../ui/SmartMedia';
 import type { TabSourceDraft } from './displayBuilderConstants';
+
+const EmbeddedFileManager = lazy(() => import('../MediaManager').then(m => ({ default: m.MediaManager })));
 
 interface GalleryMediaPickerProps {
   displayTab: DisplayKind;
@@ -38,6 +40,7 @@ interface GalleryMediaPickerProps {
   selectedMedia: { error: Error | null; refetch: () => unknown };
   displayUrls?: string[];
   setDisplayUrls?: Dispatch<SetStateAction<string[]>>;
+  onApplyFiles?: (fileIds: string[]) => void;
 }
 
 export function GalleryMediaPicker(p: GalleryMediaPickerProps) {
@@ -48,13 +51,15 @@ export function GalleryMediaPicker(p: GalleryMediaPickerProps) {
     displayFolderId, selectDisplayFolder, folderStats, rootFolders, activeRootFolderId,
     branchFolderOptions, sourceLoading, albumList, albums, displayAlbums,
     setDisplayAlbums, eligibleDisplayFiles, mediaVisibleLimit, setMediaVisibleLimit,
-    library, selectedMedia, displayUrls = [], setDisplayUrls,
+    library, selectedMedia, displayUrls = [], setDisplayUrls, onApplyFiles,
   } = p;
 
   const isWideCompact = displayTab === 'wide_slider';
   const showCompactToolbar = displayTab !== 'tabs';
   const [openTray, setOpenTray] = useState<'none' | 'selected' | 'urls' | 'albums'>('none');
   const [urlDraft, setUrlDraft] = useState(() => displayUrls.join('\n'));
+  const [fileManagerOpen, setFileManagerOpen] = useState(false);
+  const activePickedIds = displayTab === 'tabs' && selectedTab ? selectedTab.fileIds : displayFiles;
 
   const toggleTray = (next: 'selected' | 'urls' | 'albums') => {
     if (next === 'urls') setUrlDraft(displayUrls.join('\n'));
@@ -90,6 +95,14 @@ export function GalleryMediaPicker(p: GalleryMediaPickerProps) {
                           </div>
 
                           <div className="flex flex-wrap items-center gap-1.5">
+                            <button
+                              type="button"
+                              onClick={() => setFileManagerOpen(true)}
+                              className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-orange-600 bg-orange-600 px-2.5 text-[11px] font-bold text-white shadow-xs transition hover:bg-orange-700"
+                            >
+                              <FolderUp size={12} />
+                              File Manager &amp; Upload
+                            </button>
                             <button
                               type="button"
                               onClick={() => toggleTray('selected')}
@@ -308,7 +321,20 @@ export function GalleryMediaPicker(p: GalleryMediaPickerProps) {
                       )}
 
                       {!showCompactToolbar && (
-                        <div className="mb-2 flex items-center justify-between gap-2 px-1 text-[11px] font-semibold text-slate-600"><span>Media Library</span><div className="flex items-center gap-2"><span>Showing {Math.min(mediaVisibleLimit, eligibleDisplayFiles.length)} of {eligibleDisplayFiles.length}</span>{mediaVisibleLimit < eligibleDisplayFiles.length && <button type="button" onClick={() => setMediaVisibleLimit(limit => limit + 10)} className="rounded-md border border-slate-200 bg-white px-2 py-0.5 font-semibold text-slate-700 hover:bg-slate-50">Load 10 more</button>}</div></div>
+                        <div className="mb-2 flex flex-wrap items-center justify-between gap-2 px-1 text-[11px] font-semibold text-slate-600">
+                          <div className="flex items-center gap-2">
+                            <span>Media Library</span>
+                            <button
+                              type="button"
+                              onClick={() => setFileManagerOpen(true)}
+                              className="inline-flex h-7 items-center gap-1 rounded-md border border-orange-600 bg-orange-600 px-2 text-[11px] font-bold text-white transition hover:bg-orange-700"
+                            >
+                              <FolderUp size={11} />
+                              File Manager &amp; Upload
+                            </button>
+                          </div>
+                          <div className="flex items-center gap-2"><span>Showing {Math.min(mediaVisibleLimit, eligibleDisplayFiles.length)} of {eligibleDisplayFiles.length}</span>{mediaVisibleLimit < eligibleDisplayFiles.length && <button type="button" onClick={() => setMediaVisibleLimit(limit => limit + 10)} className="rounded-md border border-slate-200 bg-white px-2 py-0.5 font-semibold text-slate-700 hover:bg-slate-50">Load 10 more</button>}</div>
+                        </div>
                       )}
                       <div>
                         <div className="grid grid-cols-3 gap-2 sm:grid-cols-4 md:grid-cols-5 lg:grid-cols-6 xl:grid-cols-10">
@@ -334,6 +360,38 @@ export function GalleryMediaPicker(p: GalleryMediaPickerProps) {
                         {!library.loadError && !sourceLoading && !eligibleDisplayFiles.length && <p className="p-8 text-center text-xs text-slate-400">No media found in this folder.</p>}
                       </div>
                     </div>}
+
+                    {fileManagerOpen && (
+                      <div
+                        className="fixed inset-0 z-[950] flex items-center justify-center bg-slate-950/70 p-2 backdrop-blur-xs sm:p-4"
+                        onKeyDown={event => { if (event.key === 'Escape') setFileManagerOpen(false); }}
+                      >
+                        <div
+                          role="dialog"
+                          aria-modal="true"
+                          aria-label="Smart File Manager"
+                          className="max-h-[92vh] w-full max-w-6xl overflow-y-auto rounded-3xl shadow-2xl"
+                        >
+                          <Suspense fallback={<div className="rounded-3xl bg-white p-10 text-center text-sm font-semibold text-slate-600">Opening Smart File Manager…</div>}>
+                            <EmbeddedFileManager
+                              picker={{
+                                kind: displayTab === 'video_gallery' ? undefined : 'photo',
+                                selectedIds: activePickedIds,
+                                title: displayTab === 'tabs' && selectedTab
+                                  ? `Smart File Manager · Pick Media for "${selectedTab.label}"`
+                                  : 'Smart File Manager · Upload, Optimize & Select',
+                                onApply: files => {
+                                  const nextIds = files.map(file => file.id);
+                                  if (onApplyFiles) onApplyFiles(nextIds);
+                                  else setDisplayFiles(nextIds);
+                                },
+                                onClose: () => setFileManagerOpen(false),
+                              }}
+                            />
+                          </Suspense>
+                        </div>
+                      </div>
+                    )}
                   </div>
   );
 }

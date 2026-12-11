@@ -40,6 +40,7 @@ const videoSectionForDisplay = (display: GalleryDisplayRecord): GalleryPageSecti
     videoUrls: Array.isArray(behavior.externalUrls) ? behavior.externalUrls.map(String) : [],
     featuredUrls: Array.isArray(behavior.featuredVideoUrls) ? behavior.featuredVideoUrls.map(String) : [],
     style: String(behavior.videoStyle || 'modern-playlist'),
+    aspect: String(behavior.aspect || 'wide'),
     maxItems: Math.max(1, Number(behavior.maxItems) || 12),
     mobileLayout: normalizeMobileLayout(
       (behavior.mobile as Record<string, unknown> | undefined) ?? behavior,

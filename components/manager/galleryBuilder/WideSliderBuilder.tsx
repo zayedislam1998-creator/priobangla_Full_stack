@@ -100,7 +100,7 @@ export function WideSliderBuilder(p: WideSliderBuilderProps) {
         </div>
 
         {/* Row 2: Compact Inline Autoplay, Speed, Framing, Width Mode & Adjustable Height */}
-        <div className="mt-2.5 grid grid-cols-2 gap-2.5 border-t border-slate-200/75 pt-2.5 sm:grid-cols-3 lg:grid-cols-[auto_110px_175px_auto_minmax(190px,1fr)] lg:items-end">
+        <div className="mt-2.5 grid grid-cols-2 gap-2.5 border-t border-slate-200/75 pt-2.5 sm:grid-cols-3 lg:grid-cols-[auto_110px_175px_auto_minmax(190px,1fr)] lg:items-start">
           <div>
             <span className={fieldLabel}>Autoplay</span>
             <div
@@ -186,9 +186,11 @@ export function WideSliderBuilder(p: WideSliderBuilderProps) {
           </div>
 
           <div className="col-span-2 sm:col-span-2 lg:col-span-1">
-            <div className="mb-1 flex items-center justify-between text-[11.5px] font-semibold text-slate-700">
+            <div className="mb-1 flex items-center justify-between gap-2 text-[11.5px] font-semibold text-slate-700">
               <span>Canvas height</span>
-              <span className="font-mono text-[11px] font-bold text-slate-900">{wideHeight}px</span>
+              <span className="font-mono text-[11px] font-bold text-slate-900">
+                {wideWidthMode === 'full' ? 1792 : wideWidth}×{wideHeight}px ({((wideWidthMode === 'full' ? 1792 : wideWidth) / Math.max(120, wideHeight)).toFixed(2)}:1)
+              </span>
             </div>
             <div className="flex h-9 items-center gap-2 rounded-lg border border-slate-200/90 bg-white px-2.5">
               <input
@@ -210,6 +212,27 @@ export function WideSliderBuilder(p: WideSliderBuilderProps) {
                 onChange={e => setWideHeight(Number(e.target.value))}
                 className="w-14 shrink-0 border-l border-slate-200 pl-2 text-right text-xs font-bold text-slate-800 outline-none"
               />
+            </div>
+            <div className="mt-1.5 flex flex-wrap items-center gap-1">
+              {[
+                { label: '4:1 (450px)', h: 450, tip: 'Fits 2048×512 & 1920×480' },
+                { label: 'Standard (500px)', h: 500, tip: 'Ideal 1920×540 / 1792×500' },
+                { label: '16:5 (560px)', h: 560, tip: 'Fits 1920×600' },
+              ].map(preset => (
+                <button
+                  key={preset.h}
+                  type="button"
+                  title={preset.tip}
+                  onClick={() => setWideHeight(preset.h)}
+                  className={`rounded-md border px-2 py-0.5 text-[10px] font-bold transition ${
+                    wideHeight === preset.h
+                      ? 'border-slate-900 bg-slate-900 text-white'
+                      : 'border-slate-200 bg-white text-slate-600 hover:border-slate-300 hover:text-slate-900'
+                  }`}
+                >
+                  {preset.label}
+                </button>
+              ))}
             </div>
           </div>
         </div>
