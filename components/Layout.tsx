@@ -64,6 +64,7 @@ const Layout: React.FC<LayoutProps> = ({
   const [newsletterStatus, setNewsletterStatus] = useState('');
   const [searchQuery, setSearchQuery] = useState('');
   const [searchOpen, setSearchOpen] = useState(false);
+  const [mobileSearchOpen, setMobileSearchOpen] = useState(false);
   const [searching, setSearching] = useState(false);
   const [searchResults, setSearchResults] = useState<Array<{ id: string; title: string; kind: string; path?: string; page?: Page }>>([]);
 
@@ -382,8 +383,17 @@ const Layout: React.FC<LayoutProps> = ({
               </Button>
             </div>
 
-            {/* Mobile Menu Button & Donate */}
-            <div className="flex shrink-0 xl:hidden items-center gap-2 pl-2">
+            {/* Mobile Search, Donate & Menu Buttons */}
+            <div className="flex shrink-0 xl:hidden items-center gap-1.5 pl-2">
+              <Button
+                variant="outline"
+                size="icon"
+                onClick={() => setMobileSearchOpen(prev => !prev)}
+                aria-label="Toggle mobile search"
+                className="border-slate-200 text-slate-700 bg-white"
+              >
+                {mobileSearchOpen ? <X size={18} /> : <Search size={18} />}
+              </Button>
               <Button variant="primary" size="sm" className="bg-gradient-to-r from-orange-500 to-orange-400 text-white border-none shadow-[0_4px_10px_rgba(249,115,22,0.3)] px-3" onClick={() => handleNavClick(Page.DONATE)}>
                 <Heart size={14} />
               </Button>
@@ -393,6 +403,76 @@ const Layout: React.FC<LayoutProps> = ({
             </div>
 
           </div>
+
+          {/* Mobile App-Style Live Search Bar Drawer */}
+          {mobileSearchOpen && (
+            <div className="border-t border-slate-100 pb-3 pt-2.5 xl:hidden">
+              <form
+                onSubmit={event => {
+                  handleSearchSubmit(event);
+                  setMobileSearchOpen(false);
+                }}
+                className="relative flex h-10 w-full items-center overflow-hidden rounded-full border border-slate-200 bg-slate-50 focus-within:border-brand-500 focus-within:bg-white focus-within:ring-2 focus-within:ring-brand-500/20"
+              >
+                <div className="pl-3.5 pr-2 text-slate-400">
+                  <Search size={16} />
+                </div>
+                <input
+                  type="search"
+                  autoFocus
+                  value={searchQuery}
+                  onChange={event => {
+                    setSearchQuery(event.target.value);
+                    setSearchOpen(true);
+                  }}
+                  placeholder="Search events, projects, teams, articles..."
+                  className="h-full min-w-0 flex-1 bg-transparent text-xs font-medium text-slate-800 outline-none placeholder:text-slate-400"
+                />
+                {searchQuery && (
+                  <button
+                    type="button"
+                    onClick={() => setSearchQuery('')}
+                    aria-label="Clear search"
+                    className="px-2.5 text-slate-400 hover:text-slate-600"
+                  >
+                    <X size={14} />
+                  </button>
+                )}
+              </form>
+              {searchQuery.trim().length >= 2 && (
+                <div className="mt-2 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-lg">
+                  {searching ? (
+                    <p className="px-3.5 py-2.5 text-xs font-semibold text-slate-500">Searching…</p>
+                  ) : searchResults.length === 0 ? (
+                    <p className="px-3.5 py-2.5 text-xs font-semibold text-slate-500">No matching results found.</p>
+                  ) : (
+                    <ul className="max-h-60 divide-y divide-slate-100 overflow-y-auto">
+                      {searchResults.map(item => (
+                        <li key={item.id}>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setMobileSearchOpen(false);
+                              setSearchOpen(false);
+                              setSearchQuery('');
+                              if (item.path) onNavigatePath(item.path);
+                              else if (item.page) handleNavClick(item.page);
+                            }}
+                            className="flex w-full items-center justify-between gap-2 px-3.5 py-2.5 text-left hover:bg-orange-50"
+                          >
+                            <span className="truncate text-xs font-bold text-slate-800">{item.title}</span>
+                            <span className="shrink-0 rounded-full bg-slate-100 px-2 py-0.5 text-[9px] font-black uppercase tracking-wider text-slate-600">
+                              {item.kind}
+                            </span>
+                          </button>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </div>
+              )}
+            </div>
+          )}
         </div>
       </div>
       )}
@@ -544,8 +624,8 @@ const Layout: React.FC<LayoutProps> = ({
             <div className="absolute -top-[20%] -left-[10%] h-[500px] w-[500px] rounded-full bg-brand-500/20 blur-[100px] pointer-events-none"></div>
             <div className="absolute -bottom-[20%] -right-[10%] h-[400px] w-[400px] rounded-full bg-blue-500/20 blur-[100px] pointer-events-none"></div>
 
-            <div className="public-page-inset relative z-10 py-8 md:py-12">
-              <div className="grid gap-8 md:grid-cols-12 lg:gap-12">
+            <div className="public-page-inset relative z-10 py-6 md:py-12">
+              <div className="grid gap-6 md:grid-cols-12 md:gap-8 lg:gap-12">
                 <div className="space-y-4 md:col-span-4 lg:col-span-4">
                   <div className="flex items-center gap-3">
                     <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-gradient-to-br from-brand-400 to-brand-600 text-sm font-black text-white shadow-lg shadow-brand-500/30">
@@ -641,7 +721,7 @@ const Layout: React.FC<LayoutProps> = ({
                 </div>
               </div>
 
-              <div className="mt-12 flex flex-col items-center justify-between border-t border-white/10 pt-6 text-center text-xs text-slate-500 md:flex-row md:text-left">
+              <div className="mt-8 md:mt-12 flex flex-col items-center justify-between border-t border-white/10 pt-5 md:pt-6 text-center text-xs text-slate-500 md:flex-row md:text-left">
                 <p>{headerFooter.footerText}</p>
                 <div className="mt-4 flex gap-4 md:mt-0">
                   <a href="#" className="transition-colors hover:text-white">Privacy Policy</a>

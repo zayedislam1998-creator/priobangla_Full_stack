@@ -40,28 +40,28 @@ export const ContactContent = () => {
 
     return (
         <div className="grid gap-4 md:gap-6 lg:grid-cols-2">
-            <div className="space-y-4">
-                <Card className="p-5">
-                    <h3 className="text-lg font-bold text-slate-900">Email</h3>
-                    <p className="mt-1 text-sm text-slate-600">
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-1 lg:gap-4">
+                <Card className="p-4 sm:p-5">
+                    <h3 className="text-sm sm:text-lg font-bold text-slate-900">Email</h3>
+                    <p className="mt-1 text-xs sm:text-sm text-slate-600 break-all">
                         {getTxt('contact_email', 'info@priobangla.org')}
                     </p>
                 </Card>
-                <Card className="p-5">
-                    <h3 className="text-lg font-bold text-slate-900">Phone</h3>
-                    <p className="mt-1 text-sm text-slate-600">
+                <Card className="p-4 sm:p-5">
+                    <h3 className="text-sm sm:text-lg font-bold text-slate-900">Phone</h3>
+                    <p className="mt-1 text-xs sm:text-sm text-slate-600">
                         {getTxt('contact_phone', '+1 (555) 123-4567')}
                     </p>
                 </Card>
-                <Card className="p-5">
-                    <h3 className="text-lg font-bold text-slate-900">Address</h3>
-                    <p className="mt-1 text-sm text-slate-600">
+                <Card className="p-4 sm:p-5">
+                    <h3 className="text-sm sm:text-lg font-bold text-slate-900">Address</h3>
+                    <p className="mt-1 text-xs sm:text-sm text-slate-600">
                         {getTxt('contact_address', 'Arlington, VA 22204')}
                     </p>
                 </Card>
-                <Card className="bg-charcoal p-5 text-white">
-                    <h3 className="text-lg font-bold">AI Nearby Search is unavailable</h3>
-                    <p className="mt-2 text-sm text-slate-300">This integration is deferred. Please use the contact form to reach our team.</p>
+                <Card className="bg-charcoal p-4 sm:p-5 text-white">
+                    <h3 className="text-sm sm:text-lg font-bold">AI Nearby Search is unavailable</h3>
+                    <p className="mt-1.5 text-xs sm:text-sm text-slate-300">This integration is deferred. Please use the contact form to reach our team.</p>
                 </Card>
             </div>
 

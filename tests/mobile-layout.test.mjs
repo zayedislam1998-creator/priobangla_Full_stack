@@ -127,3 +127,11 @@ test('content-gadget is wired end-to-end with live sync, delete protection, and 
     assert.match(src, /grid-cols-2/, `${pageFile} should render 2-column mobile cards`);
   }
 });
+
+test('mobile header includes live search drawer and Articles page renders 2-col mobile cards', async () => {
+  const layout = await readFile(new URL('../components/Layout.tsx', import.meta.url), 'utf8');
+  const article = await readFile(new URL('../components/ArticlePage.tsx', import.meta.url), 'utf8');
+  assert.match(layout, /Toggle mobile search/);
+  assert.match(layout, /mobileSearchOpen/);
+  assert.match(article, /grid-cols-2/);
+});

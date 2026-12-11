@@ -15,6 +15,7 @@
     "test:post-gadgets": "node --test tests/post-gadget-contract.test.mjs",
     "test:local": "node --test tests/*.test.mjs",
     "test:integration": "node --test tests/communication.integration.mjs",
+    "audit:pages": "node scripts/audit-unmanaged-pages.mjs",
     "db:generate": "prisma generate",
     "db:status": "prisma migrate status",
     "postinstall": "prisma generate",
