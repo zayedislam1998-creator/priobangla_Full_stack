@@ -23,8 +23,8 @@ interface WideSliderBuilderProps {
   setDisplayLoadStrategy: Dispatch<SetStateAction<DisplayLoadStrategy>>;
   wideWidthMode: 'full' | 'custom';
   setWideWidthMode: Dispatch<SetStateAction<'full' | 'custom'>>;
-  wideFitMode: 'contain' | 'cover';
-  setWideFitMode: Dispatch<SetStateAction<'contain' | 'cover'>>;
+  wideFitMode: 'smart' | 'cover' | 'contain';
+  setWideFitMode: Dispatch<SetStateAction<'smart' | 'cover' | 'contain'>>;
   wideWidth: number;
   setWideWidth: Dispatch<SetStateAction<number>>;
   wideHeight: number;
@@ -149,17 +149,17 @@ export function WideSliderBuilder(p: WideSliderBuilderProps) {
             <span className={fieldLabel}>Image Fit</span>
             <div
               className="inline-flex h-9 items-center rounded-lg border border-slate-200/90 bg-white p-0.5"
-              title="Full keeps 100% of the entire banner photo visible at any box height; Fill crops to box."
+              title="Smart auto-crops landscape photos head-safely edge-to-edge and keeps portrait flyers whole."
             >
               <button
                 type="button"
-                aria-pressed={wideFitMode === 'contain'}
-                onClick={() => setWideFitMode('contain')}
+                aria-pressed={wideFitMode === 'smart'}
+                onClick={() => setWideFitMode('smart')}
                 className={`h-full rounded-md px-2.5 text-[11px] font-bold transition ${
-                  wideFitMode === 'contain' ? 'bg-slate-900 text-white' : 'text-slate-600 hover:bg-slate-50'
+                  wideFitMode === 'smart' ? 'bg-slate-900 text-white' : 'text-slate-600 hover:bg-slate-50'
                 }`}
               >
-                Full
+                Smart
               </button>
               <button
                 type="button"
@@ -169,7 +169,17 @@ export function WideSliderBuilder(p: WideSliderBuilderProps) {
                   wideFitMode === 'cover' ? 'bg-slate-900 text-white' : 'text-slate-600 hover:bg-slate-50'
                 }`}
               >
-                Crop
+                Fill
+              </button>
+              <button
+                type="button"
+                aria-pressed={wideFitMode === 'contain'}
+                onClick={() => setWideFitMode('contain')}
+                className={`h-full rounded-md px-2.5 text-[11px] font-bold transition ${
+                  wideFitMode === 'contain' ? 'bg-slate-900 text-white' : 'text-slate-600 hover:bg-slate-50'
+                }`}
+              >
+                Full
               </button>
             </div>
           </div>

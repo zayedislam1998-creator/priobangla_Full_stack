@@ -87,7 +87,7 @@ export const GalleryManager: React.FC<Props> = ({ notify }) => {
   const [wideTransition, setWideTransition] = useState<string>('slide');
   const [wideSpeed, setWideSpeed] = useState<number>(5000);
   const [wideWidthMode, setWideWidthMode] = useState<'full' | 'custom'>('full');
-  const [wideFitMode, setWideFitMode] = useState<'contain' | 'cover'>('contain');
+  const [wideFitMode, setWideFitMode] = useState<'smart' | 'cover' | 'contain'>('smart');
   const [wideWidth, setWideWidth] = useState<number>(870);
   const [wideHeight, setWideHeight] = useState<number>(260);
   const [wideFocalPoint, setWideFocalPoint] = useState<string>('center');
@@ -462,7 +462,13 @@ export const GalleryManager: React.FC<Props> = ({ notify }) => {
                                 setWideTransition(String(display.behavior.transitionEffect || 'slide'));
                                 setWideSpeed(Number(display.behavior.speed || 5000));
                                 setWideWidthMode(display.behavior.widthMode === 'custom' ? 'custom' : 'full');
-                                setWideFitMode(display.behavior.fitMode === 'cover' ? 'cover' : 'contain');
+                                setWideFitMode(
+                                  display.behavior.fitMode === 'cover'
+                                    ? 'cover'
+                                    : display.behavior.fitMode === 'contain'
+                                      ? 'contain'
+                                      : 'smart',
+                                );
                                 setWideWidth(Number(display.behavior.width || 870));
                                 setWideHeight(Number(display.behavior.height || 260));
                                 setWideFocalPoint(String(display.behavior.focalPoint || 'center'));
@@ -534,7 +540,7 @@ export const GalleryManager: React.FC<Props> = ({ notify }) => {
                 </h2>
               </div>
               {!showDisplayForm && (
-                <button onClick={() => { setShowDisplayForm(true); setEditingDisplayId(null); setDisplayName(''); setDisplayAlbums([]); setDisplayFiles([]); setTabSources([]); setSelectedTabId(''); setEditingTabId(''); setShowSelectedTabMedia(false); setDisplayFolderId('all'); setMediaVisibleLimit(displayTab === 'wide_slider' ? 12 : 30); setSelectedPreviewLimit(10); setDisplayUrls([]); setMainVideoUrls([]); setFeaturedVideoUrls([]); setDirectSourceLabel('Featured gallery'); setFocalPoints({}); setDisplayPlacement(defaultPlacement[displayTab]); setDisplayPublished(true); setDisplayLoadStrategy(displayTab === 'wide_slider' ? 'eager' : 'viewport'); setDisplayAutoplay(true); setSliderStyle('classic'); setSliderColumns(6); setBannerStyle('classic'); setBannerTheme('clean-banner'); setBannerHeight('cinematic'); setBannerSpeed(5000); setTabsStyle('glass-pills'); setTabsPhotoLayout('uniform'); setTabsCardFrame('clean'); setGridLayout('bento'); setGridCardFrame('clean'); setVideoStyle('modern-playlist'); setWideDesignStyle('classic'); setWideTransition('slide'); setWideSpeed(5000); setWideWidthMode('full'); setWideFitMode('contain'); setWideWidth(870); setWideHeight(260); setWideFocalPoint('center'); setWideShowAdvanced(false); setMobileLayout(defaultMobileForTab(displayTab)); }} className="flex items-center gap-2 rounded-xl bg-orange-600 px-4 py-2 text-xs font-black text-white shadow-sm shadow-orange-200 transition-all hover:-translate-y-0.5 hover:bg-orange-700 hover:shadow-md">
+                <button onClick={() => { setShowDisplayForm(true); setEditingDisplayId(null); setDisplayName(''); setDisplayAlbums([]); setDisplayFiles([]); setTabSources([]); setSelectedTabId(''); setEditingTabId(''); setShowSelectedTabMedia(false); setDisplayFolderId('all'); setMediaVisibleLimit(displayTab === 'wide_slider' ? 12 : 30); setSelectedPreviewLimit(10); setDisplayUrls([]); setMainVideoUrls([]); setFeaturedVideoUrls([]); setDirectSourceLabel('Featured gallery'); setFocalPoints({}); setDisplayPlacement(defaultPlacement[displayTab]); setDisplayPublished(true); setDisplayLoadStrategy(displayTab === 'wide_slider' ? 'eager' : 'viewport'); setDisplayAutoplay(true); setSliderStyle('classic'); setSliderColumns(6); setBannerStyle('classic'); setBannerTheme('clean-banner'); setBannerHeight('cinematic'); setBannerSpeed(5000); setTabsStyle('glass-pills'); setTabsPhotoLayout('uniform'); setTabsCardFrame('clean'); setGridLayout('bento'); setGridCardFrame('clean'); setVideoStyle('modern-playlist'); setWideDesignStyle('classic'); setWideTransition('slide'); setWideSpeed(5000); setWideWidthMode('full'); setWideFitMode('smart'); setWideWidth(870); setWideHeight(260); setWideFocalPoint('center'); setWideShowAdvanced(false); setMobileLayout(defaultMobileForTab(displayTab)); }} className="flex items-center gap-2 rounded-xl bg-orange-600 px-4 py-2 text-xs font-black text-white shadow-sm shadow-orange-200 transition-all hover:-translate-y-0.5 hover:bg-orange-700 hover:shadow-md">
                   <Plus size={16} /> Create New
                 </button>
               )}
@@ -783,6 +789,7 @@ export const GalleryManager: React.FC<Props> = ({ notify }) => {
         displayTab={displayTab}
         initialPoint={focalPoints[focusModalFileId] || null}
         customAspect={displayTab === 'wide_slider' ? `${wideWidthMode === 'full' ? 1280 : wideWidth}/${wideHeight}` : undefined}
+        defaultSmartFit={displayTab === 'wide_slider' ? wideFitMode === 'contain' : false}
         onSave={(point) => {
           if (point) {
             setFocalPoints(prev => ({ ...prev, [focusModalFileId!]: point }));

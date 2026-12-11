@@ -294,9 +294,12 @@ test('UI Phase 1 delivers compact dropdown Wide Slider prototype and working wid
   assert.match(sliders, /widthMode === 'custom'/);
   assert.match(sliders, /slider\.focalPoint === 'fit-contain'/);
   assert.match(sliders, /useContainFit/);
+  assert.match(sliders, /isPortraitMedia/);
+  assert.match(sliders, /parseFitMode/);
 
   const pickerModal = await readFile(new URL('../components/manager/galleryBuilder/FocusPointPicker.tsx', import.meta.url), 'utf8');
   assert.match(pickerModal, /Full Photo/);
   assert.match(pickerModal, /Fill &amp; Crop/);
   assert.match(pickerModal, /smartFit/);
+  assert.match(pickerModal, /Math\.max\(1,/);
 });

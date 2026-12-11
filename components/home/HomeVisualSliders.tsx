@@ -305,8 +305,11 @@ export const HomeSmartSlider: React.FC<{ display?: GalleryDisplayRecord | null }
 };
 
 export const HomeWideSlider: React.FC<{ display?: GalleryDisplayRecord | null; fluid?: boolean }> = ({ display, fluid = false }) => {
-    const [slider, setSlider] = useState<any>(() => display ? { ...display, photos: [], designStyle: String(display.behavior?.designStyle || 'classic'), transitionEffect: display.behavior?.transitionEffect || 'slide', speed: display.behavior?.speed || 5000, widthMode: display.behavior?.widthMode === 'custom' ? 'custom' : 'full', fitMode: display.behavior?.fitMode === 'cover' ? 'cover' : 'contain', width: Number(display.behavior?.width) || 870, height: Number(display.behavior?.height) || 260, focalPoint: display.behavior?.focalPoint || 'center' } : null);
+    const parseFitMode = (raw: unknown): 'smart' | 'cover' | 'contain' =>
+        raw === 'cover' ? 'cover' : raw === 'contain' ? 'contain' : 'smart';
+    const [slider, setSlider] = useState<any>(() => display ? { ...display, photos: [], designStyle: String(display.behavior?.designStyle || 'classic'), transitionEffect: display.behavior?.transitionEffect || 'slide', speed: display.behavior?.speed || 5000, widthMode: display.behavior?.widthMode === 'custom' ? 'custom' : 'full', fitMode: parseFitMode(display.behavior?.fitMode), width: Number(display.behavior?.width) || 870, height: Number(display.behavior?.height) || 260, focalPoint: display.behavior?.focalPoint || 'center' } : null);
     const [currentIndex, setCurrentIndex] = useState(0);
+    const [naturalRatios, setNaturalRatios] = useState<Record<string, number>>({});
     const [isHovered, setIsHovered] = useState(false);
     const touchStartX = useRef<number | null>(null);
     const sliderRef = useRef<HTMLDivElement>(null);
@@ -328,7 +331,7 @@ export const HomeWideSlider: React.FC<{ display?: GalleryDisplayRecord | null; f
                     transitionEffect: activeWide.behavior?.transitionEffect || 'slide',
                     speed: activeWide.behavior?.speed || 5000,
                     widthMode: activeWide.behavior?.widthMode === 'custom' ? 'custom' : 'full',
-                    fitMode: activeWide.behavior?.fitMode === 'cover' ? 'cover' : 'contain',
+                    fitMode: parseFitMode(activeWide.behavior?.fitMode),
                     width: Math.max(320, Number(activeWide.behavior?.width) || 870),
                     height: Math.max(120, Number(activeWide.behavior?.height) || 260),
                     focalPoint: activeWide.behavior?.focalPoint || 'center'
@@ -499,11 +502,17 @@ export const HomeWideSlider: React.FC<{ display?: GalleryDisplayRecord | null; f
                                     let objectPosition = slider.focalPoint || 'center 35%';
                                     const hasExplicitSmart = Boolean(fpUrlRaw && fpUrlRaw.includes('|smart'));
                                     const hasExplicitCover = Boolean(fpUrlRaw && fpUrlRaw.includes('|cover'));
+                                    const naturalRatio = naturalRatios[photo] ?? 1.5;
+                                    const isPortraitMedia = naturalRatio < 1.05;
                                     const useContainFit = hasExplicitSmart
                                         ? true
                                         : hasExplicitCover
                                             ? false
-                                            : (slider.fitMode !== 'cover' || slider.focalPoint === 'fit-contain');
+                                            : slider.focalPoint === 'fit-contain' || slider.fitMode === 'contain'
+                                                ? true
+                                                : slider.fitMode === 'cover'
+                                                    ? false
+                                                    : isPortraitMedia;
 
                                     let panX = 50;
                                     let panY = 50;
@@ -511,12 +520,15 @@ export const HomeWideSlider: React.FC<{ display?: GalleryDisplayRecord | null; f
                                         const scaleMatch = fpUrlRaw.match(/\|scale=([0-9.]+)/);
                                         if (scaleMatch) scale = parseFloat(scaleMatch[1]);
                                         const cleanedPos = fpUrlRaw.replace(/\|scale=[0-9.]+/, '').replace('|smart', '').replace('|cover', '').trim();
-                                        objectPosition = cleanedPos || '50% 50%';
+                                        objectPosition = cleanedPos || '50% 25%';
                                         const pctMatch = cleanedPos.match(/^([0-9.]+)%\s+([0-9.]+)%$/);
                                         if (pctMatch) {
                                             panX = parseFloat(pctMatch[1]);
                                             panY = parseFloat(pctMatch[2]);
                                         }
+                                    } else if (slider.fitMode === 'smart' && (!slider.focalPoint || slider.focalPoint === 'center')) {
+                                        // Smart head-safe upper-subject bias keeps people/faces framed cleanly when auto-cropping wide banners
+                                        objectPosition = '50% 25%';
                                     }
                                     const cropStyle: React.CSSProperties = useContainFit
                                         ? {
@@ -526,7 +538,7 @@ export const HomeWideSlider: React.FC<{ display?: GalleryDisplayRecord | null; f
                                                 : undefined,
                                           }
                                         : {
-                                            objectPosition: (objectPosition === 'fit-contain' ? 'center' : objectPosition) || 'center 35%',
+                                            objectPosition: (objectPosition === 'fit-contain' ? 'center' : objectPosition) || 'center 25%',
                                             transform: scale !== 1 ? `scale(${scale})` : undefined,
                                           };
 
@@ -560,6 +572,14 @@ export const HomeWideSlider: React.FC<{ display?: GalleryDisplayRecord | null; f
                                                 style={cropStyle}
                                                 loading="eager"
                                                 decoding="async"
+                                                onLoad={event => {
+                                                    const w = event.currentTarget.naturalWidth;
+                                                    const h = event.currentTarget.naturalHeight;
+                                                    if (w > 0 && h > 0) {
+                                                        const ratio = Number((w / h).toFixed(3));
+                                                        setNaturalRatios(prev => (prev[photo] === ratio ? prev : { ...prev, [photo]: ratio }));
+                                                    }
+                                                }}
                                                 alt={slider.name || 'Slider image'}
                                             />
                                             {(isCinematic || isFloating3D) && (

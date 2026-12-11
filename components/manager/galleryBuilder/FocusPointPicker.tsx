@@ -14,16 +14,16 @@ export const FocusPointPicker: React.FC<{
   displayTab: string;
   initialPoint: SavedFocalPoint | null;
   customAspect?: string;
+  defaultSmartFit?: boolean;
   onSave: (point: SavedFocalPoint | null) => void;
   onClose: () => void;
-}> = ({ src, displayTab, initialPoint, customAspect, onSave, onClose }) => {
+}> = ({ src, displayTab, initialPoint, customAspect, defaultSmartFit = false, onSave, onClose }) => {
   const [point, setPoint] = useState<{ x: number; y: number }>({
     x: initialPoint?.x ?? 50,
-    y: initialPoint?.y ?? 50,
+    y: initialPoint?.y ?? (defaultSmartFit ? 50 : 25),
   });
-  const [scale, setScale] = useState<number>(initialPoint?.scale ?? 1);
-  // Default to smartFit (full uncropped banner visible) unless explicitly saved as cover crop
-  const [smartFit, setSmartFit] = useState<boolean>(initialPoint?.smartFit ?? true);
+  const [scale, setScale] = useState<number>(Math.max(1, initialPoint?.scale ?? 1));
+  const [smartFit, setSmartFit] = useState<boolean>(initialPoint?.smartFit ?? defaultSmartFit);
   const [isDragging, setIsDragging] = useState(false);
   const [imgNaturalSize, setImgNaturalSize] = useState<{ w: number; h: number } | null>(null);
 
@@ -36,7 +36,7 @@ export const FocusPointPicker: React.FC<{
   const dragStartRef = useRef<{ mouseX: number; mouseY: number; startPoint: { x: number; y: number } }>({
     mouseX: 0,
     mouseY: 0,
-    startPoint: { x: 50, y: 50 },
+    startPoint: { x: 50, y: 25 },
   });
 
   const handleStart = (clientX: number, clientY: number) => {
@@ -57,7 +57,6 @@ export const FocusPointPicker: React.FC<{
     const deltaY = clientY - dragStartRef.current.mouseY;
 
     if (smartFit) {
-      // Pan percentage smoothly within full-image / zoomed view
       const pctX = (deltaX / rect.width) * 100;
       const pctY = (deltaY / rect.height) * 100;
       setPoint({
@@ -77,8 +76,8 @@ export const FocusPointPicker: React.FC<{
     const h = H_img * imgScale;
     const O_x = Math.max(40, w - W_box);
     const O_y = Math.max(40, h - H_box);
-    const deltaXPercent = (deltaX / (O_x * Math.max(0.5, scale))) * 100;
-    const deltaYPercent = (deltaY / (O_y * Math.max(0.5, scale))) * 100;
+    const deltaXPercent = (deltaX / (O_x * Math.max(1, scale))) * 100;
+    const deltaYPercent = (deltaY / (O_y * Math.max(1, scale))) * 100;
 
     setPoint({
       x: Math.max(0, Math.min(100, Math.round(dragStartRef.current.startPoint.x - deltaXPercent))),
@@ -88,7 +87,8 @@ export const FocusPointPicker: React.FC<{
 
   const handleEnd = () => setIsDragging(false);
 
-  const handleZoomOut = () => setScale(s => Math.max(0.5, Number((s - 0.1).toFixed(2))));
+  // Never scale below 1.0 in crop/fit mode so zero black border gaps ever appear
+  const handleZoomOut = () => setScale(s => Math.max(1, Number((s - 0.1).toFixed(2))));
   const handleZoomIn = () => setScale(s => Math.min(2.5, Number((s + 0.1).toFixed(2))));
 
   const customRatioStyle =
@@ -110,7 +110,6 @@ export const FocusPointPicker: React.FC<{
               ? 'aspect-[21/9]'
               : 'aspect-video';
 
-  // Compute exact CSS transform/fit synced 1:1 with HomeWideSlider & BannerDisplay
   const offsetX = smartFit ? (point.x - 50) : 0;
   const offsetY = smartFit ? (point.y - 50) : 0;
   const imgStyle: React.CSSProperties = smartFit
@@ -126,22 +125,21 @@ export const FocusPointPicker: React.FC<{
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/95 backdrop-blur-sm p-3 md:p-6">
       <div className="flex max-h-full w-full max-w-4xl flex-col overflow-hidden rounded-2xl bg-white shadow-2xl">
-        {/* Header */}
-        <div className="flex flex-col gap-3 border-b bg-white px-5 py-3.5 sm:flex-row sm:items-center sm:justify-between shrink-0">
-          <div>
+        {/* Header — crisp single row on desktop */}
+        <div className="flex items-start justify-between gap-3 border-b bg-white px-5 py-3.5 shrink-0">
+          <div className="min-w-0">
             <h3 className="flex items-center gap-2 text-base font-bold text-slate-900">
-              <Target className="text-slate-900" size={18} />
-              Adjust Visible Area &amp; Framing
+              <Target className="shrink-0 text-slate-900" size={18} />
+              <span className="truncate">Adjust Visible Area &amp; Framing</span>
             </h3>
             <p className="mt-0.5 text-[11px] font-medium text-slate-500">
               {smartFit
-                ? 'Full Banner Mode: 100% of the image stays visible inside any box height. Drag or zoom to frame.'
-                : 'Fill & Crop Mode: Image fills the entire box edge-to-edge. Drag or zoom to choose what stays visible.'}
+                ? 'Full Photo Mode: Keeps 100% of tall posters/flyers uncropped inside the box.'
+                : 'Fill & Crop Mode: Image fills edge-to-edge cleanly. Drag up/down or zoom to frame people perfectly.'}
             </p>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2">
-            {/* Full Banner vs Fill & Crop Switch */}
+          <div className="flex shrink-0 flex-wrap items-center justify-end gap-2">
             <div className="inline-flex rounded-lg border border-slate-200 bg-slate-50 p-0.5">
               <button
                 type="button"
@@ -154,7 +152,7 @@ export const FocusPointPicker: React.FC<{
               </button>
               <button
                 type="button"
-                onClick={() => { setSmartFit(false); setScale(1); }}
+                onClick={() => { setSmartFit(false); setPoint(prev => ({ x: prev.x, y: prev.y === 50 ? 25 : prev.y })); setScale(1); }}
                 className={`inline-flex items-center gap-1 rounded-md px-2.5 py-1.5 text-[11px] font-bold transition ${
                   !smartFit ? 'bg-slate-900 text-white shadow-sm' : 'text-slate-600 hover:text-slate-900'
                 }`}
@@ -251,10 +249,10 @@ export const FocusPointPicker: React.FC<{
           <div className="flex flex-wrap items-center gap-3 self-start sm:self-auto">
             <button
               type="button"
-              onClick={() => { setPoint({ x: 50, y: 50 }); setScale(1); setSmartFit(true); }}
+              onClick={() => { setPoint({ x: 50, y: smartFit ? 50 : 25 }); setScale(1); }}
               className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-600 hover:bg-slate-100 hover:text-slate-900"
             >
-              <X size={12} /> Reset (100% Full)
+              <X size={12} /> Reset
             </button>
 
             <div className="flex items-center gap-2 rounded-lg border border-slate-200 bg-white px-2.5 py-1">
@@ -270,7 +268,7 @@ export const FocusPointPicker: React.FC<{
               <input
                 type="range"
                 aria-label="Zoom percentage"
-                min="0.5"
+                min="1"
                 max="2.5"
                 step="0.05"
                 value={scale}
