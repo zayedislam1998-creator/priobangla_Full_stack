@@ -25,6 +25,9 @@ export const DEFAULT_SECTION_LAYOUT: SectionLayout = {
   paddingX: 0,
   paddingTop: 0,
   paddingBottom: 0,
+  mobilePaddingX: undefined,
+  mobilePaddingY: undefined,
+  deviceVisibility: 'all',
   gapAfter: 0,
   minHeight: 'auto',
   overflow: 'visible',
@@ -51,23 +54,32 @@ const clampPixels = (value: unknown, maximum = 400): number => {
   return Math.min(maximum, Math.max(0, Math.round(numeric)));
 };
 
-export const normalizeSectionLayout = (layout?: Partial<SectionLayout>): SectionLayout => ({
-  ...DEFAULT_SECTION_LAYOUT,
-  ...layout,
-  mode: layout?.mode === 'gadget-full-width' ? 'gadget-full-width' : 'section-width',
-  widthPercent: Math.min(100, Math.max(1, Number(layout?.widthPercent) || 100)),
-  gutterX: clampPixels(layout?.gutterX ?? DEFAULT_SECTION_LAYOUT.gutterX, 160),
-  paddingX: clampPixels(layout?.paddingX),
-  paddingTop: clampPixels(layout?.paddingTop),
-  paddingBottom: clampPixels(layout?.paddingBottom),
-  gapAfter: clampPixels(layout?.gapAfter),
-  minHeight: typeof layout?.minHeight === 'string' && layout.minHeight.trim()
-    ? layout.minHeight.trim()
-    : 'auto',
-  overflow: ['visible', 'hidden', 'auto'].includes(String(layout?.overflow))
-    ? layout!.overflow!
-    : 'visible',
-});
+export const normalizeSectionLayout = (layout?: Partial<SectionLayout>): SectionLayout => {
+  const hasMobX = layout?.mobilePaddingX !== undefined && layout?.mobilePaddingX !== null && Number.isFinite(Number(layout.mobilePaddingX));
+  const hasMobY = layout?.mobilePaddingY !== undefined && layout?.mobilePaddingY !== null && Number.isFinite(Number(layout.mobilePaddingY));
+  return {
+    ...DEFAULT_SECTION_LAYOUT,
+    ...layout,
+    mode: layout?.mode === 'gadget-full-width' ? 'gadget-full-width' : 'section-width',
+    widthPercent: Math.min(100, Math.max(1, Number(layout?.widthPercent) || 100)),
+    gutterX: clampPixels(layout?.gutterX ?? DEFAULT_SECTION_LAYOUT.gutterX, 160),
+    paddingX: clampPixels(layout?.paddingX),
+    paddingTop: clampPixels(layout?.paddingTop),
+    paddingBottom: clampPixels(layout?.paddingBottom),
+    mobilePaddingX: hasMobX ? clampPixels(layout!.mobilePaddingX, 80) : undefined,
+    mobilePaddingY: hasMobY ? clampPixels(layout!.mobilePaddingY, 160) : undefined,
+    deviceVisibility: layout?.deviceVisibility === 'desktop' || layout?.deviceVisibility === 'mobile'
+      ? layout.deviceVisibility
+      : 'all',
+    gapAfter: clampPixels(layout?.gapAfter),
+    minHeight: typeof layout?.minHeight === 'string' && layout.minHeight.trim()
+      ? layout.minHeight.trim()
+      : 'auto',
+    overflow: ['visible', 'hidden', 'auto'].includes(String(layout?.overflow))
+      ? layout!.overflow!
+      : 'visible',
+  };
+};
 
 export const normalizeSectionSeparator = (
   separator?: Partial<SectionSeparator>,

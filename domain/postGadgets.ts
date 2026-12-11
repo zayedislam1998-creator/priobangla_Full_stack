@@ -1,4 +1,11 @@
 import type { PostRecord } from './posts';
+import { normalizeMobileLayout, type MobileLayoutConfig } from './mobileLayout';
+
+export const DEFAULT_POST_MOBILE_LAYOUT: MobileLayoutConfig = {
+  mode: 'grid',
+  columns: 2,
+  rows: 2,
+};
 
 export type PostGadgetDesign = 'newsroom' | 'magazine' | 'bento' | 'portal';
 export type PostGadgetSourceMode = 'latest' | 'featured' | 'category' | 'tag';
@@ -29,6 +36,7 @@ export interface PostGadgetConfig {
   accentColor: string;
   backgroundColor: string;
   showMetadata: boolean;
+  mobile?: MobileLayoutConfig;
   regions: Record<PostGadgetRegionId, PostGadgetSource>;
   ad: PostGadgetAd;
   updatedAt: Date;
@@ -47,6 +55,7 @@ export const createPostGadgetConfig = (sequence = 1): PostGadgetConfig => ({
   accentColor: '#ea580c',
   backgroundColor: '#f8fafc',
   showMetadata: true,
+  mobile: { ...DEFAULT_POST_MOBILE_LAYOUT },
   regions: {
     leftPrimary: source('Latest', 'latest', '', 6),
     leftSecondary: source('Popular', 'featured', '', 4),
@@ -65,6 +74,10 @@ export const createPostGadgetConfig = (sequence = 1): PostGadgetConfig => ({
   },
   updatedAt: new Date(),
 });
+
+export const normalizePostGadgetMobile = (config?: Partial<PostGadgetConfig> | null): MobileLayoutConfig => (
+  normalizeMobileLayout(config?.mobile, DEFAULT_POST_MOBILE_LAYOUT, [1, 2])
+);
 
 const demoPost = (index: number, categoryName: string, title: string, featured = false): PostRecord => ({
   id: `demo-post-${index}`,

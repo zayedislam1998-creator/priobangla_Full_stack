@@ -51,7 +51,8 @@ test('post gadget builder is available in Legacy UI Builder with complete contro
     /Design preset/, /Section sources/, /Left · Primary/, /Right · Primary/,
     /Banner \/ ad/, /Destination link/, /Live design preview/,
   ]) assert.match(manager, control);
-  assert.match(manager, /Session only · Storage not connected/);
+  assert.match(manager, /Live Sync · PostgreSQL/);
+  assert.match(manager, /MobileLayoutControls/);
 });
 
 test('post grid is a selectable Page Sections gadget with an exact instance', async () => {

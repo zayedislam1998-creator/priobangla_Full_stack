@@ -5,7 +5,10 @@ import { galleryRepository } from '../../services/galleryRepository';
 import { mediaRepository } from '../../services/mediaRepository';
 import { mediaVariantUrl, type MediaVariantUsage } from '../../services/mediaVariants';
 import type { GalleryDisplayRecord, ResolvedDisplaySource } from '../../domain/media';
+import { mobileGridColsClass, mobileItemBudget, normalizeMobileLayout } from '../../domain/mobileLayout';
+import { useIsMobileViewport } from '../../hooks/useIsMobileViewport';
 import { useDisplayAutoplay } from '../gallery/DisplayRuntime';
+import { MobileSwipeCarousel } from '../ui/MobileSwipeCarousel';
 
 const HOME_PHOTO_LIMIT = 24;
 const uniquePhotoUrls = (urls: string[]) => [...new Set(urls.filter(url => url.startsWith('/api/library/') || /^https?:\/\//i.test(url)))].slice(0, HOME_PHOTO_LIMIT);
@@ -61,6 +64,7 @@ const resolveDisplayPhotos = async (display: GalleryDisplayRecord, usage: Extrac
 export const HomeSmartSlider: React.FC<{ display?: GalleryDisplayRecord | null }> = ({ display }) => {
     const [sliderAlbum, setSliderAlbum] = useState<any>(() => display ? { ...display, photos: [], columns: display.behavior?.columns || 6, designStyle: display.behavior?.designStyle || 'classic' } : null);
     const [offset, setOffset] = useState(0);
+    const isMobile = useIsMobileViewport();
     const sliderRef = useRef<HTMLDivElement>(null);
     const autoplayActive = useDisplayAutoplay(display, sliderRef);
 
@@ -111,110 +115,147 @@ export const HomeSmartSlider: React.FC<{ display?: GalleryDisplayRecord | null }
 
     const cols = sliderAlbum.columns || 6;
     const stylePreset = sliderAlbum.designStyle || 'classic';
+    const mobileConfig = normalizeMobileLayout(
+        (sliderAlbum.behavior?.mobile as Record<string, unknown> | undefined) ?? sliderAlbum.behavior,
+        { mode: 'slider', columns: 2, rows: 1 },
+        [1, 2, 3],
+    );
 
+    const mobColsClass = mobileGridColsClass(mobileConfig.columns);
     const gridClass = 
-        cols === 4 ? 'grid-cols-2 sm:grid-cols-2 md:grid-cols-4 gap-5' :
-        cols === 5 ? 'grid-cols-2 sm:grid-cols-3 md:grid-cols-5 gap-4' :
-        'grid-cols-2 sm:grid-cols-3 md:grid-cols-6 gap-4';
+        cols === 4 ? `${mobColsClass} sm:grid-cols-2 md:grid-cols-4 gap-2.5 sm:gap-5` :
+        cols === 5 ? `${mobColsClass} sm:grid-cols-3 md:grid-cols-5 gap-2.5 sm:gap-4` :
+        `${mobColsClass} sm:grid-cols-3 md:grid-cols-6 gap-2.5 sm:gap-4`;
 
     const totalPhotos = sliderAlbum.photos.length;
+    const useMobileSlider = isMobile && mobileConfig.mode === 'slider' && totalPhotos > 1;
+    const targetCount = isMobile
+        ? (useMobileSlider ? totalPhotos : mobileItemBudget(mobileConfig.columns, mobileConfig.rows, totalPhotos))
+        : cols;
     const visiblePhotos: Array<{ url: string; sourceIndex: number }> = [];
-    for (let i = 0; i < cols; i++) {
-        const photoIndex = (offset + i) % totalPhotos;
+    for (let i = 0; i < targetCount; i++) {
+        const photoIndex = useMobileSlider ? i : (offset + i) % totalPhotos;
         if (sliderAlbum.photos[photoIndex]) {
             visiblePhotos.push({ url: sliderAlbum.photos[photoIndex], sourceIndex: photoIndex });
         }
     }
 
-    return (
-        <div ref={sliderRef} className="w-full relative py-6 overflow-hidden">
-            <div className="max-w-7xl mx-auto px-4 relative z-10">
-                <div className={`grid ${gridClass}`}>
-                    <AnimatePresence mode="sync">
-                        {visiblePhotos.map(({ url: photo, sourceIndex }, index) => {
-                            let containerClass = "";
-                            let imageClass = "";
-                            let overlayClass = "";
-                            
-                            let initial: any = {};
-                            let animate: any = {};
-                            let exit: any = {};
-                            let transition: any = { duration: 0.8, delay: index * 0.1, ease: [0.16, 1, 0.3, 1] };
-                            
-                            switch (stylePreset) {
-                                case 'glassmorphism':
-                                    containerClass = "relative aspect-[4/3] rounded-3xl overflow-hidden bg-white/30 backdrop-blur-xl border border-white/50 shadow-[0_8px_32px_rgba(0,0,0,0.08)] p-2 group";
-                                    imageClass = "w-full h-full rounded-2xl object-cover transition-transform duration-700 group-hover:scale-110";
-                                    overlayClass = "absolute inset-0 bg-gradient-to-tr from-white/20 to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-500 rounded-3xl pointer-events-none";
-                                    initial = { opacity: 0, y: 30, scale: 0.9 };
-                                    animate = { opacity: 1, y: 0, scale: 1 };
-                                    exit = { opacity: 0, y: -30, scale: 0.9 };
-                                    break;
-                                case 'modern-card':
-                                    containerClass = "relative aspect-[4/3] rounded-2xl overflow-hidden bg-slate-200 group shadow-lg";
-                                    imageClass = "w-full h-full object-cover transition-transform duration-1000 group-hover:scale-110";
-                                    overlayClass = "absolute inset-0 bg-gradient-to-tr from-orange-600/20 via-purple-600/10 to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-500 pointer-events-none ring-2 ring-transparent group-hover:ring-orange-500/50";
-                                    initial = { opacity: 0, x: 40, scale: 0.95 };
-                                    animate = { opacity: 1, x: 0, scale: 1 };
-                                    exit = { opacity: 0, x: -40, scale: 0.95 };
-                                    break;
-                                case 'cinematic':
-                                    containerClass = "relative aspect-[4/3] rounded-lg overflow-hidden bg-slate-700 group shadow-2xl";
-                                    imageClass = "w-full h-full object-cover transition-all duration-700 transform group-hover:scale-105";
-                                    overlayClass = "absolute inset-0 bg-gradient-to-t from-black/50 via-transparent to-transparent pointer-events-none transition-opacity duration-500 group-hover:opacity-60";
-                                    initial = { opacity: 0, rotateX: 15, scale: 0.85 };
-                                    animate = { opacity: 1, rotateX: 0, scale: 1 };
-                                    exit = { opacity: 0, rotateX: -15, scale: 0.85 };
-                                    transition = { duration: 1, delay: index * 0.12, ease: "easeOut" };
-                                    break;
-                                case 'classic':
-                                default:
-                                    containerClass = "relative aspect-[4/3] rounded-2xl overflow-hidden bg-slate-100 shadow-sm border border-slate-200/60 group hover:shadow-xl transition-shadow duration-500";
-                                    imageClass = "w-full h-full object-cover transition-transform duration-700 group-hover:scale-110";
-                                    overlayClass = "absolute inset-0 bg-slate-900/0 group-hover:bg-slate-900/5 transition-colors duration-300 pointer-events-none";
-                                    initial = { opacity: 0, scale: 0.8 };
-                                    animate = { opacity: 1, scale: 1 };
-                                    exit = { opacity: 0, scale: 0.8 };
-                                    break;
-                            }
+    const renderSmartCard = ({ url: photo, sourceIndex }: { url: string; sourceIndex: number }, index: number) => {
+        let containerClass = "";
+        let imageClass = "";
+        let overlayClass = "";
+        
+        let initial: any = {};
+        let animate: any = {};
+        let exit: any = {};
+        let transition: any = { duration: 0.8, delay: index * 0.1, ease: [0.16, 1, 0.3, 1] };
+        
+        switch (stylePreset) {
+            case 'glassmorphism':
+                containerClass = "relative aspect-[4/3] rounded-2xl sm:rounded-3xl overflow-hidden bg-white/30 backdrop-blur-xl border border-white/50 shadow-[0_8px_32px_rgba(0,0,0,0.08)] p-1.5 sm:p-2 group";
+                imageClass = "w-full h-full rounded-xl sm:rounded-2xl object-cover transition-transform duration-700 group-hover:scale-110";
+                overlayClass = "absolute inset-0 bg-gradient-to-tr from-white/20 to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-500 rounded-3xl pointer-events-none";
+                initial = { opacity: 0, y: 30, scale: 0.9 };
+                animate = { opacity: 1, y: 0, scale: 1 };
+                exit = { opacity: 0, y: -30, scale: 0.9 };
+                break;
+            case 'modern-card':
+                containerClass = "relative aspect-[4/3] rounded-xl sm:rounded-2xl overflow-hidden bg-slate-200 group shadow-md sm:shadow-lg";
+                imageClass = "w-full h-full object-cover transition-transform duration-1000 group-hover:scale-110";
+                overlayClass = "absolute inset-0 bg-gradient-to-tr from-orange-600/20 via-purple-600/10 to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-500 pointer-events-none ring-2 ring-transparent group-hover:ring-orange-500/50";
+                initial = { opacity: 0, x: 40, scale: 0.95 };
+                animate = { opacity: 1, x: 0, scale: 1 };
+                exit = { opacity: 0, x: -40, scale: 0.95 };
+                break;
+            case 'cinematic':
+                containerClass = "relative aspect-[4/3] rounded-lg overflow-hidden bg-slate-700 group shadow-xl sm:shadow-2xl";
+                imageClass = "w-full h-full object-cover transition-all duration-700 transform group-hover:scale-105";
+                overlayClass = "absolute inset-0 bg-gradient-to-t from-black/50 via-transparent to-transparent pointer-events-none transition-opacity duration-500 group-hover:opacity-60";
+                initial = { opacity: 0, rotateX: 15, scale: 0.85 };
+                animate = { opacity: 1, rotateX: 0, scale: 1 };
+                exit = { opacity: 0, rotateX: -15, scale: 0.85 };
+                transition = { duration: 1, delay: index * 0.12, ease: "easeOut" };
+                break;
+            case 'classic':
+            default:
+                containerClass = "relative aspect-[4/3] rounded-xl sm:rounded-2xl overflow-hidden bg-slate-100 shadow-sm border border-slate-200/60 group hover:shadow-xl transition-shadow duration-500";
+                imageClass = "w-full h-full object-cover transition-transform duration-700 group-hover:scale-110";
+                overlayClass = "absolute inset-0 bg-slate-900/0 group-hover:bg-slate-900/5 transition-colors duration-300 pointer-events-none";
+                initial = { opacity: 0, scale: 0.8 };
+                animate = { opacity: 1, scale: 1 };
+                exit = { opacity: 0, scale: 0.8 };
+                break;
+        }
 
-                            const fpUrlRaw = (sliderAlbum.behavior?.focalPointsByUrl as Record<string, string> | undefined)?.[photo];
-                            let scale = 1;
-                            let objectPosition = 'center 35%';
-                            if (fpUrlRaw) {
-                                const match = fpUrlRaw.match(/\|scale=([0-9.]+)/);
-                                if (match) scale = parseFloat(match[1]);
-                                objectPosition = fpUrlRaw.replace(/\|scale=[0-9.]+/, '').replace('|smart', '');
-                            }
-                            const cropStyle = { objectPosition, transform: `scale(${scale})` };
+        const fpUrlRaw = (sliderAlbum.behavior?.focalPointsByUrl as Record<string, string> | undefined)?.[photo];
+        let scale = 1;
+        let objectPosition = 'center 35%';
+        if (fpUrlRaw) {
+            const match = fpUrlRaw.match(/\|scale=([0-9.]+)/);
+            if (match) scale = parseFloat(match[1]);
+            objectPosition = fpUrlRaw.replace(/\|scale=[0-9.]+/, '').replace('|smart', '');
+        }
+        const cropStyle = { objectPosition, transform: `scale(${scale})` };
 
-                            return (
-                                <motion.div
-                                    key={`${sourceIndex}:${index}:${photo}`}
-                                    initial={initial}
-                                    animate={animate}
-                                    exit={exit}
-                                    transition={transition}
-                                    className={containerClass}
-                                    style={stylePreset === 'cinematic' ? { perspective: 1000 } : undefined}
-                                >
-                                    <img 
-                                        src={photo} 
-                                        alt={`Slider ${index}`}
-                                        className={imageClass}
-                                        style={cropStyle}
-                                        loading={index === 0 ? 'eager' : 'lazy'}
-                                        decoding="async"
-                                        onError={(e) => {
-                                            (e.target as HTMLImageElement).src = 'data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" width="200" height="150" viewBox="0 0 200 150"><rect width="200" height="150" fill="%23f1f5f9"/><text x="50%" y="50%" dominant-baseline="middle" text-anchor="middle" font-family="sans-serif" font-weight="bold" font-size="10" fill="%2394a3b8">No Image</text></svg>';
-                                        }}
-                                    />
-                                    <div className={`${overlayClass} z-20`} />
-                                </motion.div>
-                            );
-                        })}
-                    </AnimatePresence>
+        if (useMobileSlider) {
+            return (
+                <div key={`${sourceIndex}:${index}:${photo}`} className={containerClass}>
+                    <img 
+                        src={photo} 
+                        alt={`Slider ${index}`}
+                        className={imageClass}
+                        style={cropStyle}
+                        loading={index < 3 ? 'eager' : 'lazy'}
+                        decoding="async"
+                        onError={(e) => {
+                            (e.target as HTMLImageElement).src = 'data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" width="200" height="150" viewBox="0 0 200 150"><rect width="200" height="150" fill="%23f1f5f9"/><text x="50%" y="50%" dominant-baseline="middle" text-anchor="middle" font-family="sans-serif" font-weight="bold" font-size="10" fill="%2394a3b8">No Image</text></svg>';
+                        }}
+                    />
+                    <div className={`${overlayClass} z-20`} />
                 </div>
+            );
+        }
+
+        return (
+            <motion.div
+                key={`${sourceIndex}:${index}:${photo}`}
+                initial={initial}
+                animate={animate}
+                exit={exit}
+                transition={transition}
+                className={containerClass}
+                style={stylePreset === 'cinematic' ? { perspective: 1000 } : undefined}
+            >
+                <img 
+                    src={photo} 
+                    alt={`Slider ${index}`}
+                    className={imageClass}
+                    style={cropStyle}
+                    loading={index === 0 ? 'eager' : 'lazy'}
+                    decoding="async"
+                    onError={(e) => {
+                        (e.target as HTMLImageElement).src = 'data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" width="200" height="150" viewBox="0 0 200 150"><rect width="200" height="150" fill="%23f1f5f9"/><text x="50%" y="50%" dominant-baseline="middle" text-anchor="middle" font-family="sans-serif" font-weight="bold" font-size="10" fill="%2394a3b8">No Image</text></svg>';
+                    }}
+                />
+                <div className={`${overlayClass} z-20`} />
+            </motion.div>
+        );
+    };
+
+    return (
+        <div ref={sliderRef} className="w-full relative py-3.5 sm:py-6 overflow-hidden">
+            <div className="max-w-7xl mx-auto px-3 sm:px-4 relative z-10">
+                {useMobileSlider ? (
+                    <MobileSwipeCarousel columns={mobileConfig.columns} gapClass="gap-2.5" ariaLabel={sliderAlbum.name || 'Smart slider'}>
+                        {visiblePhotos.map((entry, index) => renderSmartCard(entry, index))}
+                    </MobileSwipeCarousel>
+                ) : (
+                    <div className={`grid ${gridClass}`}>
+                        <AnimatePresence mode="sync">
+                            {visiblePhotos.map((entry, index) => renderSmartCard(entry, index))}
+                        </AnimatePresence>
+                    </div>
+                )}
             </div>
         </div>
     );
@@ -223,6 +264,7 @@ export const HomeSmartSlider: React.FC<{ display?: GalleryDisplayRecord | null }
 export const HomeWideSlider: React.FC<{ display?: GalleryDisplayRecord | null; fluid?: boolean }> = ({ display, fluid = false }) => {
     const [slider, setSlider] = useState<any>(() => display ? { ...display, photos: [], designStyle: String(display.behavior?.designStyle || 'classic'), transitionEffect: display.behavior?.transitionEffect || 'slide', speed: display.behavior?.speed || 5000, width: Number(display.behavior?.width) || 870, height: Number(display.behavior?.height) || 260, focalPoint: display.behavior?.focalPoint || 'center' } : null);
     const [currentIndex, setCurrentIndex] = useState(0);
+    const touchStartX = useRef<number | null>(null);
     const sliderRef = useRef<HTMLDivElement>(null);
     const autoplayActive = useDisplayAutoplay(display, sliderRef);
 
@@ -295,9 +337,22 @@ export const HomeWideSlider: React.FC<{ display?: GalleryDisplayRecord | null; f
             : 'border-slate-200 bg-white/95 text-slate-700 hover:text-orange-600';
 
     return (
-        <div ref={sliderRef} className={`mx-auto my-5 w-full ${fluid ? 'public-page-inset' : ''}`} style={fluid ? undefined : { maxWidth: `${slider.width}px` }} aria-label={slider.name}>
+        <div ref={sliderRef} className={`mx-auto my-3 sm:my-5 w-full ${fluid ? 'public-page-inset' : ''}`} style={fluid ? undefined : { maxWidth: `${slider.width}px` }} aria-label={slider.name}>
             <div className={outerWrapperClass}>
-                <div className={`group relative isolate w-full overflow-hidden ${frameClass} ${fluid ? 'home-banner-frame rounded-xl' : ''}`} style={frameStyle}>
+                <div
+                    className={`group relative isolate w-full overflow-hidden ${frameClass} ${fluid ? 'home-banner-frame rounded-2xl' : ''}`}
+                    style={frameStyle}
+                    onTouchStart={event => {
+                        touchStartX.current = event.touches[0]?.clientX ?? null;
+                    }}
+                    onTouchEnd={event => {
+                        if (touchStartX.current === null || slider.photos.length <= 1) return;
+                        const deltaX = (event.changedTouches[0]?.clientX ?? touchStartX.current) - touchStartX.current;
+                        touchStartX.current = null;
+                        if (Math.abs(deltaX) < 40) return;
+                        setCurrentIndex(index => (index + (deltaX < 0 ? 1 : -1) + slider.photos.length) % slider.photos.length);
+                    }}
+                >
                     <AnimatePresence initial={false} mode="sync">
                         {(() => {
                             const photo = slider.photos[currentIndex] ?? slider.photos[0];

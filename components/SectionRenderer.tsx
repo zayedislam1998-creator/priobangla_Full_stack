@@ -94,21 +94,43 @@ export const SectionRenderer: React.FC<SectionRendererProps> = ({ section, child
   const layout = normalizeSectionLayout(section.layout);
   const gadgetOwnsWidth = layout.mode === 'gadget-full-width';
   const horizontalInset = gadgetOwnsWidth ? 0 : layout.gutterX + layout.paddingX;
+  const mobilePadX = gadgetOwnsWidth
+    ? 0
+    : layout.mobilePaddingX !== undefined
+      ? layout.mobilePaddingX
+      : Math.min(12, horizontalInset);
+  const mobilePadTop = gadgetOwnsWidth
+    ? 0
+    : layout.mobilePaddingY !== undefined
+      ? layout.mobilePaddingY
+      : Math.min(16, layout.paddingTop);
+  const mobilePadBottom = gadgetOwnsWidth
+    ? 0
+    : layout.mobilePaddingY !== undefined
+      ? layout.mobilePaddingY
+      : Math.min(16, layout.paddingBottom);
+  const visibilityClass = layout.deviceVisibility === 'desktop'
+    ? 'hidden md:block'
+    : layout.deviceVisibility === 'mobile'
+      ? 'md:hidden'
+      : '';
   const contentStyle = {
     '--section-width-percent': `${layout.widthPercent}%`,
+    '--section-pad-x': `${horizontalInset}px`,
+    '--section-pad-top': `${gadgetOwnsWidth ? 0 : layout.paddingTop}px`,
+    '--section-pad-bottom': `${gadgetOwnsWidth ? 0 : layout.paddingBottom}px`,
+    '--section-mobile-pad-x': `${mobilePadX}px`,
+    '--section-mobile-pad-top': `${mobilePadTop}px`,
+    '--section-mobile-pad-bottom': `${mobilePadBottom}px`,
     width: gadgetOwnsWidth ? '100%' : undefined,
     maxWidth: gadgetOwnsWidth || section.maxWidth === 'full' ? 'none' : section.maxWidth,
-    paddingLeft: horizontalInset,
-    paddingRight: horizontalInset,
-    paddingTop: gadgetOwnsWidth ? 0 : layout.paddingTop,
-    paddingBottom: gadgetOwnsWidth ? 0 : layout.paddingBottom,
   } as CSSProperties;
 
   return (
     <>
       <section
         id={section.id}
-        className={`page-section-frame w-full ${bgClass}`}
+        className={`page-section-frame w-full ${bgClass} ${visibilityClass}`}
         style={{
           ...heightStyle,
           ...customBg,
@@ -120,6 +142,7 @@ export const SectionRenderer: React.FC<SectionRendererProps> = ({ section, child
         data-section-id={section.id}
         data-section-type={section.sectionType}
         data-layout-mode={layout.mode}
+        data-device-visibility={layout.deviceVisibility || 'all'}
       >
         <div
           className={`page-section-frame__content h-full ${

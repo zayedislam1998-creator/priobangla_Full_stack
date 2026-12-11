@@ -7,6 +7,9 @@ import { mediaRepository } from '../../services/mediaRepository';
 import { displayMediaUrls } from '../../services/mediaVariants';
 import { ChevronLeft, ChevronRight, X, Maximize2, ZoomIn, Images, Film, Play, Facebook } from 'lucide-react';
 import { useDisplayAutoplay } from './DisplayRuntime';
+import { mobileGridColsClass, mobileItemBudget, normalizeMobileLayout, type MobileLayoutConfig } from '../../domain/mobileLayout';
+import { useIsMobileViewport } from '../../hooks/useIsMobileViewport';
+import { MobileSwipeCarousel } from '../ui/MobileSwipeCarousel';
 
 // ─────────────────────────────────────────────
 // Types
@@ -150,6 +153,7 @@ const BannerDisplay: React.FC<{ display: GalleryDisplayRecord; sources: Source[]
   const style = String(display.behavior?.style || 'classic');
 
   const sectionRef = useRef<HTMLElement>(null);
+  const touchStartX = useRef<number | null>(null);
   const autoplayActive = useDisplayAutoplay(display, sectionRef);
 
   useEffect(() => {
@@ -196,6 +200,16 @@ const BannerDisplay: React.FC<{ display: GalleryDisplayRecord; sources: Source[]
         aria-label={display.name}
         onMouseEnter={() => setPaused(true)}
         onMouseLeave={() => setPaused(false)}
+        onTouchStart={event => {
+          touchStartX.current = event.touches[0]?.clientX ?? null;
+        }}
+        onTouchEnd={event => {
+          if (touchStartX.current === null || items.length < 2) return;
+          const deltaX = (event.changedTouches[0]?.clientX ?? touchStartX.current) - touchStartX.current;
+          touchStartX.current = null;
+          if (Math.abs(deltaX) < 40) return;
+          go(deltaX < 0 ? 1 : -1);
+        }}
       >
         <AnimatePresence initial={false} custom={direction} mode="sync">
           {(() => {
@@ -313,6 +327,7 @@ const BannerDisplay: React.FC<{ display: GalleryDisplayRecord; sources: Source[]
 // Each album = one tab. photosPerRow controls columns.
 // ─────────────────────────────────────────────
 const TabsDisplay: React.FC<{ display: GalleryDisplayRecord; sources: Source[] }> = ({ display, sources }) => {
+  const isMobile = useIsMobileViewport();
   const [activeIdx, setActiveIdx] = useState(0);
   const [lightboxIdx, setLightboxIdx] = useState<number | null>(null);
   const autoplay = Boolean(display.behavior?.autoTabCycle);
@@ -321,8 +336,16 @@ const TabsDisplay: React.FC<{ display: GalleryDisplayRecord; sources: Source[] }
   // photosPerRow: how many photos appear per row (3, 4, 5, 6)
   const photosPerRow = Math.max(3, Math.min(6, Number(display.behavior?.columns) || 4));
   const maxItems = Math.min(40, Math.max(4, Number(display.behavior?.maxItems) || 16));
+  const mobileConfig = normalizeMobileLayout(
+    (display.behavior?.mobile as Record<string, unknown> | undefined) ?? display.behavior,
+    { mode: 'grid', columns: 3, rows: 3 },
+    [2, 3, 4],
+  );
   const initialItemBudget = Math.min(maxItems, 12);
-  const [visibleCount, setVisibleCount] = useState(initialItemBudget);
+  const effectiveItemBudget = isMobile
+    ? mobileItemBudget(mobileConfig.columns, mobileConfig.rows, maxItems)
+    : initialItemBudget;
+  const [visibleCount, setVisibleCount] = useState(effectiveItemBudget);
 
   // Each selected album = one tab. Multiple albums → add an 'All' tab too.
   const tabs = useMemo<{ label: string; items: PublicAlbumItem[] }[]>(() => {
@@ -346,10 +369,11 @@ const TabsDisplay: React.FC<{ display: GalleryDisplayRecord; sources: Source[] }
   const hasMoreItems = tabItems.length > visibleCount;
 
   useEffect(() => {
-    setVisibleCount(initialItemBudget);
-  }, [activeIdx, initialItemBudget]);
+    setVisibleCount(effectiveItemBudget);
+  }, [activeIdx, effectiveItemBudget]);
 
   const sectionRef = useRef<HTMLElement>(null);
+  const touchStartX = useRef<number | null>(null);
   const autoplayActive = useDisplayAutoplay(display, sectionRef);
 
   useEffect(() => {
@@ -412,16 +436,18 @@ const TabsDisplay: React.FC<{ display: GalleryDisplayRecord; sources: Source[] }
   };
 
   const tabsBarClass =
-    tabStyle === 'modern-underline' ? 'flex flex-wrap gap-0 border-b border-slate-200 mb-4' :
-    tabStyle === 'segmented'        ? 'flex flex-wrap gap-0.5 p-1 bg-slate-100 rounded-xl mb-4 w-fit' :
-                                      'flex flex-wrap gap-1.5 mb-4';
+    tabStyle === 'modern-underline' ? 'flex flex-nowrap sm:flex-wrap overflow-x-auto no-scrollbar gap-0 border-b border-slate-200 mb-3 sm:mb-4' :
+    tabStyle === 'segmented'        ? 'flex flex-nowrap sm:flex-wrap overflow-x-auto no-scrollbar gap-0.5 p-1 bg-slate-100 rounded-xl mb-3 sm:mb-4 max-w-full sm:w-fit' :
+                                      'flex flex-nowrap sm:flex-wrap overflow-x-auto no-scrollbar gap-1.5 mb-3 sm:mb-4 pb-0.5';
 
-  // Grid columns — compact uniform thumbnails, all the same small size
+  // Grid columns — mobile respects mobileConfig.columns, desktop respects photosPerRow
+  const mobColsClass = mobileGridColsClass(mobileConfig.columns);
   const gridCols =
-    photosPerRow <= 3 ? 'grid-cols-3 sm:grid-cols-4 md:grid-cols-5' :
-    photosPerRow === 5 ? 'grid-cols-4 sm:grid-cols-5 md:grid-cols-6' :
-    photosPerRow >= 6 ? 'grid-cols-5 sm:grid-cols-6 md:grid-cols-7' :
-                        'grid-cols-4 sm:grid-cols-5 md:grid-cols-6'; // 4 = default
+    photosPerRow <= 3 ? `${mobColsClass} sm:grid-cols-4 md:grid-cols-5` :
+    photosPerRow === 5 ? `${mobColsClass} sm:grid-cols-5 md:grid-cols-6` :
+    photosPerRow >= 6 ? `${mobColsClass} sm:grid-cols-6 md:grid-cols-7` :
+                        `${mobColsClass} sm:grid-cols-5 md:grid-cols-6`; // 4 = default
+  const useMobileSlider = isMobile && mobileConfig.mode === 'slider' && tabItems.length > 1;
 
   return (
     <>
@@ -442,8 +468,35 @@ const TabsDisplay: React.FC<{ display: GalleryDisplayRecord; sources: Source[] }
           {tabs.map((tab, idx) => renderTab(tab.label, idx))}
         </div>
 
-        {/* Compact uniform photo grid — all photos same small size */}
+        {/* Compact uniform photo grid or mobile swipe carousel */}
         <AnimatePresence mode="wait">
+          {useMobileSlider ? (
+            <motion.div
+              key={`slider-${activeIdx}`}
+              initial={{ opacity: 0, y: 6 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -4 }}
+              transition={{ duration: 0.25, ease: [0.16, 1, 0.3, 1] }}
+            >
+              <MobileSwipeCarousel columns={mobileConfig.columns} gapClass="gap-1.5" ariaLabel={display.name}>
+                {tabItems.map((item, i) => (
+                  <div
+                    key={`${activeIdx}-${item.id}-${i}`}
+                    className="relative aspect-square overflow-hidden rounded-lg bg-slate-100 group cursor-pointer"
+                    onClick={() => setLightboxIdx(i)}
+                  >
+                    <img
+                      src={item.thumbnailUrl || item.url}
+                      alt={item.altOverride || item.caption || ''}
+                      loading={i < 4 ? 'eager' : 'lazy'}
+                      className="w-full h-full object-cover"
+                      onError={(e) => { (e.target as HTMLImageElement).style.opacity = '0'; }}
+                    />
+                  </div>
+                ))}
+              </MobileSwipeCarousel>
+            </motion.div>
+          ) : (
           <motion.div
             key={activeIdx}
             initial={{ opacity: 0, y: 6 }}
@@ -497,8 +550,9 @@ const TabsDisplay: React.FC<{ display: GalleryDisplayRecord; sources: Source[] }
               </div>
             ))}
           </motion.div>
+          )}
         </AnimatePresence>
-        {hasMoreItems && (
+        {!useMobileSlider && hasMoreItems && (
           <div className="mt-4 flex justify-center">
             <button
               type="button"
@@ -524,19 +578,28 @@ const TabsDisplay: React.FC<{ display: GalleryDisplayRecord; sources: Source[] }
 // GRID DISPLAY — compact multi-col with load more
 // ─────────────────────────────────────────────
 const GridDisplay: React.FC<{ display: GalleryDisplayRecord; sources: Source[] }> = ({ display, sources }) => {
+  const isMobile = useIsMobileViewport();
   const layout = String(display.behavior?.layout || 'bento');
   const columns = Number(display.behavior?.columns) || 4;
   const maxItems = Math.min(60, Math.max(4, Number(display.behavior?.maxItems) || 12));
   const aspect = String(display.behavior?.aspect || 'square');
+  const mobileConfig = normalizeMobileLayout(
+    (display.behavior?.mobile as Record<string, unknown> | undefined) ?? display.behavior,
+    { mode: 'grid', columns: 2, rows: 3 },
+    [2, 3, 4],
+  );
   const initialItemBudget = Math.min(maxItems, 12);
-  const [visibleCount, setVisibleCount] = useState(initialItemBudget);
+  const effectiveItemBudget = isMobile
+    ? mobileItemBudget(mobileConfig.columns, mobileConfig.rows, maxItems)
+    : initialItemBudget;
+  const [visibleCount, setVisibleCount] = useState(effectiveItemBudget);
   const [lightboxIdx, setLightboxIdx] = useState<number | null>(null);
 
   const allItems = useMemo(() => sources.flatMap(s => s.items).filter(i => i.url), [sources]);
 
   useEffect(() => {
-    setVisibleCount(initialItemBudget);
-  }, [display.id, initialItemBudget]);
+    setVisibleCount(effectiveItemBudget);
+  }, [display.id, effectiveItemBudget]);
 
   if (!allItems.length) return null;
 
@@ -546,15 +609,17 @@ const GridDisplay: React.FC<{ display: GalleryDisplayRecord; sources: Source[] }
     aspect === 'wide'      ? 'aspect-[16/9]' :
                              'aspect-square';
 
+  const gridMobColsClass = mobileGridColsClass(mobileConfig.columns);
   const gridColsClass =
-    columns <= 3 ? 'grid-cols-3 sm:grid-cols-4 md:grid-cols-6' :
-    columns === 5 ? 'grid-cols-4 sm:grid-cols-5 md:grid-cols-8' :
-    columns >= 6  ? 'grid-cols-4 sm:grid-cols-6 md:grid-cols-10' :
-                   'grid-cols-3 sm:grid-cols-4 md:grid-cols-6';
+    columns <= 3 ? `${gridMobColsClass} sm:grid-cols-4 md:grid-cols-6` :
+    columns === 5 ? `${gridMobColsClass} sm:grid-cols-5 md:grid-cols-8` :
+    columns >= 6  ? `${gridMobColsClass} sm:grid-cols-6 md:grid-cols-10` :
+                   `${gridMobColsClass} sm:grid-cols-4 md:grid-cols-6`;
 
   const eligibleItems = allItems.slice(0, maxItems);
+  const useMobileSlider = isMobile && mobileConfig.mode === 'slider' && eligibleItems.length > 1;
   const displayedItems = eligibleItems.slice(0, visibleCount);
-  const hasMore = eligibleItems.length > visibleCount;
+  const hasMore = !useMobileSlider && eligibleItems.length > visibleCount;
 
   // Bento: certain items span 2 cols/rows for visual variety
   const getBentoClass = (i: number): string => {
@@ -608,9 +673,18 @@ const GridDisplay: React.FC<{ display: GalleryDisplayRecord; sources: Source[] }
           <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">{allItems.length} photos</span>
         </div>
 
+        {/* Mobile Swipe Slider Mode */}
+        {useMobileSlider ? (
+          <MobileSwipeCarousel columns={mobileConfig.columns} gapClass="gap-1.5" ariaLabel={display.name}>
+            {eligibleItems.map((item, i) =>
+              renderCell(item, i, `relative ${aspectClass} overflow-hidden rounded-lg bg-slate-100 group cursor-pointer`)
+            )}
+          </MobileSwipeCarousel>
+        ) : (
+        <>
         {/* Bento layout */}
         {layout === 'bento' && (
-          <div className={`grid ${gridColsClass} gap-1`}>
+          <div className={`grid ${gridColsClass} gap-1.5 sm:gap-1`}>
             {displayedItems.map((item, i) => renderCell(item, i, getBentoClass(i)))}
           </div>
         )}
@@ -618,12 +692,12 @@ const GridDisplay: React.FC<{ display: GalleryDisplayRecord; sources: Source[] }
         {/* Masonry layout */}
         {layout === 'masonry' && (
           <div
-            style={{ columnCount: Math.min(columns, 6), columnGap: '4px' }}
+            style={{ columnCount: isMobile ? mobileConfig.columns : Math.min(columns, 6), columnGap: '6px' }}
           >
             {displayedItems.map((item, i) => (
               <div
                 key={`${item.id}-${i}`}
-                className="break-inside-avoid mb-1 relative group cursor-pointer overflow-hidden rounded-lg bg-slate-100"
+                className="break-inside-avoid mb-1.5 relative group cursor-pointer overflow-hidden rounded-lg bg-slate-100"
                 onClick={() => setLightboxIdx(i)}
               >
                 <img
@@ -651,11 +725,13 @@ const GridDisplay: React.FC<{ display: GalleryDisplayRecord; sources: Source[] }
 
         {/* Uniform columns layout */}
         {(layout === 'columns' || (layout !== 'bento' && layout !== 'masonry')) && (
-          <div className={`grid ${gridColsClass} gap-1`}>
+          <div className={`grid ${gridColsClass} gap-1.5 sm:gap-1`}>
             {displayedItems.map((item, i) =>
               renderCell(item, i, `relative ${aspectClass} overflow-hidden rounded-lg bg-slate-100 group cursor-pointer`)
             )}
           </div>
+        )}
+        </>
         )}
 
         {/* Load more */}
@@ -1065,42 +1141,60 @@ const ModernPlaylistView: React.FC<{
 
 const CinematicGridView: React.FC<{
   items: PublicAlbumItem[];
+  mobileLayout?: MobileLayoutConfig;
   setActiveVideo: (url: string | null) => void;
-}> = ({ items, setActiveVideo }) => {
-  return (
-    <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-6">
-      {items.map((item, idx) => {
+}> = ({ items, mobileLayout, setActiveVideo }) => {
+  const isMobile = useIsMobileViewport();
+  const mobile = normalizeMobileLayout(mobileLayout, { mode: 'slider', columns: 2, rows: 1 }, [1, 2]);
+  const useMobileSlider = isMobile && mobile.mode === 'slider' && items.length > 1;
+  const visibleItems = isMobile && !useMobileSlider
+    ? items.slice(0, mobileItemBudget(mobile.columns, mobile.rows, items.length))
+    : items;
+
+  const renderCard = (item: PublicAlbumItem, idx: number) => {
         const itemUrl = item.url || item.externalUrl || '';
         const thumb = getVideoThumbnail(itemUrl);
         return (
           <article 
             key={item.id || idx}
             onClick={() => setActiveVideo(itemUrl)}
-            className="group cursor-pointer bg-white rounded-3xl border border-slate-200/60 p-3 shadow-[0_10px_30px_rgba(0,0,0,0.03)] hover:shadow-[0_20px_50px_rgba(0,0,0,0.1)] hover:-translate-y-1.5 transition-all duration-500 overflow-hidden flex flex-col h-full text-left"
+            className="group cursor-pointer bg-white rounded-2xl sm:rounded-3xl border border-slate-200/60 p-2 sm:p-3 shadow-[0_10px_30px_rgba(0,0,0,0.03)] hover:shadow-[0_20px_50px_rgba(0,0,0,0.1)] hover:-translate-y-1.5 transition-all duration-500 overflow-hidden flex flex-col h-full text-left"
           >
-            <div className="relative aspect-video w-full rounded-2xl overflow-hidden shadow-inner bg-slate-100">
+            <div className="relative aspect-video w-full rounded-xl sm:rounded-2xl overflow-hidden shadow-inner bg-slate-100">
               <img src={thumb} alt={item.caption} className="w-full h-full object-cover transition-transform duration-700 group-hover:scale-105" />
               <div className="absolute inset-0 bg-black/10 group-hover:bg-black/35 transition-colors duration-300 flex items-center justify-center">
-                <div className="w-12 h-12 rounded-full bg-orange-500/90 text-white flex items-center justify-center shadow-2xl transform transition-all duration-300 group-hover:scale-110 group-hover:bg-orange-600">
-                  <Play size={18} className="fill-current ml-0.5 text-white" />
+                <div className="w-9 h-9 sm:w-12 sm:h-12 rounded-full bg-orange-500/90 text-white flex items-center justify-center shadow-2xl transform transition-all duration-300 group-hover:scale-110 group-hover:bg-orange-600">
+                  <Play size={15} className="fill-current ml-0.5 text-white" />
                 </div>
               </div>
             </div>
-            <div className="mt-4 px-1 flex-1 flex flex-col justify-between">
+            <div className="mt-2.5 sm:mt-4 px-0.5 sm:px-1 flex-1 flex flex-col justify-between">
               <div>
-                <h3 className="text-sm font-bold text-slate-800 line-clamp-2 group-hover:text-orange-600 transition-colors leading-snug">
+                <h3 className="text-xs sm:text-sm font-bold text-slate-800 line-clamp-2 group-hover:text-orange-600 transition-colors leading-snug">
                   {item.caption || `Video Highlight #${idx + 1}`}
                 </h3>
-                <p className="text-[11px] text-slate-400 mt-1.5 line-clamp-2 font-normal leading-relaxed">{item.altOverride || 'Click to play this community highlight in high-quality theater mode.'}</p>
+                <p className="hidden sm:line-clamp-2 text-[11px] text-slate-400 mt-1.5 font-normal leading-relaxed">{item.altOverride || 'Click to play this community highlight in high-quality theater mode.'}</p>
               </div>
-              <div className="border-t border-slate-100 mt-4 pt-3 flex items-center justify-between text-[10px] font-bold text-slate-400 uppercase tracking-wider">
-                <span>Lightbox play</span>
-                <Maximize2 size={12} className="text-slate-300" />
+              <div className="border-t border-slate-100 mt-2.5 sm:mt-4 pt-2 sm:pt-3 flex items-center justify-between text-[9px] sm:text-[10px] font-bold text-slate-400 uppercase tracking-wider">
+                <span>Play</span>
+                <Maximize2 size={11} className="text-slate-300" />
               </div>
             </div>
           </article>
         );
-      })}
+  };
+
+  if (useMobileSlider) {
+    return (
+      <MobileSwipeCarousel columns={mobile.columns} gapClass="gap-2.5" ariaLabel="Videos">
+        {items.map((item, idx) => renderCard(item, idx))}
+      </MobileSwipeCarousel>
+    );
+  }
+
+  return (
+    <div className={`grid ${mobileGridColsClass(mobile.columns)} sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-2.5 sm:gap-6`}>
+      {visibleItems.map((item, idx) => renderCard(item, idx))}
     </div>
   );
 };
@@ -1299,7 +1393,11 @@ const VideoGalleryDisplay: React.FC<{ display: GalleryDisplayRecord; sources: So
         <ModernPlaylistView items={items} activeVideo={activeVideo} setActiveVideo={setActiveVideo} defaultVideoUrl={defaultVideoUrl} />
       )}
       {videoStyle === 'cinematic-grid' && (
-        <CinematicGridView items={items} setActiveVideo={setActiveVideo} />
+        <CinematicGridView
+          items={items}
+          mobileLayout={normalizeMobileLayout((display.behavior?.mobile as Record<string, unknown> | undefined) ?? display.behavior, { mode: 'slider', columns: 2, rows: 1 }, [1, 2])}
+          setActiveVideo={setActiveVideo}
+        />
       )}
       {videoStyle === 'horizontal-reel' && (
         <HorizontalReelView items={items} setActiveVideo={setActiveVideo} />
@@ -1338,10 +1436,16 @@ const VideoGalleryDisplay: React.FC<{ display: GalleryDisplayRecord; sources: So
 };
 
 const SocialMagicDisplay: React.FC<{ display: GalleryDisplayRecord }> = ({ display }) => {
+  const isMobile = useIsMobileViewport();
   const links = (display.behavior?.links as any[]) || [];
   const maxItems = (display.behavior?.maxItems as number) || 4;
   const pcCols = (display.behavior?.pcCols as number) || 4;
-  const mobCols = (display.behavior?.mobCols as number) || 2;
+  const mobileConfig = normalizeMobileLayout(
+    (display.behavior?.mobile as Record<string, unknown> | undefined) ?? display.behavior,
+    { mode: 'grid', columns: ((display.behavior?.mobCols as number) === 1 ? 1 : 2), rows: 1 },
+    [1, 2],
+  );
+  const mobCols = mobileConfig.columns;
   const autoSlide = display.behavior?.autoSlide !== false;
   const slideInterval = Math.max(2, Number(display.behavior?.slideInterval) || 5) * 1000;
   const slideAnimationSetting = String(display.behavior?.slideAnimation || 'smart-animated');
@@ -1360,12 +1464,17 @@ const SocialMagicDisplay: React.FC<{ display: GalleryDisplayRecord }> = ({ displ
 
   useEffect(() => {
     const updateColumns = () => {
-      setItemsPerPage(window.innerWidth < 768 ? Math.max(1, mobCols) : Math.max(1, pcCols));
+      if (window.innerWidth < 768) {
+        const mobPageCount = mobileConfig.rows === 0 ? Math.max(1, displayedLinks.length) : Math.max(1, mobCols * mobileConfig.rows);
+        setItemsPerPage(mobPageCount);
+      } else {
+        setItemsPerPage(Math.max(1, pcCols));
+      }
     };
     updateColumns();
     window.addEventListener('resize', updateColumns);
     return () => window.removeEventListener('resize', updateColumns);
-  }, [mobCols, pcCols]);
+  }, [mobCols, pcCols, mobileConfig.rows, displayedLinks.length]);
 
   useEffect(() => {
     setPageStart(0);
@@ -1443,54 +1552,8 @@ const SocialMagicDisplay: React.FC<{ display: GalleryDisplayRecord }> = ({ displ
     },
   }[selectedAnimation];
   
-  return (
-    <div ref={sectionRef} className="w-full py-6">
-      <div className="mb-8 text-center">
-        <h2 className="text-3xl font-black text-slate-900">{display.name}</h2>
-        <div className="mt-3 mx-auto h-1 w-20 bg-orange-500 rounded-full"></div>
-      </div>
-      
-      {displayedLinks.length === 0 ? (
-        <div className="text-center text-slate-400 py-10 border-2 border-dashed border-slate-200 rounded-2xl">
-          No items added to {display.name} yet.
-        </div>
-      ) : (
-        <div
-          className="relative"
-          onMouseEnter={() => setIsHovered(true)}
-          onMouseLeave={() => setIsHovered(false)}
-        >
-          {canRotate && (
-            <>
-              <button
-                type="button"
-                onClick={() => move(-1)}
-                className="absolute -left-2 top-1/2 z-20 grid h-10 w-10 -translate-y-1/2 place-items-center rounded-full border border-slate-200 bg-white/95 text-slate-800 shadow-lg transition hover:scale-105 hover:bg-white"
-                aria-label="Previous videos"
-              >
-                <ChevronLeft size={20} />
-              </button>
-              <button
-                type="button"
-                onClick={() => move(1)}
-                className="absolute -right-2 top-1/2 z-20 grid h-10 w-10 -translate-y-1/2 place-items-center rounded-full border border-slate-200 bg-white/95 text-slate-800 shadow-lg transition hover:scale-105 hover:bg-white"
-                aria-label="Next videos"
-              >
-                <ChevronRight size={20} />
-              </button>
-            </>
-          )}
-          <AnimatePresence initial={false} mode="wait">
-          <motion.div
-            key={`${pageStart}-${itemsPerPage}-${selectedAnimation}`}
-            initial={groupMotion.initial}
-            animate={groupMotion.animate}
-            exit={groupMotion.exit}
-            transition={transition}
-            className="grid justify-center justify-items-center gap-x-5 gap-y-6 px-7"
-            style={{ gridTemplateColumns: `repeat(${Math.max(1, visibleLinks.length)}, minmax(0, 1fr))`, transformPerspective: 1000 }}
-          >
-          {visibleLinks.map((link, index) => {
+  const useMobileSlider = isMobile && mobileConfig.mode === 'slider' && displayedLinks.length > 1;
+  const renderReelCard = (link: any, index: number, isCarouselItem = false) => {
             const platform = resolveSocialPlatform(link.url || '', platformTheme);
             const platformVisual = getPlatformVisual(platform);
             const meta = metadata[link.url] || {};
@@ -1504,11 +1567,11 @@ const SocialMagicDisplay: React.FC<{ display: GalleryDisplayRecord }> = ({ displ
             <motion.article
               key={link.id || `${link.url}-${index}`}
               className="group w-full max-w-[325px] text-left"
-              initial={selectedAnimation === 'cascade-flow' ? { opacity: 0, y: 22, scale: 0.96 } : undefined}
-              animate={selectedAnimation === 'cascade-flow' ? { opacity: 1, y: 0, scale: 1 } : undefined}
-              transition={selectedAnimation === 'cascade-flow' ? { ...transition, delay: index * 0.08 } : undefined}
+              initial={!isCarouselItem && selectedAnimation === 'cascade-flow' ? { opacity: 0, y: 22, scale: 0.96 } : undefined}
+              animate={!isCarouselItem && selectedAnimation === 'cascade-flow' ? { opacity: 1, y: 0, scale: 1 } : undefined}
+              transition={!isCarouselItem && selectedAnimation === 'cascade-flow' ? { ...transition, delay: index * 0.08 } : undefined}
             >
-              <div className="overflow-hidden rounded-[22px] bg-slate-900 shadow-[0_18px_45px_-20px_rgba(15,23,42,0.5)] ring-1 ring-slate-900/10 transition-all duration-300 group-hover:-translate-y-1.5 group-hover:shadow-[0_28px_65px_-24px_rgba(15,23,42,0.6)]">
+              <div className="overflow-hidden rounded-2xl sm:rounded-[22px] bg-slate-900 shadow-[0_18px_45px_-20px_rgba(15,23,42,0.5)] ring-1 ring-slate-900/10 transition-all duration-300 group-hover:-translate-y-1.5 group-hover:shadow-[0_28px_65px_-24px_rgba(15,23,42,0.6)]">
                 <div className="relative aspect-[2/3] w-full overflow-hidden bg-slate-950">
                   {isPlaying ? (
                     <iframe
@@ -1539,7 +1602,7 @@ const SocialMagicDisplay: React.FC<{ display: GalleryDisplayRecord }> = ({ displ
                       <div className="absolute inset-0 bg-gradient-to-t from-black/55 via-black/10 to-transparent transition group-hover:from-black/70" />
                       <div className="absolute inset-0 grid place-items-center opacity-95 transition group-hover:opacity-100">
                         <span
-                          className={`grid h-12 min-w-14 place-items-center rounded-2xl px-2.5 shadow-[0_14px_32px_rgba(0,0,0,0.35)] ring-1 ${platformVisual.ring} ${platformVisual.buttonClass} transition duration-300 group-hover:scale-110`}
+                          className={`grid h-10 min-w-12 sm:h-12 sm:min-w-14 place-items-center rounded-xl sm:rounded-2xl px-2 sm:px-2.5 shadow-[0_14px_32px_rgba(0,0,0,0.35)] ring-1 ${platformVisual.ring} ${platformVisual.buttonClass} transition duration-300 group-hover:scale-110`}
                           title={`${platformVisual.label} video`}
                         >
                           {platformVisual.icon}
@@ -1549,16 +1612,16 @@ const SocialMagicDisplay: React.FC<{ display: GalleryDisplayRecord }> = ({ displ
                   )}
                 </div>
               </div>
-              <div className="mt-3 rounded-2xl bg-white p-3.5 border border-slate-100 shadow-[0_8px_24px_-6px_rgba(15,23,42,0.08)] ring-1 ring-slate-900/[0.04] transition-all duration-300 group-hover:shadow-[0_14px_30px_-6px_rgba(15,23,42,0.14)] group-hover:border-orange-200/80 group-hover:-translate-y-0.5">
-                <div className="flex items-start gap-2.5">
-                  <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-orange-50 text-orange-600 transition-colors group-hover:bg-orange-500 group-hover:text-white">
-                    <Play size={10} className="ml-0.5 fill-current" />
+              <div className="mt-2 sm:mt-3 rounded-xl sm:rounded-2xl bg-white p-2.5 sm:p-3.5 border border-slate-100 shadow-[0_8px_24px_-6px_rgba(15,23,42,0.08)] ring-1 ring-slate-900/[0.04] transition-all duration-300 group-hover:shadow-[0_14px_30px_-6px_rgba(15,23,42,0.14)] group-hover:border-orange-200/80 group-hover:-translate-y-0.5">
+                <div className="flex items-start gap-2 sm:gap-2.5">
+                  <span className="mt-0.5 flex h-4 w-4 sm:h-5 sm:w-5 shrink-0 items-center justify-center rounded-full bg-orange-50 text-orange-600 transition-colors group-hover:bg-orange-500 group-hover:text-white">
+                    <Play size={9} className="ml-0.5 fill-current" />
                   </span>
                   <div className="min-w-0 flex-1">
-                    <h3 className="line-clamp-2 text-[13px] font-bold leading-snug text-slate-800 transition-colors group-hover:text-orange-600 sm:text-sm">
+                    <h3 className="line-clamp-2 text-[11.5px] sm:text-sm font-bold leading-snug text-slate-800 transition-colors group-hover:text-orange-600">
                       {title}
                     </h3>
-                    <div className="mt-1.5 flex items-center gap-1.5 text-[10px] font-semibold text-slate-400">
+                    <div className="mt-1 sm:mt-1.5 flex items-center gap-1.5 text-[9px] sm:text-[10px] font-semibold text-slate-400">
                       <span className="inline-block h-1.5 w-1.5 rounded-full bg-orange-500 animate-pulse" />
                       <span>{platform} Reel</span>
                     </div>
@@ -1566,11 +1629,67 @@ const SocialMagicDisplay: React.FC<{ display: GalleryDisplayRecord }> = ({ displ
                 </div>
               </div>
             </motion.article>
-          );})}
+            );
+  };
+
+  return (
+    <div ref={sectionRef} className="w-full py-4 sm:py-6">
+      <div className="mb-5 sm:mb-8 text-center px-3">
+        <h2 className="text-xl sm:text-3xl font-black text-slate-900">{display.name}</h2>
+        <div className="mt-2 sm:mt-3 mx-auto h-1 w-16 sm:w-20 bg-orange-500 rounded-full"></div>
+      </div>
+      
+      {displayedLinks.length === 0 ? (
+        <div className="text-center text-slate-400 py-10 border-2 border-dashed border-slate-200 rounded-2xl">
+          No items added to {display.name} yet.
+        </div>
+      ) : useMobileSlider ? (
+        <div className="px-2">
+          <MobileSwipeCarousel columns={mobCols} gapClass="gap-2.5" ariaLabel={display.name}>
+            {displayedLinks.map((link, index) => renderReelCard(link, index, true))}
+          </MobileSwipeCarousel>
+        </div>
+      ) : (
+        <div
+          className="relative"
+          onMouseEnter={() => setIsHovered(true)}
+          onMouseLeave={() => setIsHovered(false)}
+        >
+          {canRotate && (
+            <>
+              <button
+                type="button"
+                onClick={() => move(-1)}
+                className="absolute -left-1 sm:-left-2 top-1/2 z-20 grid h-8 w-8 sm:h-10 sm:w-10 -translate-y-1/2 place-items-center rounded-full border border-slate-200 bg-white/95 text-slate-800 shadow-lg transition hover:scale-105 hover:bg-white"
+                aria-label="Previous videos"
+              >
+                <ChevronLeft size={18} />
+              </button>
+              <button
+                type="button"
+                onClick={() => move(1)}
+                className="absolute -right-1 sm:-right-2 top-1/2 z-20 grid h-8 w-8 sm:h-10 sm:w-10 -translate-y-1/2 place-items-center rounded-full border border-slate-200 bg-white/95 text-slate-800 shadow-lg transition hover:scale-105 hover:bg-white"
+                aria-label="Next videos"
+              >
+                <ChevronRight size={18} />
+              </button>
+            </>
+          )}
+          <AnimatePresence initial={false} mode="wait">
+          <motion.div
+            key={`${pageStart}-${itemsPerPage}-${selectedAnimation}`}
+            initial={groupMotion.initial}
+            animate={groupMotion.animate}
+            exit={groupMotion.exit}
+            transition={transition}
+            className="grid justify-center justify-items-center gap-x-2.5 gap-y-3.5 px-2 sm:gap-x-5 sm:gap-y-6 sm:px-7"
+            style={{ gridTemplateColumns: `repeat(${Math.max(1, isMobile ? mobCols : visibleLinks.length)}, minmax(0, 1fr))`, transformPerspective: 1000 }}
+          >
+          {visibleLinks.map((link, index) => renderReelCard(link, index, false))}
           </motion.div>
           </AnimatePresence>
           {canRotate && (
-            <div className="mt-5 flex justify-center gap-1.5">
+            <div className="mt-4 sm:mt-5 flex justify-center gap-1.5">
               {Array.from({ length: Math.ceil(displayedLinks.length / itemsPerPage) }, (_item, index) => {
                 const isActive = Math.floor(pageStart / itemsPerPage) === index;
                 return (

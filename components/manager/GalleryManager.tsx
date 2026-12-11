@@ -3,6 +3,7 @@ import { useQuery } from '@tanstack/react-query';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { AlertCircle, Plus } from 'lucide-react';
 import type { AlbumMediaType, DisplayKind, DisplayLoadStrategy, DisplayPlacement, GalleryDisplayRecord, ResolvedDisplaySource } from '../../domain/media';
+import { normalizeMobileLayout, type MobileLayoutConfig } from '../../domain/mobileLayout';
 import { galleryRepository } from '../../services/galleryRepository';
 import { mediaService, type MediaFile, type MediaFolder } from '../../services/mediaService';
 import { SocialMagicBuilder } from './SocialMagicBuilder';
@@ -92,6 +93,15 @@ export const GalleryManager: React.FC<Props> = ({ notify }) => {
   const [bannerStyle, setBannerStyle] = useState<string>('classic');
   const [displayLimit, setDisplayLimit] = useState<number>(12);
   const [videoStyle, setVideoStyle] = useState<string>('modern-playlist');
+  const [mobileLayout, setMobileLayout] = useState<MobileLayoutConfig>({ mode: 'slider', columns: 2, rows: 1 });
+
+  const defaultMobileForTab = (kind: DisplayKind): MobileLayoutConfig => {
+    if (kind === 'slider') return { mode: 'slider', columns: 2, rows: 1 };
+    if (kind === 'tabs') return { mode: 'grid', columns: 3, rows: 3 };
+    if (kind === 'grid') return { mode: 'grid', columns: 2, rows: 3 };
+    if (kind === 'video_gallery') return { mode: 'slider', columns: 2, rows: 1 };
+    return { mode: 'grid', columns: 2, rows: 2 };
+  };
 
   // Picker Modal State
 
@@ -219,6 +229,10 @@ export const GalleryManager: React.FC<Props> = ({ notify }) => {
       if (displayTab === 'slider') {
         behavior.columns = sliderColumns;
         behavior.designStyle = sliderStyle;
+        behavior.mobile = mobileLayout;
+        behavior.mobileLayout = mobileLayout.mode;
+        behavior.mobileColumns = mobileLayout.columns;
+        behavior.mobileRows = mobileLayout.rows;
       } else if (displayTab === 'wide_slider') {
         behavior.designStyle = wideDesignStyle;
         behavior.transitionEffect = wideTransition;
@@ -237,6 +251,10 @@ export const GalleryManager: React.FC<Props> = ({ notify }) => {
         behavior.autoTabCycle = tabsAutoplay;
         behavior.autoplayInterval = tabsAutoInterval;
         behavior.maxItems = displayLimit;
+        behavior.mobile = mobileLayout;
+        behavior.mobileLayout = mobileLayout.mode;
+        behavior.mobileColumns = mobileLayout.columns;
+        behavior.mobileRows = mobileLayout.rows;
         behavior.tabSources = tabSources.map(tab => ({
           id: tab.id,
           label: tab.label.trim() || 'Untitled tab',
@@ -249,9 +267,17 @@ export const GalleryManager: React.FC<Props> = ({ notify }) => {
         behavior.aspect = gridAspect;
         behavior.layout = gridLayout;
         behavior.maxItems = displayLimit;
+        behavior.mobile = mobileLayout;
+        behavior.mobileLayout = mobileLayout.mode;
+        behavior.mobileColumns = mobileLayout.columns;
+        behavior.mobileRows = mobileLayout.rows;
       } else if (displayTab === 'video_gallery') {
         behavior.videoStyle = videoStyle;
         behavior.maxItems = displayLimit;
+        behavior.mobile = mobileLayout;
+        behavior.mobileLayout = mobileLayout.mode;
+        behavior.mobileColumns = mobileLayout.columns;
+        behavior.mobileRows = mobileLayout.rows;
         behavior.tabSources = tabSources.map(tab => ({
           id: tab.id,
           label: tab.label.trim() || 'Untitled tab',
@@ -399,6 +425,11 @@ export const GalleryManager: React.FC<Props> = ({ notify }) => {
                             setDisplayAutoplay(display.behavior?.autoplay !== false);
                             setFocalPoints((display.behavior?.focalPoints as Record<string, { x: number; y: number }>) || {});
                             if (display.behavior) {
+                              setMobileLayout(normalizeMobileLayout(
+                                (display.behavior.mobile as Record<string, unknown> | undefined) ?? display.behavior,
+                                defaultMobileForTab(display.kind),
+                                display.kind === 'tabs' || display.kind === 'grid' ? [2, 3, 4] : [1, 2, 3],
+                              ));
                               if (display.kind === 'slider') {
                                 setSliderStyle(String(display.behavior.designStyle || 'classic'));
                                 setSliderColumns(Number(display.behavior.columns || 6));
@@ -470,7 +501,7 @@ export const GalleryManager: React.FC<Props> = ({ notify }) => {
                 </h2>
               </div>
               {!showDisplayForm && (
-                <button onClick={() => { setShowDisplayForm(true); setEditingDisplayId(null); setDisplayName(''); setDisplayAlbums([]); setDisplayFiles([]); setTabSources([]); setSelectedTabId(''); setEditingTabId(''); setShowSelectedTabMedia(false); selectDisplayFolder('all'); setMediaVisibleLimit(30); setSelectedPreviewLimit(10); setDisplayUrls([]); setMainVideoUrls([]); setFeaturedVideoUrls([]); setDirectSourceLabel('Featured gallery'); setFocalPoints({}); setDisplayPlacement(defaultPlacement[displayTab]); setDisplayPublished(true); setDisplayLoadStrategy(displayTab === 'wide_slider' ? 'eager' : 'viewport'); setDisplayAutoplay(true); setWideDesignStyle('classic'); setWideTransition('slide'); setWideSpeed(5000); setWideWidth(870); setWideHeight(260); setWideFocalPoint('center'); }} className="flex items-center gap-2 rounded-xl bg-orange-600 px-4 py-2 text-xs font-black text-white shadow-sm shadow-orange-200 transition-all hover:-translate-y-0.5 hover:bg-orange-700 hover:shadow-md">
+                <button onClick={() => { setShowDisplayForm(true); setEditingDisplayId(null); setDisplayName(''); setDisplayAlbums([]); setDisplayFiles([]); setTabSources([]); setSelectedTabId(''); setEditingTabId(''); setShowSelectedTabMedia(false); selectDisplayFolder('all'); setMediaVisibleLimit(30); setSelectedPreviewLimit(10); setDisplayUrls([]); setMainVideoUrls([]); setFeaturedVideoUrls([]); setDirectSourceLabel('Featured gallery'); setFocalPoints({}); setDisplayPlacement(defaultPlacement[displayTab]); setDisplayPublished(true); setDisplayLoadStrategy(displayTab === 'wide_slider' ? 'eager' : 'viewport'); setDisplayAutoplay(true); setWideDesignStyle('classic'); setWideTransition('slide'); setWideSpeed(5000); setWideWidth(870); setWideHeight(260); setWideFocalPoint('center'); setMobileLayout(defaultMobileForTab(displayTab)); }} className="flex items-center gap-2 rounded-xl bg-orange-600 px-4 py-2 text-xs font-black text-white shadow-sm shadow-orange-200 transition-all hover:-translate-y-0.5 hover:bg-orange-700 hover:shadow-md">
                   <Plus size={16} /> Create New
                 </button>
               )}
@@ -500,6 +531,7 @@ export const GalleryManager: React.FC<Props> = ({ notify }) => {
                     gridAspect={gridAspect} setGridAspect={setGridAspect}
                     videoStyle={videoStyle} setVideoStyle={setVideoStyle}
                     displayLimit={displayLimit} setDisplayLimit={setDisplayLimit}
+                    mobileLayout={mobileLayout} setMobileLayout={setMobileLayout}
                   />
                 </div>
 

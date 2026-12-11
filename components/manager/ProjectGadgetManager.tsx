@@ -3,6 +3,7 @@ import { ArrowDown, ArrowLeft, ArrowUp, Copy, Edit3, Image as ImageIcon, Layers,
 import { Page } from '../../types';
 import {
   createProjectGadgetConfig,
+  DEFAULT_PROJECT_MOBILE_LAYOUT,
   type ProjectDetailColumnKind,
   type ProjectDetailColumns,
   type ProjectGadgetCard,
@@ -11,6 +12,8 @@ import {
   type ProjectGadgetDesignStyle,
   type ProjectGadgetSourceMode,
 } from '../../domain/projectGadgets';
+import { formatMobileLayoutBadge, normalizeMobileLayout } from '../../domain/mobileLayout';
+import { MobileLayoutControls } from './ui/MobileLayoutControls';
 import type { ProjectRecord } from '../../domain/projects';
 import { projectGadgetService } from '../../services/projectGadgetService';
 import { projectRepository } from '../../services/projectRepository';
@@ -250,9 +253,14 @@ export const ProjectGadgetManager: React.FC<Props> = ({ notify }) => {
                           {item.status === 'active' ? 'Active' : 'Inactive'}
                         </span>
                       </div>
-                      <span className="rounded-lg bg-orange-50 px-2 py-0.5 text-[10px] font-black text-orange-700">
-                        {item.columns} Columns
-                      </span>
+                      <div className="flex flex-wrap items-center gap-1">
+                        <span className="rounded-lg bg-orange-50 px-2 py-0.5 text-[10px] font-black text-orange-700">
+                          PC: {item.columns} Cols
+                        </span>
+                        <span className="rounded-lg bg-slate-100 px-2 py-0.5 text-[10px] font-bold text-slate-600">
+                          {formatMobileLayoutBadge(normalizeMobileLayout(item.mobile, DEFAULT_PROJECT_MOBILE_LAYOUT, [1, 2]))}
+                        </span>
+                      </div>
                     </div>
 
                     <h4 className="mt-2.5 text-base font-black text-slate-900">{item.name}</h4>
@@ -389,6 +397,15 @@ export const ProjectGadgetManager: React.FC<Props> = ({ notify }) => {
           </label>
         </div>
       </div>
+
+      {/* Dedicated Mobile Layout Controls */}
+      <MobileLayoutControls
+        value={normalizeMobileLayout(draft.mobile, DEFAULT_PROJECT_MOBILE_LAYOUT, [1, 2])}
+        onChange={mobile => setDraft({ ...draft, mobile })}
+        columnOptions={[1, 2]}
+        rowOptions={[1, 2, 3, 4, 0]}
+        label="Mobile Layout (Per Row, Rows & Swipe Slider)"
+      />
     </section>
 
     {sourceMode === 'live-projects' && (

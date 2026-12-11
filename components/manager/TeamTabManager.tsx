@@ -1,8 +1,10 @@
 import React, { useState, useEffect } from 'react';
 import { GripVertical, Plus, Save, Trash2, Users, X, ChevronDown, ChevronUp, Edit2, Settings, LayoutGrid } from 'lucide-react';
 import type { TeamMember, TeamTab, TeamTabGroup } from '../../types';
-import { contentService, normalizeTeamTabsAutoplaySpeed } from '../../services/contentService';
+import { contentService, DEFAULT_TEAM_MOBILE_LAYOUT, normalizeTeamTabsAutoplaySpeed } from '../../services/contentService';
 import { formatGadgetInstanceCode } from '../../services/homeGadgetCatalog';
+import type { MobileLayoutConfig } from '../../domain/mobileLayout';
+import { MobileLayoutControls } from './ui/MobileLayoutControls';
 
 interface Props {
   teams: TeamMember[];
@@ -32,6 +34,7 @@ export const TeamTabManager: React.FC<Props> = ({ teams, categories, notify, onB
   // Layout Configs
   const [teamCardDesign, setTeamCardDesign] = useState<'design1' | 'design2'>('design1');
   const [teamGridColumns, setTeamGridColumns] = useState(4);
+  const [teamMobileLayout, setTeamMobileLayout] = useState<MobileLayoutConfig>(DEFAULT_TEAM_MOBILE_LAYOUT);
   const [autoplayConfig, setAutoplayConfig] = useState({ autoplay: false, speed: 6 });
 
   // Drag state
@@ -41,6 +44,7 @@ export const TeamTabManager: React.FC<Props> = ({ teams, categories, notify, onB
     setGroups(contentService.getTeamTabGroups());
     setTeamCardDesign(contentService.getTeamCardDesign());
     setTeamGridColumns(contentService.getTeamGridColumns());
+    setTeamMobileLayout(contentService.getTeamMobileLayout());
     setAutoplayConfig(contentService.getTeamTabsAutoplay());
   }, []);
 
@@ -310,6 +314,21 @@ export const TeamTabManager: React.FC<Props> = ({ teams, categories, notify, onB
               </button>
             ))}
           </div>
+        </div>
+
+        {/* Dedicated Mobile Layout Controls */}
+        <div className="md:col-span-2">
+          <MobileLayoutControls
+            value={teamMobileLayout}
+            onChange={async (next) => {
+              setTeamMobileLayout(next);
+              await contentService.updateTeamMobileLayout(next);
+              notify('Mobile team layout updated live.');
+            }}
+            columnOptions={[1, 2]}
+            rowOptions={[1, 2, 3, 4, 0]}
+            label="Mobile Team Layout (< 768px)"
+          />
         </div>
 
         {/* Autoplay Config */}

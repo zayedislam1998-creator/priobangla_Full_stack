@@ -4,6 +4,7 @@ import { sectionService } from '../services/sectionService';
 import { galleryRepository } from '../services/galleryRepository';
 import { getHomeGadget, getHomeGadgetByComponent } from '../services/homeGadgetCatalog';
 import type { GalleryDisplayRecord } from '../domain/media';
+import { normalizeMobileLayout } from '../domain/mobileLayout';
 import type { PageSection as GalleryPageSection } from '../services/pageSectionService';
 import { useNavigation } from '../lib/NavigationContext';
 import { SectionRenderer } from './SectionRenderer';
@@ -37,6 +38,11 @@ const videoSectionForDisplay = (display: GalleryDisplayRecord): GalleryPageSecti
     featuredUrls: Array.isArray(behavior.featuredVideoUrls) ? behavior.featuredVideoUrls.map(String) : [],
     style: String(behavior.videoStyle || 'modern-playlist'),
     maxItems: Math.max(1, Number(behavior.maxItems) || 12),
+    mobileLayout: normalizeMobileLayout(
+      (behavior.mobile as Record<string, unknown> | undefined) ?? behavior,
+      { mode: 'slider', columns: 2, rows: 1 },
+      [1, 2],
+    ),
     autoplay: isDisplayAutoplayEnabled(display),
     autoPlayTabs: Boolean(behavior.autoTabCycle) && isDisplayAutoplayEnabled(display),
   };

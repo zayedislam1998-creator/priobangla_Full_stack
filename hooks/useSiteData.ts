@@ -28,6 +28,7 @@ export function useSiteData() {
             teamTabGroups: contentService.getTeamTabGroups(),
             teamTabsAutoplayConfig: contentService.getTeamTabsAutoplay(),
             teamGridColumns: contentService.getTeamGridColumns(),
+            teamMobileLayout: contentService.getTeamMobileLayout(),
             texts,
             teamCardDesign: contentService.getTeamCardDesign(),
             headerFooter: contentService.getHeaderFooter(),

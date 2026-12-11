@@ -3,11 +3,13 @@ import { Copy, Plus, Save, Trash2 } from 'lucide-react';
 import {
   POST_GADGET_DEMO_POSTS,
   createPostGadgetConfig,
+  normalizePostGadgetMobile,
   type PostGadgetConfig,
   type PostGadgetDesign,
   type PostGadgetRegionId,
   type PostGadgetSource,
 } from '../../domain/postGadgets';
+import { MobileLayoutControls } from './ui/MobileLayoutControls';
 import { postGadgetEngine } from '../../services/postGadgetEngine';
 import { postEngine } from '../../services/postEngine';
 import { PostGridGadget } from '../post/PostGridGadget';
@@ -98,8 +100,8 @@ export const PostGadgetManager: React.FC<Props> = ({ notify }) => {
   if (!draft) return null;
   return <div className="space-y-3">
     <header className="flex flex-wrap items-center justify-between gap-3">
-      <div><div className="flex items-center gap-2"><h2 className="text-xl font-black text-slate-950">Post Grid Gadgets</h2><span className="rounded-full bg-amber-50 px-2 py-1 text-[9px] font-black uppercase text-amber-700">Session only · Storage not connected</span></div><p className="mt-1 text-xs text-slate-500">One reusable gadget with four designs, six independent post sources and an optional linked banner.</p></div>
-      <div className="flex gap-2"><button onClick={create} className="inline-flex items-center gap-1.5 rounded-lg border bg-white px-3 py-2 text-xs font-black text-slate-700"><Plus size={14}/>New</button><button onClick={duplicate} className="inline-flex items-center gap-1.5 rounded-lg border bg-white px-3 py-2 text-xs font-black text-slate-700"><Copy size={14}/>Duplicate</button><button onClick={save} className="inline-flex items-center gap-1.5 rounded-lg bg-orange-600 px-4 py-2 text-xs font-black text-white"><Save size={14}/>Save session</button></div>
+      <div><div className="flex items-center gap-2"><h2 className="text-xl font-black text-slate-950">Post Grid Gadgets</h2><span className="rounded-full bg-emerald-50 px-2 py-1 text-[9px] font-black uppercase text-emerald-700">Live Sync · PostgreSQL</span></div><p className="mt-1 text-xs text-slate-500">One reusable gadget with four designs, six independent post sources, mobile layout controls and an optional linked banner.</p></div>
+      <div className="flex gap-2"><button onClick={create} className="inline-flex items-center gap-1.5 rounded-lg border bg-white px-3 py-2 text-xs font-black text-slate-700"><Plus size={14}/>New</button><button onClick={duplicate} className="inline-flex items-center gap-1.5 rounded-lg border bg-white px-3 py-2 text-xs font-black text-slate-700"><Copy size={14}/>Duplicate</button><button onClick={save} className="inline-flex items-center gap-1.5 rounded-lg bg-orange-600 px-4 py-2 text-xs font-black text-white"><Save size={14}/>Save &amp; Publish</button></div>
     </header>
 
     <section className="grid gap-3 rounded-2xl border bg-white p-3 lg:grid-cols-[minmax(220px,.65fr)_minmax(0,1.5fr)]">
@@ -110,7 +112,16 @@ export const PostGadgetManager: React.FC<Props> = ({ notify }) => {
         <label className="flex items-center justify-between rounded-lg border px-3 py-2 text-xs font-black text-slate-700">Show author and reading time<input type="checkbox" checked={draft.showMetadata} onChange={event => setDraft({ ...draft, showMetadata: event.target.checked })}/></label>
         {draft.id !== 'post-grid-default' && <button onClick={remove} className="inline-flex items-center gap-1.5 text-xs font-black text-rose-600"><Trash2 size={14}/>Delete this instance</button>}
       </div>
-      <div><label className={label}>Design preset</label><div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-4">{designs.map(item => <button key={item.id} onClick={() => setDraft({ ...draft, design: item.id })} className={`rounded-xl border p-3 text-left ${draft.design === item.id ? 'border-orange-500 bg-orange-50' : 'border-slate-200 bg-white'}`}><p className="text-xs font-black text-slate-900">{item.name}</p><p className="mt-1 text-[10px] leading-4 text-slate-500">{item.detail}</p></button>)}</div></div>
+      <div className="space-y-3">
+        <div><label className={label}>Design preset</label><div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-4">{designs.map(item => <button key={item.id} onClick={() => setDraft({ ...draft, design: item.id })} className={`rounded-xl border p-3 text-left ${draft.design === item.id ? 'border-orange-500 bg-orange-50' : 'border-slate-200 bg-white'}`}><p className="text-xs font-black text-slate-900">{item.name}</p><p className="mt-1 text-[10px] leading-4 text-slate-500">{item.detail}</p></button>)}</div></div>
+        <MobileLayoutControls
+          value={normalizePostGadgetMobile(draft)}
+          onChange={mobile => setDraft({ ...draft, mobile })}
+          columnOptions={[1, 2]}
+          rowOptions={[1, 2, 3, 4, 0]}
+          label="Mobile Story Layout (< 768px)"
+        />
+      </div>
     </section>
 
     <section className="rounded-2xl border bg-white p-3">

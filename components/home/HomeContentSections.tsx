@@ -3,11 +3,14 @@ import { ExternalLink, Facebook, HeartPulse, Rocket, Target } from 'lucide-react
 import { motion } from 'framer-motion';
 import type { TeamMember, TeamTabGroup } from '../../types';
 import { useSiteData } from '../../hooks/useSiteData';
+import { useIsMobileViewport } from '../../hooks/useIsMobileViewport';
+import { mobileGridColsClass, mobileItemBudget, type MobileLayoutConfig } from '../../domain/mobileLayout';
 import { useAutoplayPermission } from '../gallery/DisplayRuntime';
 import { TeamMemberCard } from '../PageContent';
 import Button from '../ui/Button';
 import Card from '../ui/Card';
 import SectionHeader from '../ui/SectionHeader';
+import { MobileSwipeCarousel } from '../ui/MobileSwipeCarousel';
 
 export const HomePillars: React.FC<{ getTxt: (key: string, fallback: string) => string }> = ({ getTxt }) => (
     <div>
@@ -36,12 +39,14 @@ export const HomePillars: React.FC<{ getTxt: (key: string, fallback: string) => 
     </div>
 );
 
-const TeamTabGroupSection: React.FC<{ group: TeamTabGroup, teams: TeamMember[], autoplayConfig: any, gridColsClass: string, teamCardDesign: 'design1' | 'design2', showGroupName: boolean }> = ({ group, teams, autoplayConfig, gridColsClass, teamCardDesign, showGroupName }) => {
+const TeamTabGroupSection: React.FC<{ group: TeamTabGroup, teams: TeamMember[], autoplayConfig: any, gridColsClass: string, teamMobileLayout: MobileLayoutConfig, teamCardDesign: 'design1' | 'design2', showGroupName: boolean }> = ({ group, teams, autoplayConfig, gridColsClass, teamMobileLayout, teamCardDesign, showGroupName }) => {
     const categories = useMemo(() => group?.tabs?.map(tab => tab.name) || [], [group?.tabs]);
+    const isMobile = useIsMobileViewport();
         
     const [activeCat, setActiveCat] = useState(categories[0] || '');
     const [hoveredCat, setHoveredCat] = useState<string | null>(null);
-    const [visibleCount, setVisibleCount] = useState(8);
+    const defaultMobileBudget = mobileItemBudget(teamMobileLayout.columns, teamMobileLayout.rows, 999);
+    const [visibleCount, setVisibleCount] = useState(() => isMobile ? Math.min(defaultMobileBudget, 8) : 8);
     const [isUserInteracted, setIsUserInteracted] = useState(false);
     const sectionRef = useRef<HTMLElement | null>(null);
     const autoplaySpeed = Math.min(30, Math.max(2, Number(autoplayConfig?.speed) || 6));
@@ -52,6 +57,14 @@ const TeamTabGroupSection: React.FC<{ group: TeamTabGroup, teams: TeamMember[], 
     if (activeTab) {
         filteredTeams = activeTab.memberIds.map(id => teams.find(t => t.id === id)).filter(Boolean) as TeamMember[];
     }
+
+    const baseVisibleBudget = isMobile
+        ? mobileItemBudget(teamMobileLayout.columns, teamMobileLayout.rows, filteredTeams.length || 8)
+        : 8;
+
+    useEffect(() => {
+        setVisibleCount(baseVisibleBudget);
+    }, [baseVisibleBudget, activeCat, isMobile]);
 
     useEffect(() => {
         setActiveCat(current => categories.includes(current) ? current : categories[0] || '');
@@ -66,41 +79,43 @@ const TeamTabGroupSection: React.FC<{ group: TeamTabGroup, teams: TeamMember[], 
                 const nextIndex = (currentIndex + 1) % categories.length;
                 return categories[nextIndex] || categories[0];
             });
-            setVisibleCount(8);
+            setVisibleCount(baseVisibleBudget);
         }, autoplaySpeed * 1000);
 
         return () => clearInterval(interval);
-    }, [autoplayAllowed, autoplaySpeed, categories, isUserInteracted]);
+    }, [autoplayAllowed, autoplaySpeed, categories, isUserInteracted, baseVisibleBudget]);
 
     const handleCategoryChange = (cat: string) => {
         setActiveCat(cat);
-        setVisibleCount(8);
+        setVisibleCount(baseVisibleBudget);
         setIsUserInteracted(true);
     };
     
     const displayedTeams = filteredTeams.slice(0, visibleCount);
+    const useMobileSlider = isMobile && teamMobileLayout.mode === 'slider' && filteredTeams.length > 1;
+    const mobColsClass = mobileGridColsClass(teamMobileLayout.columns);
 
     if (categories.length === 0) return null;
 
     return (
-        <section ref={sectionRef} className="mx-auto w-full max-w-7xl font-sans">
+        <section ref={sectionRef} className="mx-auto w-full max-w-7xl px-3 sm:px-4 font-sans">
             {showGroupName && (
-                <div className="flex items-center gap-2 mb-8 px-2">
-                    <div className="h-7 w-2 rounded-full bg-red-650"></div>
-                    <h3 className="text-2xl font-bold text-slate-900">{group.name}</h3>
+                <div className="flex items-center gap-2 mb-5 sm:mb-8 px-1 sm:px-2">
+                    <div className="h-6 sm:h-7 w-1.5 sm:w-2 rounded-full bg-red-650"></div>
+                    <h3 className="text-lg sm:text-2xl font-bold text-slate-900">{group.name}</h3>
                 </div>
             )}
 
-            {/* Tabs */}
-            <div className="mb-8 flex justify-center">
-                <div className="flex flex-wrap justify-center gap-1.5 p-1.5 bg-white/60 backdrop-blur-xl rounded-[2rem] border border-slate-200/60 shadow-[0_4px_20px_rgba(0,0,0,0.03)] hover:shadow-[0_8px_30px_rgba(0,0,0,0.06)] transition-shadow duration-500">
+            {/* Tabs — single-line horizontal scroll on mobile, centered wrap on desktop */}
+            <div className="mb-5 sm:mb-8 flex justify-start sm:justify-center">
+                <div className="flex flex-nowrap sm:flex-wrap justify-start sm:justify-center gap-1 sm:gap-1.5 p-1 sm:p-1.5 bg-white/80 backdrop-blur-xl rounded-full sm:rounded-[2rem] border border-slate-200/70 shadow-[0_4px_20px_rgba(0,0,0,0.03)] overflow-x-auto no-scrollbar max-w-full">
                     {categories.map((cat) => (
                         <button
                             key={cat}
                             onClick={() => handleCategoryChange(cat)}
                             onMouseEnter={() => setHoveredCat(cat)}
                             onMouseLeave={() => setHoveredCat(null)}
-                            className={`relative px-5 py-2.5 text-sm font-bold tracking-wide rounded-full transition-all duration-300 z-10 ${
+                            className={`relative shrink-0 whitespace-nowrap px-3.5 py-1.5 sm:px-5 sm:py-2.5 text-xs sm:text-sm font-bold tracking-wide rounded-full transition-all duration-300 z-10 ${
                                 activeCat === cat || (hoveredCat === cat && activeCat !== cat) ? 'text-white drop-shadow-md' : 'text-slate-500 shadow-sm'
                             }`}
                         >
@@ -124,25 +139,37 @@ const TeamTabGroupSection: React.FC<{ group: TeamTabGroup, teams: TeamMember[], 
                 </div>
             </div>
 
-            {/* Grid */}
-            <div className={`grid grid-cols-1 gap-4 sm:grid-cols-2 ${gridColsClass}`}>
-                {displayedTeams.map((member, index) => (
-                    <div key={member.id}>
-                        <TeamMemberCard member={member} priority={index < 4} teamCardDesign={teamCardDesign} />
+            {/* Grid or Mobile Swipe Slider */}
+            {useMobileSlider ? (
+                <MobileSwipeCarousel columns={teamMobileLayout.columns} gapClass="gap-2.5" ariaLabel={`${group.name} members`}>
+                    {filteredTeams.map((member, index) => (
+                        <div key={member.id} className="h-full">
+                            <TeamMemberCard member={member} priority={index < 4} teamCardDesign={teamCardDesign} />
+                        </div>
+                    ))}
+                </MobileSwipeCarousel>
+            ) : (
+                <>
+                    <div className={`grid ${mobColsClass} gap-2.5 sm:gap-4 sm:grid-cols-2 ${gridColsClass}`}>
+                        {displayedTeams.map((member, index) => (
+                            <div key={member.id}>
+                                <TeamMemberCard member={member} priority={index < 4} teamCardDesign={teamCardDesign} />
+                            </div>
+                        ))}
                     </div>
-                ))}
-            </div>
 
-            {/* Load More */}
-            {visibleCount < filteredTeams.length && (
-                <div className="mt-10 flex justify-center">
-                    <Button 
-                        onClick={() => setVisibleCount(prev => prev + 8)}
-                        className="rounded-full px-8 bg-slate-900 text-white hover:bg-slate-800 shadow-[0_4px_14px_0_rgb(0,0,0,0.39)] hover:shadow-[0_6px_20px_rgba(0,0,0,0.23)] hover:-translate-y-0.5 transition-all duration-300"
-                    >
-                        Load More
-                    </Button>
-                </div>
+                    {/* Load More */}
+                    {visibleCount < filteredTeams.length && (
+                        <div className="mt-6 sm:mt-10 flex justify-center">
+                            <Button 
+                                onClick={() => setVisibleCount(prev => prev + (isMobile ? Math.max(2, teamMobileLayout.columns * 2) : 8))}
+                                className="rounded-full px-6 sm:px-8 text-xs sm:text-sm bg-slate-900 text-white hover:bg-slate-800 shadow-[0_4px_14px_0_rgb(0,0,0,0.39)] hover:shadow-[0_6px_20px_rgba(0,0,0,0.23)] hover:-translate-y-0.5 transition-all duration-300"
+                            >
+                                Load More ({filteredTeams.length - visibleCount} more)
+                            </Button>
+                        </div>
+                    )}
+                </>
             )}
 
             {filteredTeams.length === 0 && (
@@ -155,7 +182,7 @@ const TeamTabGroupSection: React.FC<{ group: TeamTabGroup, teams: TeamMember[], 
 };
 
 export const HomeManagementTeam: React.FC<{ groupId?: string }> = ({ groupId }) => {
-    const { teams, teamTabGroups, teamTabsAutoplayConfig, teamGridColumns, teamCardDesign } = useSiteData();
+    const { teams, teamTabGroups, teamTabsAutoplayConfig, teamGridColumns, teamMobileLayout, teamCardDesign } = useSiteData();
     const activeGroups = teamTabGroups
         ? teamTabGroups.filter(g => (
             groupId ? g.id === groupId : g.displayLocation === 'home' || g.displayLocation === 'both'
@@ -171,13 +198,13 @@ export const HomeManagementTeam: React.FC<{ groupId?: string }> = ({ groupId }) 
     if (activeGroups.length === 0) return null;
 
     return (
-        <div className="w-full">
+        <div className="w-full py-2 sm:py-0">
             <SectionHeader
                 eyebrow="Meet the people"
                 title="Our Team"
                 description="The community leaders, advisors and program teams behind Prio Bangla."
                 align="center"
-                className="mb-2"
+                className="mb-2 px-3"
             />
             {activeGroups.map(group => (
                 <TeamTabGroupSection
@@ -186,6 +213,7 @@ export const HomeManagementTeam: React.FC<{ groupId?: string }> = ({ groupId }) 
                     teams={teams}
                     autoplayConfig={teamTabsAutoplayConfig}
                     gridColsClass={gridColsClass}
+                    teamMobileLayout={teamMobileLayout}
                     teamCardDesign={teamCardDesign}
                     showGroupName={activeGroups.length > 1}
                 />
@@ -195,19 +223,37 @@ export const HomeManagementTeam: React.FC<{ groupId?: string }> = ({ groupId }) 
 };
 
 const FACEBOOK_PAGE_URL = 'https://www.facebook.com/priobangla';
+const FACEBOOK_GROUP_URL = 'https://www.facebook.com/groups/priobangla/';
+const FACEBOOK_PLUGIN_URL = `https://www.facebook.com/plugins/page.php?href=${encodeURIComponent(FACEBOOK_PAGE_URL)}&tabs=timeline&width=340&height=360&small_header=false&adapt_container_width=true&hide_cover=false&show_facepile=true`;
 
 export const FacebookCommunitySection: React.FC = () => (
-    <div className="public-page-inset w-full border-y border-slate-200 bg-white">
-        <div className="grid items-start gap-6 rounded-[1.75rem] border border-slate-200 bg-slate-50/70 p-5 shadow-[0_12px_35px_rgba(15,23,42,0.07)] sm:p-7 md:gap-8">
-            <div className="max-w-md md:pt-2">
-                <span className="inline-flex items-center gap-2 rounded-full border border-[#1877F2]/20 bg-[#1877F2]/10 px-3 py-1.5 text-[11px] font-black uppercase tracking-[0.13em] text-[#1877F2]">
-                    <Facebook size={15} /> Facebook Community
+    <div className="public-page-inset w-full border-y border-slate-200 bg-white py-5 md:py-8">
+        <div className="mx-auto grid max-w-5xl items-center gap-5 sm:gap-6 rounded-2xl sm:rounded-[1.75rem] border border-slate-200/90 bg-slate-50/60 px-4 py-5 shadow-[0_10px_30px_rgba(15,23,42,0.05)] sm:px-9 sm:py-7 md:grid-cols-[minmax(0,1fr)_auto] md:gap-10">
+            <div className="max-w-md">
+                <span className="inline-flex items-center gap-2 rounded-full border border-[#1877F2]/20 bg-[#1877F2]/10 px-3 py-1 sm:py-1.5 text-[10px] sm:text-[11px] font-black uppercase tracking-[0.13em] text-[#1877F2]">
+                    <Facebook size={14} /> Facebook Community
                 </span>
-                <h2 className="mt-3 font-heading text-2xl font-black leading-tight text-slate-900 sm:text-3xl">Prio Bangla on Facebook</h2>
-                <p className="mt-2 text-sm leading-6 text-slate-600">See our latest events, community stories and live updates in one place.</p>
-                <a href={FACEBOOK_PAGE_URL} target="_blank" rel="noopener noreferrer" className="mt-4 inline-flex items-center gap-2 rounded-full bg-[#1877F2] px-5 py-2.5 text-xs font-black text-white shadow-[0_8px_20px_rgba(24,119,242,0.24)] transition hover:-translate-y-0.5 hover:bg-[#1264d8]">
-                    Visit Facebook Page <ExternalLink size={16} />
-                </a>
+                <h2 className="mt-2.5 sm:mt-3 font-heading text-xl sm:text-3xl font-black leading-tight text-slate-900">Prio Bangla on Facebook</h2>
+                <p className="mt-1.5 sm:mt-2 text-xs sm:text-sm leading-relaxed text-slate-600">See our latest events, community stories and live updates in one place.</p>
+                <div className="mt-4 sm:mt-5 flex flex-wrap items-center gap-2">
+                    <a href={FACEBOOK_PAGE_URL} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1.5 sm:gap-2 rounded-full bg-[#1877F2] px-4 py-2 sm:px-5 sm:py-2.5 text-[11px] sm:text-xs font-black text-white shadow-[0_8px_20px_rgba(24,119,242,0.28)] transition hover:-translate-y-0.5 hover:bg-[#1264d8]">
+                        Visit Facebook Page <ExternalLink size={14} />
+                    </a>
+                    <a href={FACEBOOK_GROUP_URL} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1.5 sm:gap-2 rounded-full border border-slate-200 bg-white px-3.5 py-2 sm:px-4 sm:py-2.5 text-[11px] sm:text-xs font-black text-slate-700 shadow-sm transition hover:-translate-y-0.5 hover:border-[#1877F2]/40 hover:text-[#1877F2]">
+                        Join Group <ExternalLink size={13} />
+                    </a>
+                </div>
+            </div>
+            <div className="w-full max-w-[340px] justify-self-center overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-[0_20px_50px_rgba(15,23,42,0.14)] md:-my-10 md:mr-2 md:justify-self-end">
+                <iframe
+                    title="Prio Bangla Facebook Page"
+                    src={FACEBOOK_PLUGIN_URL}
+                    width={340}
+                    height={360}
+                    className="block w-full border-0"
+                    loading="lazy"
+                    allow="autoplay; clipboard-write; encrypted-media; picture-in-picture; web-share"
+                />
             </div>
         </div>
     </div>

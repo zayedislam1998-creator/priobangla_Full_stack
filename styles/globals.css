@@ -12,6 +12,19 @@
 .page-section-frame__content {
   width: 100%;
   margin: 0;
+  padding-left: var(--section-mobile-pad-x, var(--section-pad-x, 0px));
+  padding-right: var(--section-mobile-pad-x, var(--section-pad-x, 0px));
+  padding-top: var(--section-mobile-pad-top, var(--section-pad-top, 0px));
+  padding-bottom: var(--section-mobile-pad-bottom, var(--section-pad-bottom, 0px));
+}
+
+@media (min-width: 768px) {
+  .page-section-frame__content {
+    padding-left: var(--section-pad-x, 0px);
+    padding-right: var(--section-pad-x, 0px);
+    padding-top: var(--section-pad-top, 0px);
+    padding-bottom: var(--section-pad-bottom, 0px);
+  }
 }
 
 @media (min-width: 1024px) {
@@ -19,6 +32,17 @@
     width: var(--section-width-percent, 100%);
     margin-inline: auto;
   }
+}
+
+/* Mobile app-style horizontal swipe & tab-pill scrollbar hiding */
+.no-scrollbar,
+.scrollbar-hide {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+.no-scrollbar::-webkit-scrollbar,
+.scrollbar-hide::-webkit-scrollbar {
+  display: none;
 }
 
 @layer base {

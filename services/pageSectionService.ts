@@ -1,5 +1,6 @@
 import { cmsApi, subscribeCms } from './cmsApi';
 import type { DisplayLoadStrategy } from '../domain/media';
+import type { MobileLayoutConfig } from '../domain/mobileLayout';
 
 export type SectionType =
   | 'video_gallery'
@@ -51,6 +52,7 @@ export interface PageSection {
   // ── Simple flat settings (no nested behavior object) ──
   style: string;
   maxItems: number;
+  mobileLayout?: MobileLayoutConfig;
   /** Shared media policy for standalone page sections. */
   loadStrategy?: DisplayLoadStrategy;
   /** Master switch for automatic movement such as tab cycling. */

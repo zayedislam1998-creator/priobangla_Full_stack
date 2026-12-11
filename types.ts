@@ -49,6 +49,7 @@ export enum Page {
 export type SectionPadding = 'none' | 'compact' | 'normal' | 'spacious';
 export type SectionBackground = 'white' | 'light' | 'dark' | 'brand' | string;
 export type SectionLayoutMode = 'section-width' | 'gadget-full-width';
+export type SectionDeviceVisibility = 'all' | 'desktop' | 'mobile';
 
 export interface SectionLayout {
   /** Section frame controls width, or the gadget renders with its own full-width geometry. */
@@ -61,6 +62,11 @@ export interface SectionLayout {
   paddingX: number;
   paddingTop: number;
   paddingBottom: number;
+  /** Optional mobile-specific frame spacing in pixels (< 768px). */
+  mobilePaddingX?: number;
+  mobilePaddingY?: number;
+  /** Show on all devices, desktop only (>= 768px), or mobile only (< 768px). */
+  deviceVisibility?: SectionDeviceVisibility;
   /** Space after this section before the next section. */
   gapAfter: number;
   /** Content should normally expand naturally; a minimum can be configured when needed. */

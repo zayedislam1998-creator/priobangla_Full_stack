@@ -7,6 +7,9 @@ import { mediaRepository } from '../../services/mediaRepository';
 import { mediaVariantUrl } from '../../services/mediaVariants';
 import SectionHeader from '../ui/SectionHeader';
 import { useAutoplayPermission } from './DisplayRuntime';
+import { mobileGridColsClass, mobileItemBudget, normalizeMobileLayout } from '../../domain/mobileLayout';
+import { useIsMobileViewport } from '../../hooks/useIsMobileViewport';
+import { MobileSwipeCarousel } from '../ui/MobileSwipeCarousel';
 
 // ─────────────────────────────────────────────
 // Types
@@ -205,6 +208,8 @@ const VideoPlaylist: React.FC<{ section: PageSection; videos: ResolvedItem[] }> 
   const [featuredMetadata] = useState<Record<string, VideoLinkMeta>>({});
   const [featuredPage, setFeaturedPage] = useState(0);
   const featuredWheelLocked = useRef(false);
+  const isMobile = useIsMobileViewport();
+  const mobileLayout = normalizeMobileLayout(section.mobileLayout, { mode: 'slider', columns: 2, rows: 1 }, [1, 2]);
 
   const sectionRef = useRef<HTMLElement>(null);
   const autoplayAllowed = useAutoplayPermission(section.autoplay !== false, sectionRef, 0.35);
@@ -468,7 +473,74 @@ const VideoPlaylist: React.FC<{ section: PageSection; videos: ResolvedItem[] }> 
             </div>
           </div>
 
-          {/* Right: 2-Column Layout Single Playlist Column */}
+          {/* Right: 2-Column Layout Single Playlist Column (Desktop) / App Slider or Grid (Mobile) */}
+          {isMobile && mobileLayout.mode === 'slider' && rest.length > 1 ? (
+            <div className="lg:col-span-4">
+              <MobileSwipeCarousel columns={mobileLayout.columns} gapClass="gap-2.5" ariaLabel="More videos">
+                {rest.map((video, i) => {
+                  const isActive = currentVideo?.id === video.id;
+                  const thumbUrl = getThumbnail(video.url);
+                  return (
+                    <div
+                      key={video.id}
+                      onClick={() => handlePlay(video)}
+                      className={`group flex h-full flex-col cursor-pointer rounded-xl bg-white p-2 shadow-sm border transition-all ${
+                        isActive ? 'border-[#ea580c] ring-1 ring-[#ea580c]/50 bg-orange-50/20' : 'border-slate-100'
+                      }`}
+                    >
+                      <div className="relative aspect-video w-full overflow-hidden rounded-lg bg-slate-900">
+                        {thumbUrl ? (
+                          <img src={thumbUrl} alt={video.caption || `Video ${i + 1}`} className="h-full w-full object-cover" loading="lazy" />
+                        ) : (
+                          <div className="flex h-full w-full items-center justify-center"><Film size={16} className="text-slate-400" /></div>
+                        )}
+                        <div className="absolute inset-0 flex items-center justify-center bg-black/20">
+                          <div className="flex h-7 w-7 items-center justify-center rounded-full bg-[#ea580c] text-white shadow">
+                            <Play size={10} className="fill-current ml-0.5" />
+                          </div>
+                        </div>
+                      </div>
+                      <h4 className="mt-2 line-clamp-2 text-[11px] font-bold leading-snug text-slate-800">
+                        {video.caption || `Video Content ${i + 1}`}
+                      </h4>
+                    </div>
+                  );
+                })}
+              </MobileSwipeCarousel>
+            </div>
+          ) : isMobile && mobileLayout.columns >= 2 ? (
+            <div className={`lg:col-span-4 grid ${mobileGridColsClass(mobileLayout.columns)} gap-2.5`}>
+              {rest.slice(0, mobileItemBudget(mobileLayout.columns, mobileLayout.rows, rest.length)).map((video, i) => {
+                const isActive = currentVideo?.id === video.id;
+                const thumbUrl = getThumbnail(video.url);
+                return (
+                  <div
+                    key={video.id}
+                    onClick={() => handlePlay(video)}
+                    className={`group flex flex-col cursor-pointer rounded-xl bg-white p-2 shadow-sm border transition-all ${
+                      isActive ? 'border-[#ea580c] ring-1 ring-[#ea580c]/50 bg-orange-50/20' : 'border-slate-100'
+                    }`}
+                  >
+                    <div className="relative aspect-video w-full overflow-hidden rounded-lg bg-slate-900">
+                      {thumbUrl ? (
+                        <img src={thumbUrl} alt={video.caption || `Video ${i + 1}`} className="h-full w-full object-cover" loading="lazy" />
+                      ) : (
+                        <div className="flex h-full w-full items-center justify-center"><Film size={16} className="text-slate-400" /></div>
+                      )}
+                      <div className="absolute inset-0 flex items-center justify-center bg-black/20">
+                        <div className="flex h-7 w-7 items-center justify-center rounded-full bg-[#ea580c] text-white shadow">
+                          <Play size={10} className="fill-current ml-0.5" />
+                        </div>
+                      </div>
+                    </div>
+                    <h4 className="mt-2 line-clamp-2 text-[11px] font-bold leading-snug text-slate-800">
+                      {video.caption || `Video Content ${i + 1}`}
+                    </h4>
+                  </div>
+                );
+              })}
+            </div>
+          ) : (
           <div className="lg:col-span-4 flex flex-col justify-between gap-3 h-full">
             {rest.map((video, i) => {
               const isActive = currentVideo?.id === video.id;
@@ -527,6 +599,7 @@ const VideoPlaylist: React.FC<{ section: PageSection; videos: ResolvedItem[] }> 
               );
             })}
           </div>
+          )}
           
           </motion.div>
         </AnimatePresence>
@@ -541,22 +614,18 @@ const VideoPlaylist: React.FC<{ section: PageSection; videos: ResolvedItem[] }> 
 
 const VideoCinematicGrid: React.FC<{ section: PageSection; videos: ResolvedItem[] }> = ({ section, videos }) => {
   const [activeVideo, setActiveVideo] = useState<string | null>(null);
+  const isMobile = useIsMobileViewport();
+  const mobileLayout = normalizeMobileLayout(section.mobileLayout, { mode: 'slider', columns: 2, rows: 1 }, [1, 2]);
   const list = videos.slice(0, section.maxItems || 12);
+  const useMobileSlider = isMobile && mobileLayout.mode === 'slider' && list.length > 1;
+  const visibleList = isMobile && !useMobileSlider
+    ? list.slice(0, mobileItemBudget(mobileLayout.columns, mobileLayout.rows, list.length))
+    : list;
 
-  return (
-    <section className="py-10 bg-white">
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-        <SectionHeader
-          eyebrow="Featured Media"
-          title={section.title}
-          align="left"
-          className="mb-8"
-        />
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-5">
-          {list.map((video, i) => (
+  const renderVideoTile = (video: ResolvedItem) => (
             <div
               key={video.id}
-              className="group relative aspect-video cursor-pointer overflow-hidden rounded-2xl bg-slate-100 shadow-sm border border-slate-200/60 hover:shadow-xl transition-all duration-500"
+              className="group relative aspect-video cursor-pointer overflow-hidden rounded-xl sm:rounded-2xl bg-slate-100 shadow-sm border border-slate-200/60 hover:shadow-xl transition-all duration-500"
               onClick={() => setActiveVideo(getEmbedUrl(video.url))}
             >
               {getThumbnail(video.url) ? (
@@ -568,19 +637,37 @@ const VideoCinematicGrid: React.FC<{ section: PageSection; videos: ResolvedItem[
               )}
               <div className="absolute inset-0 bg-slate-900/10 group-hover:bg-slate-900/5 transition-colors duration-300" />
               <div className="absolute inset-0 bg-gradient-to-t from-black/70 via-transparent to-transparent opacity-70 group-hover:opacity-90 transition-opacity" />
-              <div className="absolute inset-0 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity duration-300">
-                <div className="flex h-14 w-14 items-center justify-center rounded-full bg-white/90 backdrop-blur-sm shadow-xl group-hover:scale-110 group-hover:bg-brand-500 transition-all duration-300">
-                  <Play size={24} className="fill-brand-600 text-brand-600 ml-1 group-hover:fill-white group-hover:text-white transition-colors" />
+              <div className="absolute inset-0 flex items-center justify-center opacity-90 sm:opacity-0 group-hover:opacity-100 transition-opacity duration-300">
+                <div className="flex h-10 w-10 sm:h-14 sm:w-14 items-center justify-center rounded-full bg-white/90 backdrop-blur-sm shadow-xl group-hover:scale-110 group-hover:bg-brand-500 transition-all duration-300">
+                  <Play size={18} className="fill-brand-600 text-brand-600 ml-0.5 group-hover:fill-white group-hover:text-white transition-colors" />
                 </div>
               </div>
               {video.caption && (
-                <p className="absolute bottom-3 left-4 right-4 text-sm font-bold text-white line-clamp-1 drop-shadow-md">
+                <p className="absolute bottom-2 left-2.5 right-2.5 sm:bottom-3 sm:left-4 sm:right-4 text-xs sm:text-sm font-bold text-white line-clamp-1 drop-shadow-md">
                   {video.caption}
                 </p>
               )}
             </div>
-          ))}
-        </div>
+  );
+
+  return (
+    <section className="py-5 sm:py-10 bg-white">
+      <div className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8">
+        <SectionHeader
+          eyebrow="Featured Media"
+          title={section.title}
+          align="left"
+          className="mb-4 sm:mb-8"
+        />
+        {useMobileSlider ? (
+          <MobileSwipeCarousel columns={mobileLayout.columns} gapClass="gap-2.5" ariaLabel={section.title}>
+            {list.map(renderVideoTile)}
+          </MobileSwipeCarousel>
+        ) : (
+          <div className={`grid ${mobileGridColsClass(mobileLayout.columns)} sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-2.5 sm:gap-5`}>
+            {visibleList.map(renderVideoTile)}
+          </div>
+        )}
       </div>
       {activeVideo && <VideoModal embedUrl={activeVideo} onClose={() => setActiveVideo(null)} />}
     </section>

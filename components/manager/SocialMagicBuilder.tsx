@@ -2,6 +2,8 @@ import React, { useState, useMemo } from 'react';
 import { Plus, Save, Trash2, X, LayoutTemplate, AlertCircle, Video, Wand2 } from 'lucide-react';
 import { galleryRepository } from '../../services/galleryRepository';
 import type { DisplayLoadStrategy, GalleryDisplayRecord, DisplayPlacement } from '../../domain/media';
+import { normalizeMobileLayout, type MobileLayoutConfig } from '../../domain/mobileLayout';
+import { MobileLayoutControls } from './ui/MobileLayoutControls';
 import { getDisplayInstanceCode, getHomeGadgetPlacementLabel, nextDisplayInstanceCode } from '../../services/homeGadgetCatalog';
 
 const placementLabels: Record<DisplayPlacement, string> = {
@@ -67,6 +69,7 @@ export const SocialMagicBuilder: React.FC<Props> = ({ notify, displays, onRefres
   const [style, setStyle] = useState('social-followers');
   const [pcCols, setPcCols] = useState(4);
   const [mobCols, setMobCols] = useState(2);
+  const [mobileLayout, setMobileLayout] = useState<MobileLayoutConfig>({ mode: 'grid', columns: 2, rows: 1 });
   const [maxItems, setMaxItems] = useState(4);
   const [autoSlide, setAutoSlide] = useState(true);
   const [loadStrategy, setLoadStrategy] = useState<DisplayLoadStrategy>('viewport');
@@ -88,6 +91,7 @@ export const SocialMagicBuilder: React.FC<Props> = ({ notify, displays, onRefres
     setStyle('social-followers');
     setPcCols(4);
     setMobCols(2);
+    setMobileLayout({ mode: 'grid', columns: 2, rows: 1 });
     setMaxItems(4);
     setAutoSlide(true);
     setLoadStrategy('viewport');
@@ -107,7 +111,13 @@ export const SocialMagicBuilder: React.FC<Props> = ({ notify, displays, onRefres
     setPublished(d.status === 'active');
     setStyle((d.behavior?.style as string) || 'social-followers');
     setPcCols((d.behavior?.pcCols as number) || 4);
-    setMobCols((d.behavior?.mobCols as number) || 2);
+    const nextMob = normalizeMobileLayout(
+      (d.behavior?.mobile as Record<string, unknown> | undefined) ?? d.behavior,
+      { mode: 'grid', columns: ((d.behavior?.mobCols as number) === 1 ? 1 : 2), rows: 1 },
+      [1, 2],
+    );
+    setMobCols(nextMob.columns);
+    setMobileLayout(nextMob);
     setMaxItems((d.behavior?.maxItems as number) || 4);
     setAutoSlide(d.behavior?.autoSlide !== false);
     const savedLoadStrategy = d.behavior?.loadStrategy;
@@ -192,7 +202,7 @@ export const SocialMagicBuilder: React.FC<Props> = ({ notify, displays, onRefres
         sourceAlbumIds: [], 
         sourceFileIds: [],
         placement,
-        behavior: { style, pcCols, mobCols, maxItems, autoSlide, autoplay, loadStrategy, slideInterval, slideAnimation, platformTheme, links: cleanLinks },
+        behavior: { style, pcCols, mobCols, maxItems, autoSlide, autoplay, loadStrategy, slideInterval, slideAnimation, platformTheme, links: cleanLinks, mobile: mobileLayout, mobileLayout: mobileLayout.mode, mobileColumns: mobileLayout.columns, mobileRows: mobileLayout.rows },
         status: published ? 'active' : 'inactive'
       });
       setShowForm(false);
@@ -287,12 +297,18 @@ export const SocialMagicBuilder: React.FC<Props> = ({ notify, displays, onRefres
                     <option value="6">6 Columns</option>
                   </select>
                 </div>
-                <div className="space-y-1">
-                  <label className="text-[11px] font-black uppercase tracking-widest text-slate-400">Mobile Columns</label>
-                  <select value={mobCols} onChange={e => setMobCols(parseInt(e.target.value))} className="w-full bg-slate-50 border border-slate-200 rounded-xl px-4 py-3 text-sm font-medium focus:ring-2 focus:ring-orange-500 outline-none cursor-pointer">
-                    <option value="1">1 Column</option>
-                    <option value="2">2 Columns</option>
-                  </select>
+                <div className="space-y-1 md:col-span-2">
+                  <MobileLayoutControls
+                    compact
+                    value={mobileLayout}
+                    onChange={next => {
+                      setMobileLayout(next);
+                      setMobCols(next.columns);
+                    }}
+                    columnOptions={[1, 2]}
+                    rowOptions={[1, 2, 3, 0]}
+                    label="Mobile Reels Layout (< 768px)"
+                  />
                 </div>
                 <div className="space-y-1">
                   <label className="text-[11px] font-black uppercase tracking-widest text-slate-400">Total Items Shown</label>

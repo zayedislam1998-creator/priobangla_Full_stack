@@ -564,25 +564,25 @@ export const TeamMemberCard: React.FC<{ member: TeamMember; priority?: boolean; 
     const formattedName = formatTitleCase(member.name);
     const formattedRole = formatTitleCase(member.role);
     
-    // Dynamic sizing to guarantee one line fits nicely
+    // Dynamic sizing to guarantee one line fits nicely (mobile 2-col compact + desktop)
     const isLongName = formattedName.length > 18;
-    const nameSize = isLongName ? 'text-[13px] sm:text-[14px]' : 'text-[15px] sm:text-[16px]';
+    const nameSize = isLongName ? 'text-[11.5px] sm:text-[14px]' : 'text-[12.5px] sm:text-[16px]';
     
     const isLongRole = formattedRole.length > 24;
-    const roleSize = isLongRole ? 'text-[8.5px]' : 'text-[10px]';
+    const roleSize = isLongRole ? 'text-[8px] sm:text-[8.5px]' : 'text-[9px] sm:text-[10px]';
 
     const bioPreview = member.about ? (member.about.length > 60 ? `${member.about.substring(0, 60)}...` : member.about) : null;
 
     return (
       <>
-        <div className="group relative bg-white rounded-3xl p-4 shadow-[0_10px_30px_rgba(0,0,0,0.04)] hover:shadow-[0_24px_50px_rgba(249,115,22,0.12)] border border-slate-100 hover:border-orange-200/50 hover:-translate-y-1.5 transition-all duration-500 flex flex-col h-full overflow-hidden">
+        <div className="group relative bg-white rounded-2xl sm:rounded-3xl p-2.5 sm:p-4 shadow-[0_10px_30px_rgba(0,0,0,0.04)] hover:shadow-[0_24px_50px_rgba(249,115,22,0.12)] border border-slate-100 hover:border-orange-200/50 hover:-translate-y-1.5 transition-all duration-500 flex flex-col h-full overflow-hidden">
           
           {/* Portrait Container Wrapper - Handles the overlapping highlighter and keeps the image inset */}
           <div className="relative w-full">
             {/* Image frame has padding (p-1.5) so that the photo stays recessed and does not touch outer frame borders */}
             {/* aspect-[5/6] turns the aspect ratio into a standard, compact portrait shape */}
-            <div className="w-full aspect-[5/6] rounded-2xl bg-slate-50 border border-slate-100 p-1.5 overflow-hidden shadow-inner">
-              <div className="w-full h-full rounded-[0.9rem] overflow-hidden relative">
+            <div className="w-full aspect-[5/6] rounded-xl sm:rounded-2xl bg-slate-50 border border-slate-100 p-1 sm:p-1.5 overflow-hidden shadow-inner">
+              <div className="w-full h-full rounded-[0.7rem] sm:rounded-[0.9rem] overflow-hidden relative">
                 <img 
                   src={member.image} 
                   alt={member.name} 
@@ -594,8 +594,8 @@ export const TeamMemberCard: React.FC<{ member: TeamMember; priority?: boolean; 
               </div>
             </div>
 
-            {/* Overlapping Floating Social Highlighter Pill (Slightly larger, always colorful, with hover scale) */}
-            <div className="absolute -bottom-3.5 right-4 bg-white/95 backdrop-blur-md rounded-full shadow-[0_8px_24px_rgba(0,0,0,0.12)] border border-slate-100/60 py-2 px-5 flex items-center gap-3.5 z-10">
+            {/* Overlapping Floating Social Highlighter Pill (Compact on 2-col mobile, full on desktop) */}
+            <div className="absolute -bottom-2.5 sm:-bottom-3.5 right-2 sm:right-4 bg-white/95 backdrop-blur-md rounded-full shadow-[0_8px_24px_rgba(0,0,0,0.12)] border border-slate-100/60 py-1 px-2.5 sm:py-2 sm:px-5 flex items-center gap-2 sm:gap-3.5 z-10">
               <a 
                 href={member.facebook || '#'} 
                 target={member.facebook ? '_blank' : undefined} 
@@ -634,7 +634,7 @@ export const TeamMemberCard: React.FC<{ member: TeamMember; priority?: boolean; 
           </div>
           
           {/* Typography details (Left-aligned as in the example screenshot) */}
-          <div className="mt-5 flex-1 flex flex-col justify-start text-left px-1 min-w-0">
+          <div className="mt-3.5 sm:mt-5 flex-1 flex flex-col justify-start text-left px-0.5 sm:px-1 min-w-0">
             <h3 
               className={`${nameSize} font-serif font-black text-slate-800 tracking-tight truncate`} 
               title={formattedName}
@@ -643,7 +643,7 @@ export const TeamMemberCard: React.FC<{ member: TeamMember; priority?: boolean; 
             </h3>
             
             <p 
-              className={`mt-1 ${roleSize} font-bold uppercase tracking-wider text-slate-500 truncate`}
+              className={`mt-0.5 sm:mt-1 ${roleSize} font-bold uppercase tracking-wider text-slate-500 truncate`}
               title={formattedRole}
             >
               {formattedRole}
@@ -651,19 +651,19 @@ export const TeamMemberCard: React.FC<{ member: TeamMember; priority?: boolean; 
 
             {/* Truncated Bio Preview */}
             {bioPreview && (
-              <p className="text-slate-400 text-[11px] leading-relaxed line-clamp-2 mt-2 font-normal">
+              <p className="hidden sm:block text-slate-400 text-[11px] leading-relaxed line-clamp-2 mt-2 font-normal">
                 {bioPreview}
               </p>
             )}
           </div>
 
           {/* Bottom About Button */}
-          <div className="mt-4 px-1">
+          <div className="mt-2.5 sm:mt-4 px-0.5 sm:px-1">
             <button 
               onClick={() => setShowProfile(true)}
-              className="w-full py-2.5 bg-slate-50 border border-slate-200/80 text-slate-700 hover:bg-orange-600 hover:text-white hover:border-transparent rounded-2xl font-black text-xs uppercase tracking-widest shadow-sm hover:shadow-md transition-all duration-300 flex items-center justify-center gap-1.5"
+              className="w-full py-1.5 sm:py-2.5 bg-slate-50 border border-slate-200/80 text-slate-700 hover:bg-orange-600 hover:text-white hover:border-transparent rounded-xl sm:rounded-2xl font-black text-[10px] sm:text-xs uppercase tracking-widest shadow-sm hover:shadow-md transition-all duration-300 flex items-center justify-center gap-1 sm:gap-1.5"
             >
-              About <ArrowRight size={13} className="group-hover:translate-x-0.5 transition-transform" />
+              About <ArrowRight size={12} className="group-hover:translate-x-0.5 transition-transform" />
             </button>
           </div>
         </div>
@@ -675,39 +675,39 @@ export const TeamMemberCard: React.FC<{ member: TeamMember; priority?: boolean; 
 
   return (
     <>
-        <div className="group relative bg-white rounded-2xl p-4 shadow-card hover:shadow-card-hover transition-all duration-500 border border-slate-100 flex flex-col items-center text-center overflow-hidden h-full">
-        <div className="absolute top-0 left-0 w-full h-28 bg-gradient-to-b from-slate-100 to-transparent -z-0 opacity-80 group-hover:opacity-100 transition-opacity"></div>
+        <div className="group relative bg-white rounded-2xl p-2.5 sm:p-4 shadow-card hover:shadow-card-hover transition-all duration-500 border border-slate-100 flex flex-col items-center text-center overflow-hidden h-full">
+        <div className="absolute top-0 left-0 w-full h-20 sm:h-28 bg-gradient-to-b from-slate-100 to-transparent -z-0 opacity-80 group-hover:opacity-100 transition-opacity"></div>
         
-        <div className="relative z-10 w-32 h-32 mb-5 mt-6 group-hover:scale-110 transition-transform duration-500">
+        <div className="relative z-10 w-20 h-20 sm:w-32 sm:h-32 mb-3 sm:mb-5 mt-2 sm:mt-6 group-hover:scale-110 transition-transform duration-500">
             <div className="absolute -inset-2 bg-gradient-to-tr from-orange-400 to-rose-400 rounded-full blur-lg opacity-0 group-hover:opacity-30 transition-opacity"></div>
-            <div className="w-full h-full rounded-full border-4 border-white shadow-xl overflow-hidden relative">
+            <div className="w-full h-full rounded-full border-2 sm:border-4 border-white shadow-xl overflow-hidden relative">
                 <img src={member.image} alt={member.name} loading={priority ? 'eager' : 'lazy'} fetchPriority={priority ? 'high' : 'auto'} decoding="async" className="w-full h-full object-cover" />
             </div>
         </div>        
-        <div className="relative z-10 space-y-1 mb-6 flex-1 mt-2 min-w-0 w-full">
-            <h3 className="text-[1.1rem] font-bold text-slate-800 tracking-tight leading-snug px-2 truncate" title={member.name}>
+        <div className="relative z-10 space-y-0.5 sm:space-y-1 mb-3 sm:mb-6 flex-1 mt-1 sm:mt-2 min-w-0 w-full">
+            <h3 className="text-[13px] sm:text-[1.1rem] font-bold text-slate-800 tracking-tight leading-snug px-1 sm:px-2 truncate" title={member.name}>
                 {member.name}
             </h3>
-            <div className="text-[11.5px] font-medium text-slate-500 mt-1 px-2 leading-snug">
+            <div className="text-[10px] sm:text-[11.5px] font-medium text-slate-500 mt-0.5 sm:mt-1 px-1 sm:px-2 leading-snug line-clamp-1 sm:line-clamp-2">
                 {member.role}
             </div>
         </div>
 
-        <div className="relative z-10 flex space-x-3 mb-8">
+        <div className="relative z-10 flex space-x-1.5 sm:space-x-3 mb-3.5 sm:mb-8">
             {[
-                { href: member.facebook, icon: <Facebook size={16}/>, color: 'hover:bg-[#1877F2]', label: 'Facebook' },
-                { href: member.linkedin, icon: <Linkedin size={16}/>, color: 'hover:bg-[#0A66C2]', label: 'LinkedIn' },
-                { href: member.twitter, icon: <Twitter size={16}/>, color: 'hover:bg-[#1DA1F2]', label: 'Twitter' },
-                { href: member.email ? `mailto:${member.email}` : undefined, icon: <Mail size={16}/>, color: 'hover:bg-[#EA4335]', label: 'Email' },
-            ].filter(item => item.href).map(soc => <a key={soc.label} href={soc.href} target={soc.href?.startsWith('mailto:') ? undefined : '_blank'} rel="noreferrer" aria-label={soc.label} className={`w-9 h-9 bg-slate-50 text-slate-400 rounded-xl flex items-center justify-center transition-all ${soc.color} hover:text-white shadow-sm hover:shadow-lg hover:-translate-y-1`}>{soc.icon}</a>)}
+                { href: member.facebook, icon: <Facebook size={14}/>, color: 'hover:bg-[#1877F2]', label: 'Facebook' },
+                { href: member.linkedin, icon: <Linkedin size={14}/>, color: 'hover:bg-[#0A66C2]', label: 'LinkedIn' },
+                { href: member.twitter, icon: <Twitter size={14}/>, color: 'hover:bg-[#1DA1F2]', label: 'Twitter' },
+                { href: member.email ? `mailto:${member.email}` : undefined, icon: <Mail size={14}/>, color: 'hover:bg-[#EA4335]', label: 'Email' },
+            ].filter(item => item.href).map(soc => <a key={soc.label} href={soc.href} target={soc.href?.startsWith('mailto:') ? undefined : '_blank'} rel="noreferrer" aria-label={soc.label} className={`w-7 h-7 sm:w-9 sm:h-9 bg-slate-50 text-slate-400 rounded-lg sm:rounded-xl flex items-center justify-center transition-all ${soc.color} hover:text-white shadow-sm hover:shadow-lg hover:-translate-y-1`}>{soc.icon}</a>)}
         </div>
 
         <button 
             onClick={() => setShowProfile(true)}
-            className="relative z-10 w-full py-3 bg-slate-900 text-white rounded-2xl font-black text-xs uppercase tracking-widest shadow-xl group-hover:bg-orange-600 transition-all flex items-center justify-center overflow-hidden"
+            className="relative z-10 w-full py-2 sm:py-3 bg-slate-900 text-white rounded-xl sm:rounded-2xl font-black text-[10px] sm:text-xs uppercase tracking-widest shadow-xl group-hover:bg-orange-600 transition-all flex items-center justify-center overflow-hidden"
         >
             <span className="relative z-10 flex items-center">
-                About <ArrowRight size={14} className="ml-2 group-hover:translate-x-1 transition-transform" />
+                About <ArrowRight size={13} className="ml-1.5 sm:ml-2 group-hover:translate-x-1 transition-transform" />
             </span>
             <div className="absolute inset-0 bg-gradient-to-r from-orange-600 to-rose-600 opacity-0 group-hover:opacity-100 transition-opacity"></div>
         </button>

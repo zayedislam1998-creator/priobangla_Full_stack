@@ -1,5 +1,12 @@
 import { cmsApi } from './cmsApi';
 import { HeroData, SiteEvent, TeamMember, TeamTab, TeamTabGroup, SiteText, HeaderFooterConfig, MenusConfig, MenuItem, NestedNavItem, Page, QuickActionCard, SiteMainConfig } from "../types";
+import { normalizeMobileLayout, type MobileLayoutConfig } from '../domain/mobileLayout';
+
+export const DEFAULT_TEAM_MOBILE_LAYOUT: MobileLayoutConfig = {
+  mode: 'grid',
+  columns: 2,
+  rows: 2,
+};
 
 import { defaultNavItems } from '../lib/navConfig';
 
@@ -98,6 +105,7 @@ const defaults = {
   menus: defaultMenus,
   team: {
     rows: [] as TeamMember[], groups: [] as TeamTabGroup[], columns: 4,
+    mobileLayout: { ...DEFAULT_TEAM_MOBILE_LAYOUT } as MobileLayoutConfig,
     roles: defaultTeamRoles, categories: defaultTeamCategories,
     design: 'design1' as 'design1' | 'design2', autoplay: false, speed: 6,
   },
@@ -160,6 +168,11 @@ export const contentService = {
   updateTeamTabGroups: (groups: TeamTabGroup[]) => team(previous => ({...previous, groups})),
   getTeamGridColumns: () => value('team').columns,
   updateTeamGridColumns: (columns: number) => team(previous => ({...previous, columns})),
+  getTeamMobileLayout: (): MobileLayoutConfig => normalizeMobileLayout(value('team').mobileLayout, DEFAULT_TEAM_MOBILE_LAYOUT, [1, 2]),
+  updateTeamMobileLayout: (mobileLayout: MobileLayoutConfig) => team(previous => ({
+    ...previous,
+    mobileLayout: normalizeMobileLayout(mobileLayout, DEFAULT_TEAM_MOBILE_LAYOUT, [1, 2]),
+  })),
   getTeamRoles: () => value('team').roles,
   getTeamCategories: () => value('team').categories,
   addTeamRole: (role: string) => team(previous => ({...previous, roles:unique([...previous.roles, role])})),

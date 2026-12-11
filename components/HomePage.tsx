@@ -8,6 +8,7 @@ import { DeferredDisplay, isDisplayAutoplayEnabled } from './gallery/DisplayRunt
 import { SectionRenderer } from './SectionRenderer';
 import { PageScrollSpy } from './PageScrollSpy';
 import type { GalleryDisplayRecord } from '../domain/media';
+import { normalizeMobileLayout } from '../domain/mobileLayout';
 import { pageSectionService, type PageSection } from '../services/pageSectionService';
 import SponsorMarquee from './SponsorMarquee';
 import { HomeSmartSlider, HomeWideSlider } from './home/HomeVisualSliders';
@@ -107,6 +108,11 @@ export const HomePage: React.FC<{ onNavigate: (p: Page) => void }> = ({ onNaviga
             featuredUrls: Array.isArray(videoBehavior.featuredVideoUrls) ? videoBehavior.featuredVideoUrls.map(String) : [],
             style: String(videoBehavior.videoStyle || 'modern-playlist'),
             maxItems: Math.max(1, Number(videoBehavior.maxItems) || 12),
+            mobileLayout: normalizeMobileLayout(
+              (videoBehavior.mobile as Record<string, unknown> | undefined) ?? videoBehavior,
+              { mode: 'slider', columns: 2, rows: 1 },
+              [1, 2],
+            ),
             autoplay: isDisplayAutoplayEnabled(videoDisplay),
             autoPlayTabs: Boolean(videoBehavior.autoTabCycle) && isDisplayAutoplayEnabled(videoDisplay),
         }

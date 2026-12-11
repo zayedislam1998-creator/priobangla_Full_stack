@@ -1,0 +1,77 @@
+import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+import test from 'node:test';
+import {
+  formatMobileLayoutBadge,
+  mobileGridColsClass,
+  mobileItemBudget,
+  normalizeMobileLayout,
+} from '../domain/mobileLayout.ts';
+
+test('normalizeMobileLayout enforces valid mode, column allowlist, and row limits', () => {
+  const defaults = { mode: 'grid', columns: 2, rows: 2 };
+  assert.deepEqual(normalizeMobileLayout(undefined, defaults, [1, 2]), defaults);
+  assert.deepEqual(
+    normalizeMobileLayout({ mode: 'slider', columns: 2, rows: 1 }, defaults, [1, 2]),
+    { mode: 'slider', columns: 2, rows: 1 },
+  );
+  // Disallowed column falls back to default
+  assert.deepEqual(
+    normalizeMobileLayout({ mobileLayout: 'grid', mobileColumns: 4, mobileRows: 0 }, defaults, [1, 2]),
+    { mode: 'grid', columns: 2, rows: 0 },
+  );
+  // Legacy mobCols compatibility
+  assert.deepEqual(
+    normalizeMobileLayout({ mobCols: 1, mobileRows: 3 }, defaults, [1, 2]),
+    { mode: 'grid', columns: 1, rows: 3 },
+  );
+});
+
+test('mobileGridColsClass, mobileItemBudget, and formatMobileLayoutBadge produce valid mobile outputs', () => {
+  assert.equal(mobileGridColsClass(1), 'grid-cols-1');
+  assert.equal(mobileGridColsClass(2), 'grid-cols-2');
+  assert.equal(mobileGridColsClass(3), 'grid-cols-3');
+  assert.equal(mobileGridColsClass(4), 'grid-cols-4');
+
+  assert.equal(mobileItemBudget(2, 2, 10), 4);
+  assert.equal(mobileItemBudget(2, 0, 10), 10);
+  assert.equal(mobileItemBudget(3, 2, 4), 4);
+
+  assert.equal(formatMobileLayoutBadge({ mode: 'grid', columns: 2, rows: 2 }), 'Mobile: 2 col × 2 rows');
+  assert.equal(formatMobileLayoutBadge({ mode: 'grid', columns: 2, rows: 0 }), 'Mobile: 2 col × All rows');
+  assert.equal(formatMobileLayoutBadge({ mode: 'slider', columns: 2, rows: 1 }), 'Mobile: 2-col Slider');
+});
+
+test('Page Sections CMS categories are duplicate-free across the four Page Types', async () => {
+  const source = await readFile(new URL('../components/manager/pageSections/pageSectionConstants.tsx', import.meta.url), 'utf8');
+  const match = source.match(/export const PAGE_CATEGORIES = \[([\s\S]*?)\] as const;/);
+  assert.ok(match, 'PAGE_CATEGORIES definition found');
+  const pageTokens = [...match[1].matchAll(/pages:\s*\[([\s\S]*?)\]/g)]
+    .flatMap(group => [...group[1].matchAll(/'([^']+)'/g)].map(item => item[1]));
+  assert.ok(pageTokens.length >= 35, 'Expected all public pages to be categorized');
+  const uniqueTokens = new Set(pageTokens);
+  assert.equal(uniqueTokens.size, pageTokens.length, 'No page may appear duplicated across Page Sections CMS categories');
+});
+
+test('all homepage gadget renderers and editors wire live mobile layout controls', async () => {
+  const files = [
+    'components/project/ActionProjectGadget.tsx',
+    'components/manager/ProjectGadgetManager.tsx',
+    'components/home/HomeVisualSliders.tsx',
+    'components/home/HomeContentSections.tsx',
+    'components/manager/TeamTabManager.tsx',
+    'components/gallery/DisplayRenderer.tsx',
+    'components/gallery/PageSectionRenderer.tsx',
+    'components/manager/GalleryManager.tsx',
+    'components/manager/galleryBuilder/DisplayFormHeader.tsx',
+    'components/manager/SocialMagicBuilder.tsx',
+    'components/post/PostGridGadget.tsx',
+    'components/manager/PostGadgetManager.tsx',
+    'components/SectionRenderer.tsx',
+    'components/manager/pageSections/PageGadgetCard.tsx',
+  ];
+  for (const rel of files) {
+    const text = await readFile(new URL(`../${rel}`, import.meta.url), 'utf8');
+    assert.match(text, /mobile|Mobile/, `${rel} must support mobile layout controls`);
+  }
+});

@@ -1,4 +1,11 @@
 import { Page } from '../types';
+import { normalizeMobileLayout, type MobileLayoutConfig } from './mobileLayout';
+
+export const DEFAULT_PROJECT_MOBILE_LAYOUT: MobileLayoutConfig = {
+  mode: 'grid',
+  columns: 2,
+  rows: 2,
+};
 
 export type ProjectGadgetType = 'action-project';
 export type ProjectGadgetColumns = 3 | 4 | 5 | 6;
@@ -41,6 +48,7 @@ export interface ProjectGadgetConfig {
   type: ProjectGadgetType;
   status: 'active' | 'inactive';
   columns: ProjectGadgetColumns;
+  mobile?: MobileLayoutConfig;
   sourceMode?: ProjectGadgetSourceMode;
   designStyle?: ProjectGadgetDesignStyle;
   selectedProjectIds?: string[];
@@ -160,6 +168,7 @@ export const createProjectGadgetConfig = (
     type: 'action-project',
     status: 'active',
     columns: sequence === 1 ? 5 : 4,
+    mobile: { ...DEFAULT_PROJECT_MOBILE_LAYOUT },
     sourceMode: sequence === 1 ? 'manual' : 'live-projects',
     designStyle: sequence === 1 ? 'classic-action' : 'overlap-gallery',
     selectedProjectIds: [],
@@ -189,6 +198,7 @@ export const normalizeProjectGadgetConfig = (
     type: 'action-project',
     status: source.status === 'inactive' ? 'inactive' : 'active',
     columns: columns(source.columns),
+    mobile: normalizeMobileLayout(source.mobile, DEFAULT_PROJECT_MOBILE_LAYOUT, [1, 2]),
     sourceMode,
     designStyle,
     selectedProjectIds: Array.isArray(source.selectedProjectIds)

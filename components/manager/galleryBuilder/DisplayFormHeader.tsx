@@ -1,6 +1,8 @@
 import type { Dispatch, SetStateAction } from 'react';
 import { LayoutGrid, MonitorPlay, Save, X } from 'lucide-react';
 import type { DisplayKind, DisplayLoadStrategy, DisplayPlacement } from '../../../domain/media';
+import type { MobileLayoutConfig } from '../../../domain/mobileLayout';
+import { MobileLayoutControls } from '../ui/MobileLayoutControls';
 import { placementLabels } from './displayBuilderConstants';
 
 interface DisplayFormHeaderProps {
@@ -49,6 +51,8 @@ interface DisplayFormHeaderProps {
   videoStyle: string;
   setDisplayLimit: Dispatch<SetStateAction<number>>;
   displayLimit: number;
+  mobileLayout: MobileLayoutConfig;
+  setMobileLayout: Dispatch<SetStateAction<MobileLayoutConfig>>;
 }
 
 export function DisplayFormHeader(p: DisplayFormHeaderProps) {
@@ -62,6 +66,7 @@ export function DisplayFormHeader(p: DisplayFormHeaderProps) {
     tabsColumns, setTabsColumns, tabsAutoplay, setTabsAutoplay, tabsAutoInterval,
     setTabsAutoInterval, gridLayout, setGridLayout, gridColumns, setGridColumns,
     gridAspect, setGridAspect, videoStyle, setVideoStyle, displayLimit, setDisplayLimit,
+    mobileLayout, setMobileLayout,
   } = p;
   return (
     <>
@@ -124,6 +129,16 @@ export function DisplayFormHeader(p: DisplayFormHeaderProps) {
                           {displayTab === 'video_gallery' && <label className="block text-xs font-bold text-slate-600">Playlist style<select value={videoStyle} onChange={e => setVideoStyle(e.target.value)} className="mt-1 w-full rounded-md border px-2 py-1.5"><option value="modern-playlist">Modern playlist</option><option value="cinematic-grid">Cinematic grid</option><option value="horizontal-reel">Horizontal reel</option><option value="bento-showcase">Bento showcase</option></select></label>}
                           {(displayTab === 'tabs' || displayTab === 'video_gallery') && <><label className="flex items-center gap-2 text-xs font-bold text-slate-600"><input type="checkbox" checked={tabsAutoplay} onChange={e => setTabsAutoplay(e.target.checked)} className="h-3.5 w-3.5 accent-orange-600"/>Auto-cycle</label>{tabsAutoplay && <label className="flex items-center justify-between text-xs text-slate-500">Interval <span><input type="number" min="3" max="30" value={tabsAutoInterval} onChange={e => setTabsAutoInterval(Number(e.target.value))} className="w-16 rounded-md border px-2 py-1"/> sec</span></label>}</>}
                           {(displayTab === 'tabs' || displayTab === 'grid' || displayTab === 'video_gallery') && <label className="flex items-center justify-between text-xs text-slate-500">Maximum items <input type="number" min="4" max="30" value={displayLimit} onChange={e => setDisplayLimit(Number(e.target.value))} className="w-16 rounded-md border px-2 py-1"/></label>}
+                          {(displayTab === 'slider' || displayTab === 'tabs' || displayTab === 'grid' || displayTab === 'video_gallery') && (
+                            <MobileLayoutControls
+                              compact
+                              value={mobileLayout}
+                              onChange={setMobileLayout}
+                              columnOptions={displayTab === 'tabs' || displayTab === 'grid' ? [2, 3, 4] : displayTab === 'slider' ? [1, 2, 3] : [1, 2]}
+                              rowOptions={[1, 2, 3, 4, 0]}
+                              label="Mobile Layout"
+                            />
+                          )}
                         </div>
                       </details>
                       <button disabled={displaySaveDisabled} onClick={saveDisplay} className="flex h-[34px] items-center gap-1.5 rounded-lg bg-orange-600 px-3 text-xs font-black text-white shadow-sm hover:bg-orange-700 disabled:opacity-40">{busy ? <span className="h-3.5 w-3.5 animate-spin rounded-full border-2 border-white/30 border-t-white"/> : <Save size={14}/>}Save</button>

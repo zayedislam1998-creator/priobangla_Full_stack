@@ -29,7 +29,7 @@ import { projectGadgetChangeEvent, projectGadgetService } from '../../services/p
 import type { ProjectGadgetConfig } from '../../domain/projectGadgets';
 import { AfterSectionControl } from './pageSections/AfterSectionControl';
 import { buildHomeStructure, type GadgetInstanceOption, type HomeGadgetHealth, type HomeStructureItem } from './pageSections/homeStructure';
-import { PAGE_CATEGORIES, PAGE_KIND_LABELS, PAGE_LABELS, PAGE_VALUE_TO_PAGE, type PageCategoryId } from './pageSections/pageSectionConstants';
+import { PAGE_CATEGORIES, PAGE_KIND_LABELS, PAGE_LABELS, PAGE_ROLE_HINTS, PAGE_VALUE_TO_PAGE, type PageCategoryId } from './pageSections/pageSectionConstants';
 import { PageGadgetCard } from './pageSections/PageGadgetCard';
 
 // ─────────────────────────────────────────────
@@ -48,7 +48,7 @@ export const PageSectionManager: React.FC<Props> = ({ notify }) => {
   const [showForm, setShowForm] = useState(false);
   const [editing, setEditing] = useState<PageSection | null>(null);
   const [busy, setBusy] = useState(false);
-  const [pageCategory, setPageCategory] = useState<PageCategoryId>('main');
+  const [pageCategory, setPageCategory] = useState<PageCategoryId>('visual');
   const [filterPage, setFilterPage] = useState<string>('home');
   const [error, setError] = useState<string | null>(null);
   const [pageStructure, setPageStructure] = useState<HomeStructureItem[]>(() => (
@@ -453,7 +453,7 @@ export const PageSectionManager: React.FC<Props> = ({ notify }) => {
   return (
     <div className="space-y-1">
       {/* ── Compact category and page selector ── */}
-      <div className="flex h-9 items-center gap-1 rounded-lg border border-slate-200 bg-white p-1 shadow-sm">
+      <div className="flex flex-wrap items-center gap-1.5 rounded-lg border border-slate-200 bg-white p-1.5 shadow-sm">
         <select
           aria-label="Page category"
           value={pageCategory}
@@ -464,9 +464,9 @@ export const PageSectionManager: React.FC<Props> = ({ notify }) => {
             setExpandedSlotId(null);
             setExpandedSubSectionId(null);
           }}
-          className="h-7 w-28 rounded-md border border-slate-200 bg-slate-50 px-2 text-[10px] font-black text-slate-700 outline-none focus:border-orange-400 sm:w-32"
+          className="h-7 w-36 rounded-md border border-slate-200 bg-slate-50 px-2 text-[10px] font-black text-slate-800 outline-none focus:border-orange-400 sm:w-40"
         >
-          {PAGE_CATEGORIES.map(category => <option key={category.id} value={category.id}>{category.label}</option>)}
+          {PAGE_CATEGORIES.map(category => <option key={category.id} value={category.id}>{category.label} ({category.pages.length})</option>)}
         </select>
         <select
           aria-label="Page"
@@ -476,7 +476,7 @@ export const PageSectionManager: React.FC<Props> = ({ notify }) => {
             setExpandedSlotId(null);
             setExpandedSubSectionId(null);
           }}
-          className="h-7 min-w-0 w-36 rounded-md border border-slate-200 bg-white px-2 text-[10px] font-bold text-slate-700 outline-none focus:border-orange-400 sm:w-56"
+          className="h-7 min-w-0 flex-1 rounded-md border border-slate-200 bg-white px-2 text-[10px] font-bold text-slate-700 outline-none focus:border-orange-400 sm:max-w-xs"
         >
           {activePageCategory.pages.map(page => {
             const pageId = PAGE_VALUE_TO_PAGE[page];
@@ -496,6 +496,32 @@ export const PageSectionManager: React.FC<Props> = ({ notify }) => {
           Add section
         </button>
       </div>
+
+      {/* ── Page Type & Live Status Banner ── */}
+      {(() => {
+        const hint = PAGE_ROLE_HINTS[activePageCategory.id];
+        const legacyCount = activePageId !== Page.HOME
+          ? (sectionService.getPageConfig(activePageId)?.sections.filter(s => !s.builderManaged).length ?? 0)
+          : 0;
+        const isHome = activePageId === Page.HOME;
+        return (
+          <div className="flex flex-wrap items-center gap-2 rounded-lg border border-slate-200/80 bg-slate-50/80 px-2.5 py-1.5 text-[10px] text-slate-600">
+            <span className={`rounded border px-1.5 py-0.5 text-[9px] font-black uppercase tracking-wide ${hint.tone}`}>
+              {isHome ? 'Full CMS Page' : hint.badge}
+            </span>
+            <span className="min-w-0 flex-1 leading-snug">
+              {isHome
+                ? `All ${pageStructure.length} sections on Home Page are live-controlled here (changes sync instantly across all open tabs).`
+                : activePageCategory.description}
+              {!isHome && legacyCount > 0 && (
+                <span className="ml-1.5 font-bold text-amber-700">
+                  · {legacyCount} built-in legacy block{legacyCount === 1 ? '' : 's'} currently active on this route.
+                </span>
+              )}
+            </span>
+          </div>
+        );
+      })()}
 
       <section className="rounded-lg border border-orange-100 bg-orange-50/20 p-1">
         {pageStructure.length === 0 ? (

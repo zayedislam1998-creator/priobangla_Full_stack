@@ -3,9 +3,17 @@ import { Clock, Eye, Layers, Sparkles } from 'lucide-react';
 import { Page } from '../../types';
 import { useNavigation } from '../../lib/NavigationContext';
 import {
+  DEFAULT_PROJECT_MOBILE_LAYOUT,
   projectGadgetVisibleCards,
   type ProjectGadgetConfig,
 } from '../../domain/projectGadgets';
+import {
+  mobileGridColsClass,
+  mobileItemBudget,
+  normalizeMobileLayout,
+} from '../../domain/mobileLayout';
+import { useIsMobileViewport } from '../../hooks/useIsMobileViewport';
+import { MobileSwipeCarousel } from '../ui/MobileSwipeCarousel';
 import type { ProjectRecord } from '../../domain/projects';
 import {
   projectGadgetChangeEvent,
@@ -41,8 +49,9 @@ const OverlapGalleryCard: React.FC<{
   index: number;
   autoplay: boolean;
   intervalMs: number;
+  compactMobile?: boolean;
   onOpen: (link: string, openNewTab?: boolean) => void;
-}> = ({ item, index, autoplay, intervalMs, onOpen }) => {
+}> = ({ item, index, autoplay, intervalMs, compactMobile = false, onOpen }) => {
   const [photoIndex, setPhotoIndex] = useState(0);
   const photos = item.photos;
 
@@ -107,18 +116,18 @@ const OverlapGalleryCard: React.FC<{
       </div>
 
       {/* Equal-Height Overlapping White Card (Flush with Image Width) */}
-      <div className="relative z-10 -mt-4 flex flex-1 flex-col rounded-t-2xl bg-white px-4 pb-3.5 pt-3.5 shadow-[0_-6px_18px_-8px_rgba(15,23,42,0.08)]">
-        <h3 className="line-clamp-2 text-[15px] font-extrabold leading-snug tracking-tight text-slate-900 transition-colors group-hover:text-orange-600">
+      <div className={`relative z-10 flex flex-1 flex-col rounded-t-2xl bg-white shadow-[0_-6px_18px_-8px_rgba(15,23,42,0.08)] ${compactMobile ? '-mt-3 px-2.5 pb-2.5 pt-2.5 sm:-mt-4 sm:px-4 sm:pb-3.5 sm:pt-3.5' : '-mt-4 px-4 pb-3.5 pt-3.5'}`}>
+        <h3 className={`line-clamp-2 font-extrabold leading-snug tracking-tight text-slate-900 transition-colors group-hover:text-orange-600 ${compactMobile ? 'text-[12.5px] sm:text-[15px]' : 'text-[15px]'}`}>
           {item.title}
         </h3>
 
         {item.description && (
-          <p className="mt-1 line-clamp-2 text-xs leading-relaxed text-slate-500">
+          <p className={`mt-1 line-clamp-2 leading-relaxed text-slate-500 ${compactMobile ? 'text-[10.5px] sm:text-xs' : 'text-xs'}`}>
             {item.description}
           </p>
         )}
 
-        <div className="mt-auto flex justify-center pt-3.5">
+        <div className={`mt-auto flex justify-center ${compactMobile ? 'pt-2.5 sm:pt-3.5' : 'pt-3.5'}`}>
           <button
             type="button"
             onClick={event => {
@@ -126,10 +135,10 @@ const OverlapGalleryCard: React.FC<{
               if (item.link) onOpen(item.link, item.openNewTab);
             }}
             aria-label={`Open ${item.title}`}
-            className="inline-flex w-full max-w-[210px] items-center justify-center gap-2 rounded-full bg-gradient-to-r from-[#FF007A] to-[#FF1F8B] px-5 py-2.5 text-xs font-extrabold tracking-wide text-white shadow-[0_10px_24px_-4px_rgba(255,0,122,0.45)] transition-all duration-300 hover:-translate-y-0.5 hover:from-[#E6006E] hover:to-[#FF0A7E] hover:shadow-[0_14px_28px_-4px_rgba(255,0,122,0.6)] active:translate-y-0"
+            className={`inline-flex w-full max-w-[210px] items-center justify-center rounded-full bg-gradient-to-r from-[#FF007A] to-[#FF1F8B] font-extrabold tracking-wide text-white shadow-[0_10px_24px_-4px_rgba(255,0,122,0.45)] transition-all duration-300 hover:-translate-y-0.5 hover:from-[#E6006E] hover:to-[#FF0A7E] hover:shadow-[0_14px_28px_-4px_rgba(255,0,122,0.6)] active:translate-y-0 ${compactMobile ? 'gap-1.5 px-3 py-1.5 text-[10.5px] sm:gap-2 sm:px-5 sm:py-2.5 sm:text-xs' : 'gap-2 px-5 py-2.5 text-xs'}`}
           >
-            <Eye size={15} className="shrink-0" />
-            <span>{item.footerLabel}</span>
+            <Eye size={compactMobile ? 13 : 15} className="shrink-0" />
+            <span className="truncate">{item.footerLabel}</span>
           </button>
         </div>
       </div>
@@ -142,10 +151,18 @@ export const ActionProjectGadget: React.FC<{
   onNavigate?: (page: Page) => void;
 }> = ({ config, onNavigate }) => {
   const { onNavigatePath } = useNavigation();
+  const isMobile = useIsMobileViewport();
+  const [mobileExpanded, setMobileExpanded] = useState(false);
   const [liveItems, setLiveItems] = useState<OverlapCardItem[]>([]);
   const sourceMode = config.sourceMode || 'manual';
   const designStyle = config.designStyle || 'classic-action';
+  const mobileLayout = normalizeMobileLayout(config.mobile, DEFAULT_PROJECT_MOBILE_LAYOUT, [1, 2]);
+  const compactMobile = mobileLayout.columns >= 2 || mobileLayout.mode === 'slider';
   const cards = projectGadgetVisibleCards(config);
+
+  useEffect(() => {
+    setMobileExpanded(false);
+  }, [config.id, mobileLayout.columns, mobileLayout.rows, mobileLayout.mode]);
 
   useEffect(() => {
     if (sourceMode !== 'live-projects') return;
@@ -245,26 +262,64 @@ export const ActionProjectGadget: React.FC<{
     if (!items.length) return null;
 
     const effectiveCols = Math.max(1, Math.min(config.columns, items.length));
+    const mobColsClass = mobileGridColsClass(mobileLayout.columns);
     const balancedGridClass =
       effectiveCols === 1 ? 'grid-cols-1 max-w-sm mx-auto' :
-      effectiveCols === 2 ? 'grid-cols-1 sm:grid-cols-2 max-w-3xl mx-auto' :
-      `grid-cols-1 sm:grid-cols-2 ${gridClass[effectiveCols as ProjectGadgetConfig['columns']]}`;
+      effectiveCols === 2 ? `${mobColsClass} sm:grid-cols-2 max-w-3xl mx-auto` :
+      `${mobColsClass} sm:grid-cols-2 ${gridClass[effectiveCols as ProjectGadgetConfig['columns']]}`;
+
+    const useMobileSlider = isMobile && mobileLayout.mode === 'slider' && items.length > 1;
+    const mobileLimit = isMobile && !mobileExpanded && mobileLayout.mode === 'grid'
+      ? mobileItemBudget(mobileLayout.columns, mobileLayout.rows, items.length)
+      : items.length;
+    const visibleItems = items.slice(0, mobileLimit);
+    const hasHiddenMobileItems = isMobile && mobileLayout.mode === 'grid' && items.length > mobileItemBudget(mobileLayout.columns, mobileLayout.rows, items.length);
 
     return (
-      <section className="relative z-20 w-full bg-slate-50/50 py-5 sm:py-6">
-        <div className="mx-auto w-full max-w-[1400px] px-4 sm:px-6 lg:px-8">
-          <div className={`grid items-stretch gap-5 ${balancedGridClass}`}>
-            {items.map((item, idx) => (
-              <OverlapGalleryCard
-                key={item.id}
-                item={item}
-                index={idx}
-                autoplay={config.galleryAutoplay !== false}
-                intervalMs={config.galleryIntervalMs ?? 3500}
-                onOpen={openLink}
-              />
-            ))}
-          </div>
+      <section className="relative z-20 w-full bg-slate-50/50 py-3.5 sm:py-6">
+        <div className="mx-auto w-full max-w-[1400px] px-3 sm:px-6 lg:px-8">
+          {useMobileSlider ? (
+            <MobileSwipeCarousel columns={mobileLayout.columns} gapClass="gap-2.5" ariaLabel={config.name}>
+              {items.map((item, idx) => (
+                <OverlapGalleryCard
+                  key={item.id}
+                  item={item}
+                  index={idx}
+                  autoplay={config.galleryAutoplay !== false}
+                  intervalMs={config.galleryIntervalMs ?? 3500}
+                  compactMobile={compactMobile}
+                  onOpen={openLink}
+                />
+              ))}
+            </MobileSwipeCarousel>
+          ) : (
+            <>
+              <div className={`grid items-stretch gap-2.5 sm:gap-5 ${balancedGridClass}`}>
+                {visibleItems.map((item, idx) => (
+                  <OverlapGalleryCard
+                    key={item.id}
+                    item={item}
+                    index={idx}
+                    autoplay={config.galleryAutoplay !== false}
+                    intervalMs={config.galleryIntervalMs ?? 3500}
+                    compactMobile={compactMobile}
+                    onOpen={openLink}
+                  />
+                ))}
+              </div>
+              {hasHiddenMobileItems && (
+                <div className="mt-3 flex justify-center md:hidden">
+                  <button
+                    type="button"
+                    onClick={() => setMobileExpanded(prev => !prev)}
+                    className="rounded-full border border-slate-200 bg-white px-4 py-1.5 text-[11px] font-extrabold text-slate-700 shadow-sm transition hover:border-orange-300 hover:text-orange-600"
+                  >
+                    {mobileExpanded ? 'Show less' : `View all ${items.length} projects`}
+                  </button>
+                </div>
+              )}
+            </>
+          )}
         </div>
       </section>
     );
@@ -272,11 +327,15 @@ export const ActionProjectGadget: React.FC<{
 
   if (!cards.length) return null;
 
-  return (
-    <section className="relative z-20 w-full py-6 sm:py-8 bg-slate-50/60">
-      <div className="mx-auto w-full max-w-[1400px] px-4 sm:px-6 lg:px-8">
-        <div className={`grid grid-cols-1 gap-5 sm:grid-cols-2 ${gridClass[config.columns]}`}>
-          {cards.map((card, idx) => {
+  const classicMobColsClass = mobileGridColsClass(mobileLayout.columns);
+  const classicUseSlider = isMobile && mobileLayout.mode === 'slider' && cards.length > 1;
+  const classicMobileLimit = isMobile && !mobileExpanded && mobileLayout.mode === 'grid'
+    ? mobileItemBudget(mobileLayout.columns, mobileLayout.rows, cards.length)
+    : cards.length;
+  const visibleClassicCards = cards.slice(0, classicMobileLimit);
+  const hasHiddenClassic = isMobile && mobileLayout.mode === 'grid' && cards.length > mobileItemBudget(mobileLayout.columns, mobileLayout.rows, cards.length);
+
+  const renderClassicCard = (card: (typeof cards)[number], idx: number) => {
             const isMedical = card.id === 'medical-support' || /free prescription/i.test(card.projectName) || card.buttonLink.trim() === Page.MEDICAL_SUPPORT;
             const isComingSoon = !isMedical || !card.buttonLink.trim() || /coming soon/i.test(card.buttonLabel);
             const displayTitle = isMedical ? 'Free Prescription Drug' : 'Coming Soon';
@@ -287,7 +346,9 @@ export const ActionProjectGadget: React.FC<{
             return (
               <article
                 key={card.id}
-                className={`group relative flex min-h-[300px] flex-col overflow-hidden rounded-[24px] border bg-white transition-all duration-300 hover:-translate-y-1.5 ${
+                className={`group relative flex h-full flex-col overflow-hidden border bg-white transition-all duration-300 hover:-translate-y-1.5 ${
+                  compactMobile ? 'min-h-[220px] rounded-2xl sm:min-h-[300px] sm:rounded-[24px]' : 'min-h-[300px] rounded-[24px]'
+                } ${
                   isMedical
                     ? 'border-orange-200/90 shadow-[0_12px_36px_-10px_rgba(234,88,12,0.14)] hover:shadow-[0_22px_50px_-10px_rgba(234,88,12,0.22)] ring-1 ring-orange-500/10'
                     : 'border-slate-100 shadow-[0_8px_30px_rgb(0,0,0,0.04)] hover:shadow-[0_20px_45px_rgb(0,0,0,0.09)]'
@@ -295,40 +356,40 @@ export const ActionProjectGadget: React.FC<{
               >
                 {/* Visual Header */}
                 {card.imageUrl && isMedical && !card.imageUrl.includes('unsplash') ? (
-                  <div className="relative h-36 w-full shrink-0 overflow-hidden bg-gradient-to-br from-slate-900 via-slate-800 to-slate-950 p-3 flex items-center justify-center">
+                  <div className={`relative w-full shrink-0 overflow-hidden bg-gradient-to-br from-slate-900 via-slate-800 to-slate-950 flex items-center justify-center ${compactMobile ? 'h-24 p-2 sm:h-36 sm:p-3' : 'h-36 p-3'}`}>
                     <img
                       src={card.imageUrl}
                       alt={displayTitle}
                       className="h-full w-auto max-w-[92%] object-contain drop-shadow-2xl transition-transform duration-500 group-hover:scale-105"
                     />
-                    <div className="absolute top-3 right-3">
-                      <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-500 px-2.5 py-0.5 text-[9px] font-black tracking-wide text-white uppercase shadow-md shadow-emerald-500/30">
+                    <div className="absolute top-2 right-2 sm:top-3 sm:right-3">
+                      <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500 px-2 py-0.5 text-[8px] sm:text-[9px] font-black tracking-wide text-white uppercase shadow-md shadow-emerald-500/30">
                         <span className="h-1.5 w-1.5 rounded-full bg-white animate-pulse" />
                         Active
                       </span>
                     </div>
                   </div>
                 ) : (
-                  <div className="relative h-36 w-full shrink-0 overflow-hidden bg-gradient-to-br from-slate-950 via-slate-900 to-slate-800 p-4 flex flex-col justify-between">
+                  <div className={`relative w-full shrink-0 overflow-hidden bg-gradient-to-br from-slate-950 via-slate-900 to-slate-800 flex flex-col justify-between ${compactMobile ? 'h-24 p-2.5 sm:h-36 sm:p-4' : 'h-36 p-4'}`}>
                     <div className="absolute -top-10 -right-10 h-28 w-28 rounded-full bg-orange-500/10 blur-xl pointer-events-none" />
                     
                     {/* Top Row: Index and Coming Soon Pill */}
-                    <div className="relative z-10 flex items-center justify-between">
-                      <span className="text-[11px] font-black tracking-wider text-orange-400 uppercase font-mono">
+                    <div className="relative z-10 flex items-center justify-between gap-1">
+                      <span className="text-[9px] sm:text-[11px] font-black tracking-wider text-orange-400 uppercase font-mono">
                         PRJ-0{idx + 1}
                       </span>
-                      <span className="inline-flex items-center gap-1 rounded-full bg-white/10 backdrop-blur-md border border-white/10 px-2.5 py-0.5 text-[9px] font-extrabold tracking-wider text-amber-300 uppercase shadow-sm">
-                        <Sparkles size={9} className="text-amber-300" />
-                        Coming Soon
+                      <span className="inline-flex items-center gap-1 rounded-full bg-white/10 backdrop-blur-md border border-white/10 px-2 py-0.5 text-[8px] sm:text-[9px] font-extrabold tracking-wider text-amber-300 uppercase shadow-sm">
+                        <Sparkles size={8} className="text-amber-300" />
+                        Soon
                       </span>
                     </div>
 
                     {/* Center Icon & Watermark Number */}
                     <div className="relative z-10 flex items-center justify-between mt-auto">
-                      <div className="h-10 w-10 rounded-xl bg-white/10 border border-white/15 flex items-center justify-center text-orange-400 shadow-inner group-hover:bg-orange-500 group-hover:text-white transition-all duration-300">
-                        <Layers size={18} />
+                      <div className="h-8 w-8 sm:h-10 sm:w-10 rounded-xl bg-white/10 border border-white/15 flex items-center justify-center text-orange-400 shadow-inner group-hover:bg-orange-500 group-hover:text-white transition-all duration-300">
+                        <Layers size={compactMobile ? 15 : 18} />
                       </div>
-                      <span className="text-3xl font-black text-white/10 select-none tracking-tighter">
+                      <span className="text-2xl sm:text-3xl font-black text-white/10 select-none tracking-tighter">
                         0{idx + 1}
                       </span>
                     </div>
@@ -336,47 +397,72 @@ export const ActionProjectGadget: React.FC<{
                 )}
 
                 {/* Content Body */}
-                <div className="flex flex-1 flex-col p-5">
-                  <div className="mb-2">
-                    <span className={`text-[10px] font-bold uppercase tracking-widest block mb-1 ${
+                <div className={`flex flex-1 flex-col ${compactMobile ? 'p-2.5 sm:p-5' : 'p-5'}`}>
+                  <div className="mb-1.5 sm:mb-2">
+                    <span className={`text-[9px] sm:text-[10px] font-bold uppercase tracking-widest block mb-0.5 sm:mb-1 ${
                       isMedical ? 'text-emerald-600' : 'text-orange-500'
                     }`}>
-                      {isMedical ? 'Community Healthcare' : 'Upcoming Initiative'}
+                      {isMedical ? 'Healthcare' : 'Upcoming'}
                     </span>
-                    <h3 className={`text-base font-black leading-tight tracking-tight transition-colors ${
+                    <h3 className={`font-black leading-tight tracking-tight transition-colors line-clamp-2 ${compactMobile ? 'text-xs sm:text-base' : 'text-base'} ${
                       isMedical ? 'text-slate-900 group-hover:text-orange-600' : 'text-slate-900 group-hover:text-orange-500'
                     }`}>
                       {displayTitle}
                     </h3>
                   </div>
 
-                  <p className="line-clamp-3 text-xs font-normal leading-relaxed text-slate-500 mb-4">
+                  <p className={`line-clamp-2 sm:line-clamp-3 font-normal leading-relaxed text-slate-500 mb-3 sm:mb-4 ${compactMobile ? 'text-[10.5px] sm:text-xs' : 'text-xs'}`}>
                     {displayDescription}
                   </p>
 
                   {/* Footer / CTA Action */}
-                  <div className="mt-auto pt-3 border-t border-slate-100">
+                  <div className="mt-auto pt-2.5 sm:pt-3 border-t border-slate-100">
                     {isComingSoon ? (
-                      <div className="w-full py-2.5 px-3 rounded-xl bg-slate-50 border border-slate-200/60 text-slate-400 font-bold text-[11px] flex items-center justify-center gap-1.5 tracking-wide select-none">
-                        <Clock size={12} className="text-slate-400" />
+                      <div className="w-full py-1.5 sm:py-2.5 px-2 sm:px-3 rounded-xl bg-slate-50 border border-slate-200/60 text-slate-400 font-bold text-[10px] sm:text-[11px] flex items-center justify-center gap-1 tracking-wide select-none">
+                        <Clock size={11} className="text-slate-400" />
                         <span>Coming Soon</span>
                       </div>
                     ) : (
                       <button
                         type="button"
                         onClick={() => openLink(card.buttonLink, card.openNewTab)}
-                        className="mx-auto flex w-full max-w-[210px] items-center justify-center gap-2 rounded-full bg-gradient-to-r from-[#FF007A] to-[#FF1F8B] px-5 py-2.5 text-xs font-extrabold tracking-wide text-white shadow-[0_10px_24px_-4px_rgba(255,0,122,0.45)] transition-all duration-300 hover:-translate-y-0.5 hover:from-[#E6006E] hover:to-[#FF0A7E] hover:shadow-[0_14px_28px_-4px_rgba(255,0,122,0.6)]"
+                        className={`mx-auto flex w-full max-w-[210px] items-center justify-center rounded-full bg-gradient-to-r from-[#FF007A] to-[#FF1F8B] font-extrabold tracking-wide text-white shadow-[0_10px_24px_-4px_rgba(255,0,122,0.45)] transition-all duration-300 hover:-translate-y-0.5 hover:from-[#E6006E] hover:to-[#FF0A7E] hover:shadow-[0_14px_28px_-4px_rgba(255,0,122,0.6)] ${compactMobile ? 'gap-1.5 px-3 py-1.5 text-[10.5px] sm:gap-2 sm:px-5 sm:py-2.5 sm:text-xs' : 'gap-2 px-5 py-2.5 text-xs'}`}
                       >
-                        <Eye size={15} className="shrink-0" />
-                        <span>{card.buttonLabel || 'View Project'}</span>
+                        <Eye size={compactMobile ? 13 : 15} className="shrink-0" />
+                        <span className="truncate">{card.buttonLabel || 'View Project'}</span>
                       </button>
                     )}
                   </div>
                 </div>
               </article>
             );
-          })}
-        </div>
+  };
+
+  return (
+    <section className="relative z-20 w-full py-4 sm:py-8 bg-slate-50/60">
+      <div className="mx-auto w-full max-w-[1400px] px-3 sm:px-6 lg:px-8">
+        {classicUseSlider ? (
+          <MobileSwipeCarousel columns={mobileLayout.columns} gapClass="gap-2.5" ariaLabel={config.name}>
+            {cards.map((card, idx) => renderClassicCard(card, idx))}
+          </MobileSwipeCarousel>
+        ) : (
+          <>
+            <div className={`grid ${classicMobColsClass} gap-2.5 sm:gap-5 sm:grid-cols-2 ${gridClass[config.columns]}`}>
+              {visibleClassicCards.map((card, idx) => renderClassicCard(card, idx))}
+            </div>
+            {hasHiddenClassic && (
+              <div className="mt-3 flex justify-center md:hidden">
+                <button
+                  type="button"
+                  onClick={() => setMobileExpanded(prev => !prev)}
+                  className="rounded-full border border-slate-200 bg-white px-4 py-1.5 text-[11px] font-extrabold text-slate-700 shadow-sm transition hover:border-orange-300 hover:text-orange-600"
+                >
+                  {mobileExpanded ? 'Show less' : `View all ${cards.length} projects`}
+                </button>
+              </div>
+            )}
+          </>
+        )}
       </div>
     </section>
   );

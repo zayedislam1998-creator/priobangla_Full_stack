@@ -2,13 +2,17 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { ArrowUpRight, Clock, FileText } from 'lucide-react';
 import type { PostRecord } from '../../domain/posts';
 import {
+  normalizePostGadgetMobile,
   type PostGadgetConfig,
   type PostGadgetRegionId,
   type PostGadgetSource,
 } from '../../domain/postGadgets';
+import { mobileGridColsClass, mobileItemBudget, type MobileLayoutConfig } from '../../domain/mobileLayout';
+import { useIsMobileViewport } from '../../hooks/useIsMobileViewport';
 import { useNavigation } from '../../lib/NavigationContext';
 import { postEngine } from '../../services/postEngine';
 import { postGadgetChangeEvent, postGadgetEngine } from '../../services/postGadgetEngine';
+import { MobileSwipeCarousel } from '../ui/MobileSwipeCarousel';
 
 const regionIds: PostGadgetRegionId[] = [
   'leftPrimary', 'leftSecondary', 'centerPrimary',
@@ -81,14 +85,40 @@ const CompactList: React.FC<{ title: string; posts: PostRecord[]; accent: string
   </section>
 );
 
-const StoryGrid: React.FC<{ posts: PostRecord[]; showMetadata: boolean; columns?: string; onOpen?: (slug: string) => void }> = ({ posts, showMetadata, columns = 'sm:grid-cols-2', onOpen }) => (
-  <div className={`grid gap-3 ${columns}`}>
-    {posts.map(post => <article key={post.id} onClick={() => onOpen?.(post.slug)} className="group cursor-pointer overflow-hidden rounded-2xl border border-slate-200 bg-white">
-      <PostImage post={post} className="aspect-[16/9] w-full"/>
-      <div className="p-4"><p className="text-[10px] font-black uppercase tracking-wider text-orange-600">{post.categoryName || post.format}</p><h3 className="mt-1 line-clamp-2 text-base font-black leading-6 text-slate-900 group-hover:text-orange-600">{post.title}</h3>{showMetadata && <div className="mt-2"><Meta post={post}/></div>}</div>
-    </article>)}
-  </div>
-);
+const StoryGrid: React.FC<{ posts: PostRecord[]; showMetadata: boolean; columns?: string; mobile?: MobileLayoutConfig; isMobile?: boolean; onOpen?: (slug: string) => void }> = ({ posts, showMetadata, columns = 'sm:grid-cols-2', mobile, isMobile = false, onOpen }) => {
+  const renderCard = (post: PostRecord, compact = false) => (
+    <article key={post.id} onClick={() => onOpen?.(post.slug)} className="group flex h-full cursor-pointer flex-col overflow-hidden rounded-xl sm:rounded-2xl border border-slate-200 bg-white">
+      <PostImage post={post} className="aspect-[16/9] w-full shrink-0"/>
+      <div className={compact ? 'p-2.5 sm:p-4' : 'p-4'}>
+        <p className="text-[9px] sm:text-[10px] font-black uppercase tracking-wider text-orange-600">{post.categoryName || post.format}</p>
+        <h3 className={`mt-1 line-clamp-2 font-black text-slate-900 group-hover:text-orange-600 ${compact ? 'text-xs leading-snug sm:text-base sm:leading-6' : 'text-base leading-6'}`}>{post.title}</h3>
+        {showMetadata && <div className="mt-1.5 sm:mt-2"><Meta post={post}/></div>}
+      </div>
+    </article>
+  );
+
+  if (isMobile && mobile) {
+    if (mobile.mode === 'slider' && posts.length > 1) {
+      return (
+        <MobileSwipeCarousel columns={mobile.columns} gapClass="gap-2.5" ariaLabel="Stories">
+          {posts.map(post => renderCard(post, true))}
+        </MobileSwipeCarousel>
+      );
+    }
+    const limit = mobileItemBudget(mobile.columns, mobile.rows, posts.length);
+    return (
+      <div className={`grid ${mobileGridColsClass(mobile.columns)} gap-2.5`}>
+        {posts.slice(0, limit).map(post => renderCard(post, mobile.columns >= 2))}
+      </div>
+    );
+  }
+
+  return (
+    <div className={`grid gap-3 ${columns}`}>
+      {posts.map(post => renderCard(post, false))}
+    </div>
+  );
+};
 
 const AdBanner: React.FC<{ config: PostGadgetConfig }> = ({ config }) => {
   if (!config.ad.enabled) return null;
@@ -106,12 +136,27 @@ const AdBanner: React.FC<{ config: PostGadgetConfig }> = ({ config }) => {
 
 export const PostGridGadget: React.FC<{ config: PostGadgetConfig; posts: PostRecord[] }> = ({ config, posts }) => {
   const { onNavigatePath } = useNavigation();
+  const isMobile = useIsMobileViewport();
+  const mobile = normalizePostGadgetMobile(config);
   const openArticle = (slug: string) => onNavigatePath('/articles/' + encodeURIComponent(slug));
   const content = useMemo(() => Object.fromEntries(regionIds.map(id => [id, selectPosts(posts, config.regions[id])])) as Record<PostGadgetRegionId, PostRecord[]>, [config, posts]);
-  const sideLeft = <div className="space-y-3"><CompactList title={config.regions.leftPrimary.title} posts={content.leftPrimary} accent={config.accentColor} showMetadata={config.showMetadata} onOpen={openArticle}/><CompactList title={config.regions.leftSecondary.title} posts={content.leftSecondary} accent="#172033" showMetadata={config.showMetadata} onOpen={openArticle}/></div>;
-  const sideRight = <div className="space-y-3"><CompactList title={config.regions.rightPrimary.title} posts={content.rightPrimary} accent="#172033" showMetadata={config.showMetadata} onOpen={openArticle}/><CompactList title={config.regions.rightSecondary.title} posts={content.rightSecondary} accent={config.accentColor} showMetadata={config.showMetadata} onOpen={openArticle}/></div>;
+  const mobileRailLimit = isMobile && mobile.rows > 0 ? Math.max(2, mobile.rows * 2) : 99;
+  const sideLeft = <div className="space-y-3"><CompactList title={config.regions.leftPrimary.title} posts={content.leftPrimary.slice(0, mobileRailLimit)} accent={config.accentColor} showMetadata={config.showMetadata} onOpen={openArticle}/><CompactList title={config.regions.leftSecondary.title} posts={content.leftSecondary.slice(0, mobileRailLimit)} accent="#172033" showMetadata={config.showMetadata} onOpen={openArticle}/></div>;
+  const sideRight = <div className="space-y-3"><CompactList title={config.regions.rightPrimary.title} posts={content.rightPrimary.slice(0, mobileRailLimit)} accent="#172033" showMetadata={config.showMetadata} onOpen={openArticle}/><CompactList title={config.regions.rightSecondary.title} posts={content.rightSecondary.slice(0, mobileRailLimit)} accent={config.accentColor} showMetadata={config.showMetadata} onOpen={openArticle}/></div>;
   const lead = <LeadCard post={content.centerPrimary[0] || posts[0]} showMetadata={config.showMetadata} onOpen={openArticle}/>;
-  const stories = <StoryGrid posts={content.centerSecondary} showMetadata={config.showMetadata} onOpen={openArticle}/>;
+  const stories = <StoryGrid posts={content.centerSecondary} showMetadata={config.showMetadata} mobile={mobile} isMobile={isMobile} onOpen={openArticle}/>;
+
+  if (isMobile) {
+    return (
+      <div className="w-full space-y-3 px-2 py-2" style={{ backgroundColor: config.backgroundColor }}>
+        {lead}
+        <AdBanner config={config}/>
+        {stories}
+        {sideLeft}
+        {sideRight}
+      </div>
+    );
+  }
 
   if (config.design === 'magazine') return <div className="w-full p-0" style={{ backgroundColor: config.backgroundColor }}>
     <div className="grid gap-3 lg:grid-cols-[minmax(0,1.55fr)_minmax(260px,.75fr)]">{lead}<div className="space-y-3">{sideRight}</div></div>

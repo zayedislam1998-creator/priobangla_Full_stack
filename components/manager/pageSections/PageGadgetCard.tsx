@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { ChevronDown, ChevronUp, Copy } from 'lucide-react';
 import { normalizeSectionLayout } from '../../../services/sectionService';
 import { getHomeGadget, type HomeGadgetCategory } from '../../../services/homeGadgetCatalog';
-import type { SectionLayout, SectionLayoutMode } from '../../../types';
+import type { SectionDeviceVisibility, SectionLayout, SectionLayoutMode } from '../../../types';
 import { HOME_GADGET_GROUPS, type GadgetInstanceOption, type HomeGadgetHealth, type HomeStructureItem } from './homeStructure';
 
 const CompactNumberControl: React.FC<{
@@ -99,6 +99,12 @@ export const PageGadgetCard: React.FC<{
       <button type="button" onClick={onToggle} aria-expanded={expanded} className="flex min-w-0 flex-1 items-center gap-1.5 text-left">
         <span className="truncate text-[11px] font-black text-slate-900">Section {sectionNumber}</span>
         <span className="truncate text-[9px] font-bold text-slate-400">· {draft.gadgetTitle}</span>
+        {draft.layout.deviceVisibility === 'desktop' && (
+          <span className="shrink-0 rounded bg-sky-50 px-1.5 py-0.5 text-[8px] font-black uppercase text-sky-700">PC Only</span>
+        )}
+        {draft.layout.deviceVisibility === 'mobile' && (
+          <span className="shrink-0 rounded bg-purple-50 px-1.5 py-0.5 text-[8px] font-black uppercase text-purple-700">Mobile Only</span>
+        )}
         <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${health.state === 'ready' ? 'bg-emerald-500' : health.state === 'missing' ? 'bg-rose-400' : 'bg-slate-300'}`} title={health.label} />
       </button>
       <button type="button" onClick={onMoveUp} disabled={!onMoveUp} title="Move up" className="p-1 text-slate-400 hover:text-slate-700 disabled:opacity-20"><ChevronUp size={12}/></button>
@@ -193,6 +199,35 @@ export const PageGadgetCard: React.FC<{
               ] as Array<[keyof SectionLayout, string, number, number, number]>).map(([key, label, value, min, max]) => (
                 <CompactNumberControl key={key} label={label} value={value} min={min} max={max} onChange={next => updateLayout({ [key]: next })} />
               ))}
+              {draft.layout.mode === 'section-width' && (
+                <>
+                  <CompactNumberControl
+                    label="Mob X"
+                    value={draft.layout.mobilePaddingX ?? Math.min(12, draft.layout.gutterX + draft.layout.paddingX)}
+                    min={0}
+                    max={80}
+                    onChange={next => updateLayout({ mobilePaddingX: next })}
+                  />
+                  <CompactNumberControl
+                    label="Mob Y"
+                    value={draft.layout.mobilePaddingY ?? Math.min(16, Math.max(draft.layout.paddingTop, draft.layout.paddingBottom))}
+                    min={0}
+                    max={160}
+                    onChange={next => updateLayout({ mobilePaddingY: next })}
+                  />
+                </>
+              )}
+              <select
+                aria-label="Section device visibility"
+                value={draft.layout.deviceVisibility || 'all'}
+                onChange={event => updateLayout({ deviceVisibility: event.currentTarget.value as SectionDeviceVisibility })}
+                className="h-7 rounded border border-slate-200 bg-white px-1.5 text-[9px] font-black text-slate-700"
+                title="Show on all devices, desktop only, or mobile only"
+              >
+                <option value="all">All devices</option>
+                <option value="desktop">PC only</option>
+                <option value="mobile">Mobile only</option>
+              </select>
               <label className="flex h-7 items-center rounded border border-slate-200 bg-white px-1.5 text-[8px] font-black uppercase text-slate-400">
                 Min H
                 <input value={draft.layout.minHeight} onChange={event => updateLayout({ minHeight: event.currentTarget.value })} className="ml-1 h-5 w-14 rounded border border-slate-200 px-1 text-[9px] font-black normal-case text-slate-700" />

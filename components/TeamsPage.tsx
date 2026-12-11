@@ -4,9 +4,12 @@ import { Users } from 'lucide-react';
 import { sectionService } from '../services/sectionService';
 import { PageConfig, Page, TeamMember, TeamTabGroup } from '../types';
 import { useSiteData } from '../hooks/useSiteData';
+import { useIsMobileViewport } from '../hooks/useIsMobileViewport';
+import { mobileGridColsClass, mobileItemBudget, type MobileLayoutConfig } from '../domain/mobileLayout';
 import Button from './ui/Button';
 import Card from './ui/Card';
 import SectionHeader from './ui/SectionHeader';
+import { MobileSwipeCarousel } from './ui/MobileSwipeCarousel';
 import { PageBanner, TeamMemberCard } from './PageContent';
 import { SectionRenderer } from './SectionRenderer';
 import { motion, AnimatePresence } from 'framer-motion';
@@ -60,8 +63,9 @@ const CategorySpy = ({ categories, activeCat, onChange }: { categories: string[]
     );
 };
 
-const TeamTabGroupDirectorySection: React.FC<{ group: TeamTabGroup, teams: TeamMember[], autoplayConfig: any, gridColsClass: string, teamCardDesign: 'design1' | 'design2', initialCategory?: string }> = ({ group, teams, autoplayConfig, gridColsClass, teamCardDesign, initialCategory }) => {
+const TeamTabGroupDirectorySection: React.FC<{ group: TeamTabGroup, teams: TeamMember[], autoplayConfig: any, gridColsClass: string, teamMobileLayout: MobileLayoutConfig, teamCardDesign: 'design1' | 'design2', initialCategory?: string }> = ({ group, teams, autoplayConfig, gridColsClass, teamMobileLayout, teamCardDesign, initialCategory }) => {
     const categories = useMemo(() => group?.tabs?.map(tab => tab.name) || [], [group?.tabs]);
+    const isMobile = useIsMobileViewport();
         
     const initCat = initialCategory && categories.includes(initialCategory) ? initialCategory : categories[0] || '';
     const [activeCat, setActiveCat] = useState(initCat);
@@ -105,6 +109,14 @@ const TeamTabGroupDirectorySection: React.FC<{ group: TeamTabGroup, teams: TeamM
     }
     
     const displayedTeams = filteredTeams.slice(0, visibleCount);
+    const useMobileSlider = isMobile && teamMobileLayout.mode === 'slider' && filteredTeams.length > 1;
+    const mobColsClass = mobileGridColsClass(teamMobileLayout.columns);
+    const mobileBudget = mobileItemBudget(teamMobileLayout.columns, teamMobileLayout.rows, filteredTeams.length || 8);
+
+    useEffect(() => {
+        if (isMobile) setVisibleCount(mobileBudget);
+        else setVisibleCount(8);
+    }, [isMobile, mobileBudget, activeCat]);
 
     if (categories.length === 0) return null;
 
@@ -154,15 +166,25 @@ const TeamTabGroupDirectorySection: React.FC<{ group: TeamTabGroup, teams: TeamM
                 </div>
             </div>
 
-            <div className={`grid grid-cols-1 gap-4 sm:grid-cols-2 ${gridColsClass}`}>
+            {useMobileSlider ? (
+                <MobileSwipeCarousel columns={teamMobileLayout.columns} gapClass="gap-2.5" ariaLabel={`${group.name} members`}>
+                    {filteredTeams.map(member => (
+                        <div key={member.id} className="h-full">
+                            <TeamMemberCard member={member} teamCardDesign={teamCardDesign} />
+                        </div>
+                    ))}
+                </MobileSwipeCarousel>
+            ) : (
+            <div className={`grid ${mobColsClass} gap-2.5 sm:gap-4 sm:grid-cols-2 ${gridColsClass}`}>
                 {displayedTeams.map(member => (
                     <div key={member.id} className="h-full">
                         <TeamMemberCard member={member} teamCardDesign={teamCardDesign} />
                     </div>
                 ))}
             </div>
+            )}
 
-            {visibleCount < filteredTeams.length && (
+            {!useMobileSlider && visibleCount < filteredTeams.length && (
                 <div className="mt-10 flex justify-center">
                     <Button 
                         onClick={() => setVisibleCount(prev => prev + 8)}
@@ -183,7 +205,7 @@ const TeamTabGroupDirectorySection: React.FC<{ group: TeamTabGroup, teams: TeamM
 };
 
 export const TeamDirectory: React.FC<{ initialCategory?: string }> = ({ initialCategory }) => {
-    const { teams, teamTabGroups, teamTabsAutoplayConfig, teamGridColumns, teamCardDesign } = useSiteData();
+    const { teams, teamTabGroups, teamTabsAutoplayConfig, teamGridColumns, teamMobileLayout, teamCardDesign } = useSiteData();
     const activeGroups = teamTabGroups ? teamTabGroups.filter(g => g.displayLocation === 'teams' || g.displayLocation === 'both') : [];
     
     const gridColsClass = {
@@ -203,6 +225,7 @@ export const TeamDirectory: React.FC<{ initialCategory?: string }> = ({ initialC
                     teams={teams} 
                     autoplayConfig={teamTabsAutoplayConfig} 
                     gridColsClass={gridColsClass} 
+                    teamMobileLayout={teamMobileLayout}
                     teamCardDesign={teamCardDesign}
                     initialCategory={initialCategory} 
                 />
