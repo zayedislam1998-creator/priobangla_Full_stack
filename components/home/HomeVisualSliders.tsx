@@ -305,7 +305,7 @@ export const HomeSmartSlider: React.FC<{ display?: GalleryDisplayRecord | null }
 };
 
 export const HomeWideSlider: React.FC<{ display?: GalleryDisplayRecord | null; fluid?: boolean }> = ({ display, fluid = false }) => {
-    const [slider, setSlider] = useState<any>(() => display ? { ...display, photos: [], designStyle: String(display.behavior?.designStyle || 'classic'), transitionEffect: display.behavior?.transitionEffect || 'slide', speed: display.behavior?.speed || 5000, width: Number(display.behavior?.width) || 870, height: Number(display.behavior?.height) || 260, focalPoint: display.behavior?.focalPoint || 'center' } : null);
+    const [slider, setSlider] = useState<any>(() => display ? { ...display, photos: [], designStyle: String(display.behavior?.designStyle || 'classic'), transitionEffect: display.behavior?.transitionEffect || 'slide', speed: display.behavior?.speed || 5000, widthMode: display.behavior?.widthMode === 'custom' ? 'custom' : 'full', width: Number(display.behavior?.width) || 870, height: Number(display.behavior?.height) || 260, focalPoint: display.behavior?.focalPoint || 'center' } : null);
     const [currentIndex, setCurrentIndex] = useState(0);
     const [isHovered, setIsHovered] = useState(false);
     const touchStartX = useRef<number | null>(null);
@@ -327,6 +327,7 @@ export const HomeWideSlider: React.FC<{ display?: GalleryDisplayRecord | null; f
                     designStyle: String(activeWide.behavior?.designStyle || 'classic'),
                     transitionEffect: activeWide.behavior?.transitionEffect || 'slide',
                     speed: activeWide.behavior?.speed || 5000,
+                    widthMode: activeWide.behavior?.widthMode === 'custom' ? 'custom' : 'full',
                     width: Math.max(320, Number(activeWide.behavior?.width) || 870),
                     height: Math.max(120, Number(activeWide.behavior?.height) || 260),
                     focalPoint: activeWide.behavior?.focalPoint || 'center'
@@ -354,10 +355,18 @@ export const HomeWideSlider: React.FC<{ display?: GalleryDisplayRecord | null; f
 
     if (!slider || slider.photos.length === 0) return <div ref={sliderRef} className="contents" aria-hidden="true" />;
 
+    const isCustomWidth = slider.widthMode === 'custom' || !fluid;
     const aspectRatio = `${slider.width} / ${slider.height}`;
-    const frameStyle = fluid
-        ? { '--banner-ratio': aspectRatio, aspectRatio: 'var(--home-banner-ratio)' } as React.CSSProperties
-        : { aspectRatio };
+    const frameStyle = fluid && !isCustomWidth
+        ? {
+            '--banner-ratio': aspectRatio,
+            '--banner-height': `${slider.height}px`,
+            aspectRatio: 'var(--home-banner-ratio)',
+          } as React.CSSProperties
+        : {
+            aspectRatio,
+            maxHeight: `${slider.height}px`,
+          };
 
     const designStyle = (slider.designStyle || 'classic') as
       | 'classic'
@@ -412,21 +421,21 @@ export const HomeWideSlider: React.FC<{ display?: GalleryDisplayRecord | null; f
     const isKenBurns = effect === 'ken-burns';
     const isCurtain = effect === 'curtain';
     const slideInitial = isCardsTransition
-        ? { opacity: 0, x: '9%', scale: 0.9, rotateY: -9 }
+        ? { opacity: 0, x: '14%', scale: 0.88, rotateY: -12, zIndex: 2 }
         : isSlideTransition
-            ? { opacity: 0, x: '6%', scale: isCinematic ? 1.03 : 1 }
+            ? { opacity: 0, x: '6%', scale: isCinematic ? 1.03 : 1, zIndex: 2 }
             : isCurtain
-                ? { opacity: 1, clipPath: 'inset(0 100% 0 0)' }
+                ? { opacity: 1, clipPath: 'inset(0 100% 0 0)', zIndex: 2 }
                 : isKenBurns
-                    ? { opacity: 0, scale: 1.07 }
-                    : { opacity: 0, scale: isCinematic ? 1.04 : 1 };
+                    ? { opacity: 0, scale: 1.08, zIndex: 2 }
+                    : { opacity: 0, scale: isCinematic ? 1.04 : 1, zIndex: 2 };
     const slideExit = isCardsTransition
-        ? { opacity: 0, x: '-8%', scale: 0.92, rotateY: 8 }
+        ? { opacity: 0, x: '-10%', scale: 0.9, rotateY: 10, zIndex: 1 }
         : isSlideTransition
-            ? { opacity: 0, x: '-6%', scale: 1 }
+            ? { opacity: 0, x: '-6%', scale: 1, zIndex: 1 }
             : isCurtain
-                ? { opacity: 0.35, clipPath: 'inset(0 0 0 0)' }
-                : { opacity: 0, scale: 1 };
+                ? { opacity: 0.45, clipPath: 'inset(0 0% 0 0)', zIndex: 1 }
+                : { opacity: 0, scale: 1, zIndex: 1 };
 
     const totalSlides = slider.photos.length;
     const prevPhoto = totalSlides > 1 ? slider.photos[(currentIndex - 1 + totalSlides) % totalSlides] : '';
@@ -436,7 +445,7 @@ export const HomeWideSlider: React.FC<{ display?: GalleryDisplayRecord | null; f
         <div
             ref={sliderRef}
             className={`mx-auto my-3 sm:my-5 w-full ${fluid ? 'public-page-inset' : ''}`}
-            style={fluid ? undefined : { maxWidth: `${slider.width}px` }}
+            style={isCustomWidth ? { maxWidth: `${slider.width}px` } : undefined}
             aria-label={slider.name}
             onMouseEnter={() => setIsHovered(true)}
             onMouseLeave={() => setIsHovered(false)}
@@ -486,13 +495,15 @@ export const HomeWideSlider: React.FC<{ display?: GalleryDisplayRecord | null; f
                                     const photo = slider.photos[currentIndex] ?? slider.photos[0];
                                     const fpUrlRaw = (slider.behavior?.focalPointsByUrl as Record<string, string> | undefined)?.[photo];
                                     let scale = 1;
+                                    const isFitContain = slider.focalPoint === 'fit-contain';
                                     let objectPosition = slider.focalPoint || 'center 35%';
+                                    if (isFitContain) objectPosition = 'center';
                                     if (fpUrlRaw) {
                                         const match = fpUrlRaw.match(/\|scale=([0-9.]+)/);
                                         if (match) scale = parseFloat(match[1]);
                                         objectPosition = fpUrlRaw.replace(/\|scale=[0-9.]+/, '').replace('|smart', '');
                                     }
-                                    const cropStyle = { objectPosition, transform: `scale(${scale})` };
+                                    const cropStyle = { objectPosition: objectPosition || 'center 35%', transform: `scale(${scale})` };
 
                                     return (
                                         <motion.div
@@ -501,24 +512,33 @@ export const HomeWideSlider: React.FC<{ display?: GalleryDisplayRecord | null; f
                                             animate={{
                                                 opacity: 1,
                                                 x: 0,
-                                                scale: isKenBurns ? 1 : 1,
+                                                scale: 1,
                                                 rotateY: 0,
+                                                zIndex: 2,
                                                 ...(isCurtain ? { clipPath: 'inset(0 0% 0 0)' } : {}),
                                             }}
                                             exit={slideExit}
-                                            transition={{ duration: isKenBurns ? Math.min(3.5, Math.max(1.2, Number(slider.speed || 5000) / 1400)) : isCinematic ? 0.9 : isCardsTransition ? 0.75 : 0.7, ease: [0.22, 1, 0.36, 1] }}
+                                            transition={{ duration: isKenBurns ? Math.min(4.5, Math.max(1.4, Number(slider.speed || 5000) / 1200)) : isCinematic ? 0.9 : isCardsTransition ? 0.75 : 0.7, ease: [0.22, 1, 0.36, 1] }}
                                             className="absolute inset-0 h-full w-full overflow-hidden"
                                         >
+                                            {isFitContain && (
+                                                <img
+                                                    src={photo}
+                                                    alt=""
+                                                    aria-hidden="true"
+                                                    className="pointer-events-none absolute inset-0 h-full w-full scale-110 object-cover opacity-35 blur-2xl"
+                                                />
+                                            )}
                                             <img
                                                 src={photo}
-                                                className="absolute inset-0 h-full w-full object-cover"
+                                                className={`relative z-[1] h-full w-full ${isFitContain ? 'object-contain p-1.5 drop-shadow-2xl' : 'object-cover'}`}
                                                 style={cropStyle}
                                                 loading="eager"
                                                 decoding="async"
                                                 alt={slider.name || 'Slider image'}
                                             />
                                             {(isCinematic || isFloating3D) && (
-                                                <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-slate-950/55 via-transparent to-slate-950/20" />
+                                                <div className="pointer-events-none absolute inset-0 z-[2] bg-gradient-to-t from-slate-950/55 via-transparent to-slate-950/20" />
                                             )}
                                         </motion.div>
                                     );

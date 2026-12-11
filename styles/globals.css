@@ -125,7 +125,8 @@
   @media (min-width: 640px) {
     .home-banner-frame {
       --home-banner-ratio: var(--banner-ratio);
-      max-height: min(58svh, 44rem);
+      height: var(--banner-height, auto);
+      max-height: min(78svh, 48rem);
     }
   }
 

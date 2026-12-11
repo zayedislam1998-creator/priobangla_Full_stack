@@ -26,19 +26,6 @@ export function GallerySourceDetails(p: GallerySourceDetailsProps) {
   } = p;
   return (
     <>
-                  {displayTab === 'wide_slider' && (
-                    <details className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2">
-                      <summary className="cursor-pointer text-xs font-black text-slate-600">External image URLs <span className="font-medium text-slate-400">({displayUrls.length})</span></summary>
-                      <textarea
-                        value={displayUrls.join('\n')}
-                        onChange={e => setDisplayUrls(e.target.value.split(/\n|,/).map(value => value.trim()).filter(Boolean))}
-                        rows={3}
-                        placeholder="One HTTPS image URL per line"
-                        className="mt-2 w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs outline-none focus:ring-2 focus:ring-orange-500"
-                      />
-                    </details>
-                  )}
-
                   {displayTab === 'video_gallery' && (
                     <details className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2">
                       <summary className="cursor-pointer text-xs font-black text-slate-600">External video links <span className="font-medium text-slate-400">({mainVideoUrls.length} main · {featuredVideoUrls.length} featured)</span></summary>

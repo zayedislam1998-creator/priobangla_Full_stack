@@ -196,7 +196,7 @@ test('Design Phase A fixes disconnected Video Playlist, Social Magic, Tab Galler
 
   const sliders = await readFile(new URL('../components/home/HomeVisualSliders.tsx', import.meta.url), 'utf8');
   assert.match(sliders, /cinematic-progress-/);
-  assert.match(sliders, /rotateY: -9/);
+  assert.match(sliders, /rotateY: -12/);
 });
 
 test('Design Phase B adds 3D shapes, layered shadows, Split Collage Banner, and visual ThemePresetPicker', async () => {
@@ -205,16 +205,17 @@ test('Design Phase B adds 3D shapes, layered shadows, Split Collage Banner, and 
   assert.match(css, /\.shadow-stage-3d/);
 
   const picker = await readFile(new URL('../components/manager/galleryBuilder/ThemePresetPicker.tsx', import.meta.url), 'utf8');
+  assert.match(picker, /WIDE_SLIDER_PRESETS/);
   assert.match(picker, /BANNER_THEME_PRESETS/);
   assert.match(picker, /SMART_SLIDER_PRESETS/);
+  assert.match(picker, /3d-floating-stage/);
+  assert.match(picker, /layered-shadow-deck/);
+  assert.match(picker, /3d-peek-carousel/);
   assert.match(picker, /split-collage-banner/);
   assert.match(picker, /3d-coverflow/);
   assert.match(picker, /layered-polaroid/);
 
   const wideBuilder = await readFile(new URL('../components/manager/galleryBuilder/WideSliderBuilder.tsx', import.meta.url), 'utf8');
-  assert.match(wideBuilder, /3d-floating-stage/);
-  assert.match(wideBuilder, /layered-shadow-deck/);
-  assert.match(wideBuilder, /3d-peek-carousel/);
   assert.match(wideBuilder, /ken-burns/);
   assert.match(wideBuilder, /curtain/);
 
@@ -270,4 +271,26 @@ test('Design Phase C adds PhotoCollageGrid collages and 3D Cinema/Social themes'
   const socialBuilder = await readFile(new URL('../components/manager/SocialMagicBuilder.tsx', import.meta.url), 'utf8');
   assert.match(socialBuilder, /SOCIAL_MAGIC_PRESETS/);
   assert.match(socialBuilder, /3d-social-stack/);
+});
+
+test('UI Phase 1 delivers compact dropdown Wide Slider prototype and working widthMode/height/fit-contain controls', async () => {
+  const dropdown = await readFile(new URL('../components/manager/ui/CompactThemeDropdown.tsx', import.meta.url), 'utf8');
+  assert.match(dropdown, /aria-haspopup="listbox"/);
+  assert.match(dropdown, /Escape/);
+
+  const wideBuilder = await readFile(new URL('../components/manager/galleryBuilder/WideSliderBuilder.tsx', import.meta.url), 'utf8');
+  assert.match(wideBuilder, /<CompactThemeDropdown/);
+  assert.match(wideBuilder, /Width Mode/);
+  assert.match(wideBuilder, /Canvas height/);
+  assert.match(wideBuilder, /fit-contain/);
+
+  const picker = await readFile(new URL('../components/manager/galleryBuilder/GalleryMediaPicker.tsx', import.meta.url), 'utf8');
+  assert.match(picker, /isWideCompact/);
+  assert.match(picker, /External image URLs/);
+  assert.match(picker, /applyExternalUrls/);
+
+  const sliders = await readFile(new URL('../components/home/HomeVisualSliders.tsx', import.meta.url), 'utf8');
+  assert.match(sliders, /--banner-height/);
+  assert.match(sliders, /widthMode === 'custom'/);
+  assert.match(sliders, /slider\.focalPoint === 'fit-contain'/);
 });

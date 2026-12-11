@@ -86,9 +86,11 @@ export const GalleryManager: React.FC<Props> = ({ notify }) => {
   const [wideDesignStyle, setWideDesignStyle] = useState<string>('classic');
   const [wideTransition, setWideTransition] = useState<string>('slide');
   const [wideSpeed, setWideSpeed] = useState<number>(5000);
+  const [wideWidthMode, setWideWidthMode] = useState<'full' | 'custom'>('full');
   const [wideWidth, setWideWidth] = useState<number>(870);
   const [wideHeight, setWideHeight] = useState<number>(260);
   const [wideFocalPoint, setWideFocalPoint] = useState<string>('center');
+  const [wideShowAdvanced, setWideShowAdvanced] = useState<boolean>(false);
   const [bannerHeight, setBannerHeight] = useState<string>('cinematic');
   const [bannerSpeed, setBannerSpeed] = useState<number>(5000);
   const [tabsColumns, setTabsColumns] = useState<number>(4);
@@ -216,7 +218,7 @@ export const GalleryManager: React.FC<Props> = ({ notify }) => {
 
   const selectDisplayFolder = (folderId: string) => {
     setDisplayFolderId(folderId);
-    setMediaVisibleLimit(30);
+    setMediaVisibleLimit(displayTab === 'wide_slider' ? 12 : 30);
   };
 
   const activateTab = async (tabId: string) => {
@@ -250,6 +252,7 @@ export const GalleryManager: React.FC<Props> = ({ notify }) => {
         behavior.designStyle = wideDesignStyle;
         behavior.transitionEffect = wideTransition;
         behavior.speed = wideSpeed;
+        behavior.widthMode = wideWidthMode;
         behavior.width = Math.max(320, wideWidth);
         behavior.height = Math.max(120, wideHeight);
         behavior.focalPoint = wideFocalPoint;
@@ -454,9 +457,11 @@ export const GalleryManager: React.FC<Props> = ({ notify }) => {
                                 setWideDesignStyle(String(display.behavior.designStyle || 'classic'));
                                 setWideTransition(String(display.behavior.transitionEffect || 'slide'));
                                 setWideSpeed(Number(display.behavior.speed || 5000));
+                                setWideWidthMode(display.behavior.widthMode === 'custom' ? 'custom' : 'full');
                                 setWideWidth(Number(display.behavior.width || 870));
                                 setWideHeight(Number(display.behavior.height || 260));
                                 setWideFocalPoint(String(display.behavior.focalPoint || 'center'));
+                                setWideShowAdvanced(false);
                               } else if (display.kind === 'banner') {
                                 setBannerHeight(String(display.behavior.height || 'cinematic'));
                                 setBannerSpeed(Number(display.behavior.speed || 5000));
@@ -489,6 +494,7 @@ export const GalleryManager: React.FC<Props> = ({ notify }) => {
                               }
                             }
                             setShowDisplayForm(true);
+                            if (display.kind === 'wide_slider') setMediaVisibleLimit(12);
                             // Scroll to top smoothly
                             window.scrollTo({ top: 0, behavior: 'smooth' });
   };
@@ -523,7 +529,7 @@ export const GalleryManager: React.FC<Props> = ({ notify }) => {
                 </h2>
               </div>
               {!showDisplayForm && (
-                <button onClick={() => { setShowDisplayForm(true); setEditingDisplayId(null); setDisplayName(''); setDisplayAlbums([]); setDisplayFiles([]); setTabSources([]); setSelectedTabId(''); setEditingTabId(''); setShowSelectedTabMedia(false); selectDisplayFolder('all'); setMediaVisibleLimit(30); setSelectedPreviewLimit(10); setDisplayUrls([]); setMainVideoUrls([]); setFeaturedVideoUrls([]); setDirectSourceLabel('Featured gallery'); setFocalPoints({}); setDisplayPlacement(defaultPlacement[displayTab]); setDisplayPublished(true); setDisplayLoadStrategy(displayTab === 'wide_slider' ? 'eager' : 'viewport'); setDisplayAutoplay(true); setSliderStyle('classic'); setSliderColumns(6); setBannerStyle('classic'); setBannerTheme('clean-banner'); setBannerHeight('cinematic'); setBannerSpeed(5000); setTabsStyle('glass-pills'); setTabsPhotoLayout('uniform'); setTabsCardFrame('clean'); setGridLayout('bento'); setGridCardFrame('clean'); setVideoStyle('modern-playlist'); setWideDesignStyle('classic'); setWideTransition('slide'); setWideSpeed(5000); setWideWidth(870); setWideHeight(260); setWideFocalPoint('center'); setMobileLayout(defaultMobileForTab(displayTab)); }} className="flex items-center gap-2 rounded-xl bg-orange-600 px-4 py-2 text-xs font-black text-white shadow-sm shadow-orange-200 transition-all hover:-translate-y-0.5 hover:bg-orange-700 hover:shadow-md">
+                <button onClick={() => { setShowDisplayForm(true); setEditingDisplayId(null); setDisplayName(''); setDisplayAlbums([]); setDisplayFiles([]); setTabSources([]); setSelectedTabId(''); setEditingTabId(''); setShowSelectedTabMedia(false); setDisplayFolderId('all'); setMediaVisibleLimit(displayTab === 'wide_slider' ? 12 : 30); setSelectedPreviewLimit(10); setDisplayUrls([]); setMainVideoUrls([]); setFeaturedVideoUrls([]); setDirectSourceLabel('Featured gallery'); setFocalPoints({}); setDisplayPlacement(defaultPlacement[displayTab]); setDisplayPublished(true); setDisplayLoadStrategy(displayTab === 'wide_slider' ? 'eager' : 'viewport'); setDisplayAutoplay(true); setSliderStyle('classic'); setSliderColumns(6); setBannerStyle('classic'); setBannerTheme('clean-banner'); setBannerHeight('cinematic'); setBannerSpeed(5000); setTabsStyle('glass-pills'); setTabsPhotoLayout('uniform'); setTabsCardFrame('clean'); setGridLayout('bento'); setGridCardFrame('clean'); setVideoStyle('modern-playlist'); setWideDesignStyle('classic'); setWideTransition('slide'); setWideSpeed(5000); setWideWidthMode('full'); setWideWidth(870); setWideHeight(260); setWideFocalPoint('center'); setWideShowAdvanced(false); setMobileLayout(defaultMobileForTab(displayTab)); }} className="flex items-center gap-2 rounded-xl bg-orange-600 px-4 py-2 text-xs font-black text-white shadow-sm shadow-orange-200 transition-all hover:-translate-y-0.5 hover:bg-orange-700 hover:shadow-md">
                   <Plus size={16} /> Create New
                 </button>
               )}
@@ -560,6 +566,7 @@ export const GalleryManager: React.FC<Props> = ({ notify }) => {
                     videoStyle={videoStyle} setVideoStyle={setVideoStyle}
                     displayLimit={displayLimit} setDisplayLimit={setDisplayLimit}
                     mobileLayout={mobileLayout} setMobileLayout={setMobileLayout}
+                    wideShowAdvanced={wideShowAdvanced} setWideShowAdvanced={setWideShowAdvanced}
                   />
                 </div>
 
@@ -579,7 +586,9 @@ export const GalleryManager: React.FC<Props> = ({ notify }) => {
                       wideSpeed={wideSpeed} setWideSpeed={setWideSpeed}
                       wideFocalPoint={wideFocalPoint} setWideFocalPoint={setWideFocalPoint}
                       displayLoadStrategy={displayLoadStrategy} setDisplayLoadStrategy={setDisplayLoadStrategy}
+                      wideWidthMode={wideWidthMode} setWideWidthMode={setWideWidthMode}
                       wideWidth={wideWidth} setWideWidth={setWideWidth} wideHeight={wideHeight} setWideHeight={setWideHeight}
+                      showAdvanced={wideShowAdvanced}
                     />
                   )}
                   {displayTab === 'banner' && (
@@ -743,6 +752,7 @@ export const GalleryManager: React.FC<Props> = ({ notify }) => {
                     eligibleDisplayFiles={eligibleDisplayFiles}
                     mediaVisibleLimit={mediaVisibleLimit} setMediaVisibleLimit={setMediaVisibleLimit}
                     library={library} selectedMedia={selectedMedia}
+                    displayUrls={displayUrls} setDisplayUrls={setDisplayUrls}
                   />
                 </div>
 

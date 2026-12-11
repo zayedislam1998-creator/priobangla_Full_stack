@@ -61,6 +61,8 @@ interface DisplayFormHeaderProps {
   displayLimit: number;
   mobileLayout: MobileLayoutConfig;
   setMobileLayout: Dispatch<SetStateAction<MobileLayoutConfig>>;
+  wideShowAdvanced?: boolean;
+  setWideShowAdvanced?: Dispatch<SetStateAction<boolean>>;
 }
 
 export function DisplayFormHeader(p: DisplayFormHeaderProps) {
@@ -75,31 +77,44 @@ export function DisplayFormHeader(p: DisplayFormHeaderProps) {
     tabsColumns, setTabsColumns, tabsAutoplay, setTabsAutoplay, tabsAutoInterval,
     setTabsAutoInterval, gridLayout, setGridLayout, gridCardFrame, setGridCardFrame, gridColumns, setGridColumns,
     gridAspect, setGridAspect, videoStyle, setVideoStyle, displayLimit, setDisplayLimit,
-    mobileLayout, setMobileLayout,
+    mobileLayout, setMobileLayout, wideShowAdvanced, setWideShowAdvanced,
   } = p;
   return (
     <>
                   {displayTab === 'wide_slider' ? (
                     <>
                       <div className="flex items-center gap-2 px-1">
-                        <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-orange-50 text-orange-600">
-                          <MonitorPlay size={16} />
+                        <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-slate-900 text-white">
+                          <MonitorPlay size={15} />
                         </span>
-                        <div>
-                          <p className="text-xs font-black text-slate-900">{editingDisplayId ? 'Edit Wide Slider' : 'Create Wide Slider'}</p>
-                          <p className="text-[10px] font-medium text-slate-500">Title → Active Design → Gallery &amp; Media</p>
+                        <div className="min-w-0">
+                          <p className="text-xs font-bold text-slate-900">{editingDisplayId ? 'Edit Wide Slider' : 'New Wide Slider'}</p>
+                          <p className="text-[11px] text-slate-500">Compact settings, live preview framing &amp; media library</p>
                         </div>
                       </div>
                       <div className="ml-auto flex flex-wrap items-center gap-2">
-                        <label className="flex h-[34px] cursor-pointer items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-2.5 text-[11px] font-bold text-slate-700">
-                          <input aria-label="Publish now" type="checkbox" checked={displayPublished} onChange={e => setDisplayPublished(e.target.checked)} className="h-3.5 w-3.5 accent-orange-600" />
+                        {setWideShowAdvanced && (
+                          <button
+                            type="button"
+                            onClick={() => setWideShowAdvanced(prev => !prev)}
+                            className={`flex h-8 items-center gap-1 rounded-lg border px-2.5 text-xs font-semibold transition ${
+                              wideShowAdvanced
+                                ? 'border-slate-900 bg-slate-900 text-white'
+                                : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
+                            }`}
+                          >
+                            Loading &amp; Sizing
+                          </button>
+                        )}
+                        <label className="flex h-8 cursor-pointer items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-2.5 text-xs font-semibold text-slate-700">
+                          <input aria-label="Publish now" type="checkbox" checked={displayPublished} onChange={e => setDisplayPublished(e.target.checked)} className="h-3.5 w-3.5 accent-slate-900" />
                           Published
                         </label>
-                        <button disabled={displaySaveDisabled} onClick={saveDisplay} className="flex h-[34px] items-center gap-1.5 rounded-lg bg-orange-600 px-3.5 text-xs font-black text-white shadow-sm hover:bg-orange-700 disabled:opacity-40">
+                        <button disabled={displaySaveDisabled} onClick={saveDisplay} className="flex h-8 items-center gap-1.5 rounded-lg bg-orange-600 px-3.5 text-xs font-bold text-white shadow-sm hover:bg-orange-700 disabled:opacity-40">
                           {busy ? <span className="h-3.5 w-3.5 animate-spin rounded-full border-2 border-white/30 border-t-white" /> : <Save size={14} />}
                           Save Slider
                         </button>
-                        <button onClick={() => { setShowDisplayForm(false); setEditingDisplayId(null); }} className="rounded-lg p-2 text-slate-400 hover:bg-slate-100" aria-label="Close editor">
+                        <button onClick={() => { setShowDisplayForm(false); setEditingDisplayId(null); }} className="rounded-lg p-1.5 text-slate-500 hover:bg-slate-100 hover:text-slate-800" aria-label="Close editor">
                           <X size={16} />
                         </button>
                       </div>

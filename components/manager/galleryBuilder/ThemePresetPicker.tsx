@@ -86,6 +86,88 @@ export const ThemePresetPicker: React.FC<ThemePresetPickerProps> = ({
   );
 };
 
+export const WIDE_SLIDER_PRESETS: ThemePresetOption[] = [
+  {
+    id: 'classic',
+    title: 'Classic Hero',
+    desc: 'Clean rounded frame with pill dots and hover arrows.',
+    preview: (
+      <div className="flex h-11 items-end rounded-lg border border-slate-300 bg-gradient-to-br from-slate-100 to-slate-200 p-1.5">
+        <span className="h-1 w-6 rounded-full bg-slate-700" />
+      </div>
+    ),
+  },
+  {
+    id: 'cinematic',
+    title: 'Cinematic Showcase',
+    badge: 'Cinema Bar',
+    desc: 'Dark cinema bezel with vignette and animated live progress bar.',
+    preview: (
+      <div className="flex h-11 items-end rounded-lg border border-slate-700 bg-gradient-to-br from-slate-800 to-slate-950 p-1.5">
+        <span className="h-1 w-8 rounded-full bg-orange-500" />
+      </div>
+    ),
+  },
+  {
+    id: 'glass-frame',
+    title: 'Glassmorphic Frame',
+    badge: 'Glass',
+    desc: 'Soft frosted outer border with floating glass navigation.',
+    preview: (
+      <div className="flex h-11 items-center rounded-lg border border-orange-200 bg-gradient-to-br from-orange-50 via-white to-cyan-50 p-1">
+        <div className="h-full w-full rounded bg-slate-800/80" />
+      </div>
+    ),
+  },
+  {
+    id: 'editorial',
+    title: 'Editorial Card',
+    badge: 'Counter',
+    desc: 'Elevated warm mat border with monospace slide counter badge.',
+    preview: (
+      <div className="flex h-11 items-start justify-end rounded-lg border border-amber-200 bg-gradient-to-br from-amber-50 to-slate-100 p-1.5">
+        <span className="rounded bg-slate-900 px-1 text-[7px] font-bold text-white">01/04</span>
+      </div>
+    ),
+  },
+  {
+    id: '3d-floating-stage',
+    title: '3D Floating Stage',
+    badge: '3D Depth',
+    desc: 'Perspective 3D stage with deep multi-layer shadow & warm under-glow.',
+    preview: (
+      <div className="flex h-11 items-end rounded-lg border border-orange-400/50 bg-gradient-to-br from-slate-900 via-slate-800 to-orange-950 p-1.5 shadow-[0_6px_14px_-4px_rgba(234,88,12,0.5)]">
+        <span className="h-1 w-8 rounded-full bg-orange-400" />
+      </div>
+    ),
+  },
+  {
+    id: 'layered-shadow-deck',
+    title: 'Layered 3D Shadow Deck',
+    badge: '3D Plates',
+    desc: 'Dual angled offset shadow plates stacked behind the hero slider.',
+    preview: (
+      <div className="relative h-11 pb-1 pr-1">
+        <div className="absolute inset-x-1 bottom-0 top-1.5 rounded-lg bg-orange-300/80" />
+        <div className="relative h-full rounded-lg border border-slate-300 bg-slate-900" />
+      </div>
+    ),
+  },
+  {
+    id: '3d-peek-carousel',
+    title: '3D Perspective Peek',
+    badge: '3D Peek',
+    desc: 'Main hero flanked by angled 3D next & previous preview slides.',
+    preview: (
+      <div className="grid h-11 grid-cols-[1fr_2.4fr_1fr] items-center gap-1 bg-slate-100 px-1">
+        <div className="h-7 rounded bg-slate-400 opacity-75" />
+        <div className="h-9 rounded bg-slate-900" />
+        <div className="h-7 rounded bg-slate-400 opacity-75" />
+      </div>
+    ),
+  },
+];
+
 export const BANNER_THEME_PRESETS: ThemePresetOption[] = [
   {
     id: 'clean-banner',
