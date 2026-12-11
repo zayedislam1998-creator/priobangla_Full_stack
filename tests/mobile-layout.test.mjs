@@ -136,7 +136,7 @@ test('mobile header includes live search drawer and Articles page renders 2-col 
   assert.match(article, /grid-cols-2/);
 });
 
-test('Project Visualizer removes classic-action and exposes 3 distinct designs with flyer/poster framing', async () => {
+test('Project Visualizer removes classic-action and exposes 3 distinct designs with unified card ratio selector & heading', async () => {
   const domain = await readFile(new URL('../domain/projectGadgets.ts', import.meta.url), 'utf8');
   const renderer = await readFile(new URL('../components/project/ActionProjectGadget.tsx', import.meta.url), 'utf8');
   const manager = await readFile(new URL('../components/manager/ProjectGadgetManager.tsx', import.meta.url), 'utf8');
@@ -144,15 +144,18 @@ test('Project Visualizer removes classic-action and exposes 3 distinct designs w
   assert.doesNotMatch(domain, /'classic-action'/);
   assert.doesNotMatch(manager, /classic-action/);
   assert.match(domain, /'overlap-gallery' \| 'flyer-poster-3d' \| 'editorial-spotlight'/);
-  assert.match(domain, /'auto' \| 'wide' \| 'balanced' \| 'poster'/);
+  assert.match(domain, /'square'[\s\S]*'balanced'[\s\S]*'poster'/);
 
   assert.match(renderer, /FlyerPoster3DCard/);
   assert.match(renderer, /EditorialSpotlightCard/);
-  assert.match(renderer, /PosterPreviewModal/);
+  assert.doesNotMatch(renderer, /PosterPreviewModal/);
+  assert.match(renderer, /aspect-square/);
   assert.match(renderer, /aspect-\[3\/4\]/);
+  assert.match(renderer, /Our Latest Projects/);
   assert.match(manager, /3D Flyer & Poster Stage/);
   assert.match(manager, /3D Glass Editorial Deck/);
-  assert.match(manager, /Flyer \/ Poster \(3:4 Full\)/);
+  assert.match(manager, /3:4 Flyer \/ Poster/);
+  assert.match(manager, /Card Photo Ratio/);
 });
 
 test('all public tabbed gadgets use single-line ScrollableTabStrip with swipe indicators', async () => {
@@ -282,6 +285,8 @@ test('UI Phase 1 delivers compact dropdown Wide Slider prototype and working wid
 
   const wideBuilder = await readFile(new URL('../components/manager/galleryBuilder/WideSliderBuilder.tsx', import.meta.url), 'utf8');
   assert.match(wideBuilder, /<CompactThemeDropdown/);
+  assert.match(wideBuilder, /Banner Ratio/);
+  assert.match(wideBuilder, /Mobile View/);
   assert.match(wideBuilder, /Width Mode/);
   assert.match(wideBuilder, /Canvas height/);
   assert.match(wideBuilder, /fit-contain/);
@@ -353,6 +358,12 @@ test('UI Phase 2 & 3 roll out compact visual dropdown UI & mobile admin polish a
   const project = await readFile(new URL('../components/manager/ProjectGadgetManager.tsx', import.meta.url), 'utf8');
   assert.match(project, /PROJECT_STYLE_PRESETS/);
   assert.match(project, /<CompactThemeDropdown/);
+  assert.match(project, /Card Photo Ratio/);
+  assert.match(project, /Section heading/);
+
+  const projectRenderer = await readFile(new URL('../components/project/ActionProjectGadget.tsx', import.meta.url), 'utf8');
+  assert.match(projectRenderer, /Our Latest Projects/);
+  assert.match(projectRenderer, /aspect-square/);
 
   const post = await readFile(new URL('../components/manager/PostGadgetManager.tsx', import.meta.url), 'utf8');
   assert.match(post, /POST_DESIGN_PRESETS/);
@@ -388,14 +399,21 @@ test('cross-origin and multi-admin CMS sync uses /api/cms/sync without SSE strea
 test('Wide Slider scales proportionally to 1792px reference width with zero-cut aspect mismatch protection', async () => {
   const styles = await readFile(new URL('../styles/globals.css', import.meta.url), 'utf8');
   const sliders = await readFile(new URL('../components/home/HomeVisualSliders.tsx', import.meta.url), 'utf8');
-  const wideBuilder = await readFile(new URL('../components/manager/galleryBuilder/WideSliderBuilder.tsx', import.meta.url), 'utf8');
+  const ratios = await readFile(new URL('../components/gallery/aspectRatios.ts', import.meta.url), 'utf8');
 
+  assert.match(styles, /\.home-banner-frame[\s\S]*--home-banner-ratio:\s*var\(--banner-mobile-ratio,\s*var\(--banner-ratio\)\);/);
+  assert.match(styles, /\.home-banner-frame[\s\S]*max-height:\s*min\(var\(--banner-height,/);
   assert.match(styles, /\.home-banner-frame[\s\S]*height:\s*auto;/);
+  assert.doesNotMatch(styles, /\.home-banner-frame[\s\S]*--home-banner-ratio:\s*2\s*\/\s*1/);
   assert.match(sliders, /const referenceWidth = isCustomWidth \? slider\.width : 1792;/);
+  assert.match(sliders, /resolveWideRatioSpec/);
+  assert.match(sliders, /const boxRatio = isMobile \? effectiveMobileRatio : desktopRatio;/);
+  assert.match(sliders, /--banner-mobile-ratio/);
   assert.match(sliders, /ratioMismatch > 1\.08/);
-  assert.match(wideBuilder, /Standard \(500px\)/);
-  assert.match(wideBuilder, /4:1 \(450px\)/);
-  assert.match(wideBuilder, /16:5 \(560px\)/);
+  assert.match(ratios, /ratio-standard/);
+  assert.match(ratios, /ratio-4-1/);
+  assert.match(ratios, /ratio-16-5/);
+  assert.match(ratios, /ratio-21-9/);
 });
 
 test('Legacy UI Builder embeds Smart File Manager picker and exposes size/ratio controls across all gadgets', async () => {

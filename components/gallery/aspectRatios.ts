@@ -11,6 +11,48 @@ export const CARD_ASPECT_OPTIONS = [
   { value: 'auto', label: 'Original (No crop)' },
 ] as const;
 
+export const WIDE_BANNER_RATIOS = [
+  { id: 'ratio-4-1', ratio: '4 / 1', value: 4, defaultHeight: 450, label: '4:1 Panoramic (1920×480)' },
+  { id: 'ratio-standard', ratio: '1792 / 500', value: 1792 / 500, defaultHeight: 500, label: 'Standard Hero (1792×500)' },
+  { id: 'ratio-16-5', ratio: '16 / 5', value: 16 / 5, defaultHeight: 560, label: '16:5 Wide (1920×600)' },
+  { id: 'ratio-3-1', ratio: '3 / 1', value: 3, defaultHeight: 597, label: '3:1 Balanced (1920×640)' },
+  { id: 'ratio-21-9', ratio: '21 / 9', value: 21 / 9, defaultHeight: 768, label: '21:9 Cinematic (1920×820)' },
+  { id: 'ratio-16-9', ratio: '16 / 9', value: 16 / 9, defaultHeight: 1008, label: '16:9 Widescreen (1920×1080)' },
+  { id: 'ratio-4-3', ratio: '4 / 3', value: 4 / 3, defaultHeight: 1344, label: '4:3 Classic Frame' },
+] as const;
+
+export const inferWideRatioIdFromHeight = (
+  height: number,
+  widthMode: 'full' | 'custom' = 'full',
+  width = 870,
+): string => {
+  if (widthMode === 'custom') {
+    const target = width / Math.max(120, height);
+    const closest = WIDE_BANNER_RATIOS.reduce((best, cur) =>
+      Math.abs(cur.value - target) < Math.abs(best.value - target) ? cur : best,
+    );
+    return closest.id;
+  }
+  const closest = WIDE_BANNER_RATIOS.reduce((best, cur) =>
+    Math.abs(cur.defaultHeight - height) < Math.abs(best.defaultHeight - height) ? cur : best,
+  );
+  return closest.id;
+};
+
+export const resolveWideRatioSpec = (
+  ratioId?: string | null,
+  height = 560,
+  widthMode: 'full' | 'custom' = 'full',
+  width = 870,
+) => {
+  const direct = ratioId
+    ? WIDE_BANNER_RATIOS.find(opt => opt.id === ratioId || opt.ratio === ratioId)
+    : undefined;
+  if (direct) return direct;
+  const fallbackId = inferWideRatioIdFromHeight(height, widthMode, width);
+  return WIDE_BANNER_RATIOS.find(opt => opt.id === fallbackId) ?? WIDE_BANNER_RATIOS[2];
+};
+
 export const BANNER_SIZE_OPTIONS = [
   { value: 'compact', label: 'Compact strip (192px)' },
   { value: 'cinematic', label: 'Cinematic banner (320px)' },
@@ -73,13 +115,13 @@ export const bannerSizeClass = (size?: string): string => {
     case 'compact':
       return 'h-36 md:h-48';
     case 'ratio-4-1':
-      return 'aspect-[2/1] sm:aspect-[4/1]';
+      return 'aspect-[4/1]';
     case 'ratio-standard':
-      return 'aspect-[2/1] sm:aspect-[1792/500]';
+      return 'aspect-[1792/500]';
     case 'ratio-16-5':
-      return 'aspect-[2/1] sm:aspect-[16/5]';
+      return 'aspect-[16/5]';
     case 'ratio-21-9':
-      return 'aspect-[16/9] sm:aspect-[21/9]';
+      return 'aspect-[21/9]';
     case 'ratio-16-9':
       return 'aspect-[16/9]';
     case 'cinematic':

@@ -42,10 +42,14 @@ const styleLabel: Record<ProjectGadgetDesignStyle, string> = {
 };
 
 const framingLabel: Record<ProjectGadgetPhotoFraming, string> = {
-  auto: 'Auto (Per Design)',
-  wide: 'Wide Landscape (16:10)',
-  balanced: 'Balanced Card (4:3)',
-  poster: 'Flyer / Poster (3:4)',
+  auto: '1:1 Square (Default)',
+  square: '1:1 Square (1080×1080)',
+  balanced: '4:3 Landscape (1200×900)',
+  photo: '3:2 Photo (1500×1000)',
+  wide: '16:10 Wide',
+  widescreen: '16:9 Widescreen (1280×720)',
+  social: '4:5 Social (1080×1350)',
+  poster: '3:4 Flyer / Poster (900×1200)',
 };
 
 export const ProjectGadgetManager: React.FC<Props> = ({ notify }) => {
@@ -136,7 +140,8 @@ export const ProjectGadgetManager: React.FC<Props> = ({ notify }) => {
         columns: 4,
         sourceMode: 'live-projects',
         designStyle: 'overlap-gallery',
-        photoFraming: 'auto',
+        photoFraming: 'square',
+        sectionHeading: 'Our Latest Projects',
         selectedProjectIds: [],
         maxItems: 4,
         galleryAutoplay: true,
@@ -282,9 +287,7 @@ export const ProjectGadgetManager: React.FC<Props> = ({ notify }) => {
 
                     <div className="mt-2 flex flex-wrap items-center gap-2 text-[11px] font-semibold text-slate-600">
                       <span className="rounded-md bg-indigo-50 px-2 py-0.5 text-indigo-700">{styleLabel[itemStyle]}</span>
-                      {itemFraming !== 'auto' && (
-                        <span className="rounded-md bg-amber-50 px-2 py-0.5 text-amber-700">{framingLabel[itemFraming]}</span>
-                      )}
+                      <span className="rounded-md bg-amber-50 px-2 py-0.5 text-amber-700">{framingLabel[itemFraming]}</span>
                       <span>•</span>
                       <span>
                         {itemSource === 'live-projects'
@@ -359,8 +362,9 @@ export const ProjectGadgetManager: React.FC<Props> = ({ notify }) => {
     </header>
 
     <section className="space-y-2.5 rounded-xl border border-slate-200 bg-white p-3.5 shadow-sm">
-      <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 xl:grid-cols-[minmax(0,1fr)_130px_140px_110px_100px]">
+      <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 xl:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_130px_140px_110px_100px]">
         <input aria-label="Gadget name" value={draft.name} onChange={event => setDraft({ ...draft, name: event.target.value })} placeholder="Visualizer name" className={input}/>
+        <input aria-label="Section heading" value={draft.sectionHeading ?? ''} onChange={event => setDraft({ ...draft, sectionHeading: event.target.value })} placeholder="Section heading (e.g. Our Latest Projects)" className={input}/>
         <select aria-label="Gadget type" value={draft.type} disabled className={input}><option value="action-project">Action Project</option></select>
         <select aria-label="Source mode" value={sourceMode} onChange={event => setDraft({ ...draft, sourceMode: event.target.value as ProjectGadgetSourceMode })} className={input}>
           <option value="live-projects">Selected Projects</option>
@@ -379,17 +383,20 @@ export const ProjectGadgetManager: React.FC<Props> = ({ notify }) => {
           onChange={next => setDraft({ ...draft, designStyle: next as ProjectGadgetDesignStyle })}
         />
         <label className="block min-w-0">
-          <span className="mb-1 block text-[11.5px] font-semibold text-slate-700">Photo / Flyer Frame</span>
+          <span className="mb-1 block text-[11.5px] font-semibold text-slate-700">Card Photo Ratio</span>
           <select
             aria-label="Photo framing"
-            value={photoFraming}
+            value={photoFraming === 'auto' ? 'square' : photoFraming}
             onChange={event => setDraft({ ...draft, photoFraming: event.target.value as ProjectGadgetPhotoFraming })}
             className={input}
           >
-            <option value="auto">Auto (Best for Design)</option>
-            <option value="wide">Wide Photo (16:10)</option>
-            <option value="balanced">Balanced (4:3)</option>
-            <option value="poster">Flyer / Poster (3:4 Full)</option>
+            <option value="square">1:1 Square (1080×1080)</option>
+            <option value="balanced">4:3 Landscape (1200×900)</option>
+            <option value="photo">3:2 Photo</option>
+            <option value="wide">16:10 Wide</option>
+            <option value="widescreen">16:9 Widescreen</option>
+            <option value="social">4:5 Social</option>
+            <option value="poster">3:4 Flyer / Poster</option>
           </select>
         </label>
         <div>

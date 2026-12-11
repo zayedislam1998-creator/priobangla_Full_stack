@@ -11,7 +11,15 @@ export type ProjectGadgetType = 'action-project';
 export type ProjectGadgetColumns = 3 | 4 | 5 | 6;
 export type ProjectGadgetSourceMode = 'live-projects' | 'manual';
 export type ProjectGadgetDesignStyle = 'overlap-gallery' | 'flyer-poster-3d' | 'editorial-spotlight';
-export type ProjectGadgetPhotoFraming = 'auto' | 'wide' | 'balanced' | 'poster';
+export type ProjectGadgetPhotoFraming =
+  | 'square'
+  | 'balanced'
+  | 'photo'
+  | 'wide'
+  | 'widescreen'
+  | 'social'
+  | 'poster'
+  | 'auto';
 export type ProjectDetailColumns = 1 | 2 | 3 | 4;
 export type ProjectDetailColumnKind = 'html' | 'images';
 
@@ -53,6 +61,7 @@ export interface ProjectGadgetConfig {
   sourceMode?: ProjectGadgetSourceMode;
   designStyle?: ProjectGadgetDesignStyle;
   photoFraming?: ProjectGadgetPhotoFraming;
+  sectionHeading?: string;
   selectedProjectIds?: string[];
   maxItems?: number;
   galleryAutoplay?: boolean;
@@ -173,7 +182,8 @@ export const createProjectGadgetConfig = (
     mobile: { ...DEFAULT_PROJECT_MOBILE_LAYOUT },
     sourceMode: 'live-projects',
     designStyle: 'overlap-gallery',
-    photoFraming: 'auto',
+    photoFraming: 'square',
+    sectionHeading: 'Our Latest Projects',
     selectedProjectIds: [],
     maxItems: sequence === 1 ? 5 : 4,
     galleryAutoplay: true,
@@ -191,10 +201,19 @@ export const normalizeProjectGadgetDesignStyle = (value: unknown): ProjectGadget
 };
 
 export const normalizeProjectGadgetPhotoFraming = (value: unknown): ProjectGadgetPhotoFraming => {
-  if (value === 'wide' || value === 'balanced' || value === 'poster' || value === 'auto') {
+  if (
+    value === 'square' ||
+    value === 'balanced' ||
+    value === 'photo' ||
+    value === 'wide' ||
+    value === 'widescreen' ||
+    value === 'social' ||
+    value === 'poster' ||
+    value === 'auto'
+  ) {
     return value;
   }
-  return 'auto';
+  return 'square';
 };
 
 export const normalizeProjectGadgetConfig = (
@@ -227,6 +246,7 @@ export const normalizeProjectGadgetConfig = (
     sourceMode,
     designStyle,
     photoFraming,
+    sectionHeading: typeof source.sectionHeading === 'string' ? source.sectionHeading.trim() : fallback.sectionHeading,
     selectedProjectIds: Array.isArray(source.selectedProjectIds)
       ? source.selectedProjectIds.filter((item): item is string => typeof item === 'string' && item.trim().length > 0)
       : [],

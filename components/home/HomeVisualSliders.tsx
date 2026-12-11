@@ -9,7 +9,7 @@ import { mobileGridColsClass, mobileItemBudget, normalizeMobileLayout } from '..
 import { useIsMobileViewport } from '../../hooks/useIsMobileViewport';
 import { useDisplayAutoplay } from '../gallery/DisplayRuntime';
 import { getInnerMediaMotionProps, getSliderContainerVariants, normalizeSliderMotionEffect } from '../gallery/sliderMotion';
-import { cardAspectClass } from '../gallery/aspectRatios';
+import { cardAspectClass, resolveWideRatioSpec } from '../gallery/aspectRatios';
 import { MobileSwipeCarousel } from '../ui/MobileSwipeCarousel';
 
 const HOME_PHOTO_LIMIT = 24;
@@ -390,10 +390,26 @@ export const HomeWideSlider: React.FC<{ display?: GalleryDisplayRecord | null; f
 
     const isCustomWidth = slider.widthMode === 'custom' || !fluid;
     const referenceWidth = isCustomWidth ? slider.width : 1792;
-    const aspectRatio = `${referenceWidth} / ${slider.height}`;
+    const ratioSpec = resolveWideRatioSpec(
+        slider.behavior?.aspectRatioPreset as string | undefined,
+        slider.height,
+        isCustomWidth ? 'custom' : 'full',
+        referenceWidth,
+    );
+    const desktopRatio = ratioSpec.value;
+    const mobileRatioMode = (slider.behavior?.mobileRatioMode as 'boost' | 'match' | 'tall-2-1' | undefined) || 'boost';
+    const effectiveMobileRatio = isCustomWidth || mobileRatioMode === 'match'
+        ? desktopRatio
+        : mobileRatioMode === 'tall-2-1'
+            ? Math.min(desktopRatio, 2)
+            : desktopRatio > 2.4
+                ? Math.max(2.35, Number((desktopRatio * 0.78).toFixed(3)))
+                : desktopRatio;
+    const aspectRatio = ratioSpec.ratio;
     const frameStyle = fluid && !isCustomWidth
         ? {
             '--banner-ratio': aspectRatio,
+            '--banner-mobile-ratio': String(effectiveMobileRatio),
             '--banner-height': `${slider.height}px`,
             aspectRatio: 'var(--home-banner-ratio)',
           } as React.CSSProperties
@@ -418,15 +434,15 @@ export const HomeWideSlider: React.FC<{ display?: GalleryDisplayRecord | null; f
     const isPeek3D = designStyle === '3d-peek-carousel';
 
     const outerWrapperClass = isGlass
-        ? 'rounded-2xl md:rounded-[2.25rem] border border-white/80 bg-white/70 p-1.5 sm:p-2.5 shadow-card backdrop-blur-md ring-1 ring-slate-200/70'
+        ? 'rounded-xl sm:rounded-2xl md:rounded-[2.25rem] border border-white/80 bg-white/70 p-0.5 sm:p-2 shadow-card backdrop-blur-md ring-1 ring-slate-200/70'
         : isEditorial
-            ? 'rounded-2xl md:rounded-[2.2rem] border border-amber-200/80 bg-gradient-to-br from-amber-50/85 via-white to-slate-100/90 p-1.5 sm:p-2.5 shadow-[0_20px_46px_-20px_rgba(15,23,42,0.24)]'
+            ? 'rounded-xl sm:rounded-2xl md:rounded-[2.2rem] border border-amber-200/80 bg-gradient-to-br from-amber-50/85 via-white to-slate-100/90 p-0.5 sm:p-2 shadow-[0_20px_46px_-20px_rgba(15,23,42,0.24)]'
             : isCinematic
-                ? 'rounded-2xl md:rounded-[2.2rem] bg-slate-950 p-1 sm:p-1.5 shadow-[0_24px_54px_-18px_rgba(15,23,42,0.55)] ring-1 ring-slate-800'
+                ? 'rounded-xl sm:rounded-2xl md:rounded-[2.2rem] bg-slate-950 p-0.5 sm:p-1.5 shadow-[0_24px_54px_-18px_rgba(15,23,42,0.55)] ring-1 ring-slate-800'
                 : isFloating3D
-                    ? 'stage-3d relative rounded-2xl md:rounded-[2.4rem] bg-gradient-to-b from-slate-900 via-slate-950 to-slate-900 p-1.5 sm:p-2.5 shadow-stage-3d ring-1 ring-orange-400/25'
+                    ? 'stage-3d relative rounded-xl sm:rounded-2xl md:rounded-[2.4rem] bg-gradient-to-b from-slate-900 via-slate-950 to-slate-900 p-0.5 sm:p-2 shadow-stage-3d ring-1 ring-orange-400/25'
                     : isLayeredDeck
-                        ? 'relative pb-2.5 pr-2 sm:pb-3.5 sm:pr-3'
+                        ? 'relative pb-1.5 pr-1.5 sm:pb-3 sm:pr-2.5'
                         : isPeek3D
                             ? 'stage-3d relative'
                             : '';
@@ -461,7 +477,7 @@ export const HomeWideSlider: React.FC<{ display?: GalleryDisplayRecord | null; f
     return (
         <div
             ref={sliderRef}
-            className={`mx-auto my-3 sm:my-5 w-full ${fluid ? 'public-page-inset' : ''}`}
+            className={`mx-auto my-1.5 sm:my-4 w-full ${fluid ? 'px-1.5 sm:px-[var(--public-page-gutter)]' : ''}`}
             style={isCustomWidth ? { maxWidth: `${slider.width}px` } : undefined}
             aria-label={slider.name}
             onMouseEnter={() => setIsHovered(true)}
@@ -494,7 +510,7 @@ export const HomeWideSlider: React.FC<{ display?: GalleryDisplayRecord | null; f
                         )}
 
                         <div
-                            className={`group relative isolate w-full overflow-hidden ${frameClass} ${fluid ? 'home-banner-frame rounded-2xl' : ''}`}
+                            className={`group relative isolate w-full overflow-hidden ${frameClass} ${fluid ? 'home-banner-frame rounded-xl sm:rounded-2xl' : ''}`}
                             style={{ ...frameStyle, perspective: isCardsTransition ? 1200 : undefined }}
                             onTouchStart={event => {
                                 touchStartX.current = event.touches[0]?.clientX ?? null;
@@ -515,14 +531,12 @@ export const HomeWideSlider: React.FC<{ display?: GalleryDisplayRecord | null; f
                                     let objectPosition = slider.focalPoint || 'center 35%';
                                     const hasExplicitSmart = Boolean(fpUrlRaw && fpUrlRaw.includes('|smart'));
                                     const hasExplicitCover = Boolean(fpUrlRaw && fpUrlRaw.includes('|cover'));
-                                    const boxRatio = isMobile && fluid && !isCustomWidth
-                                        ? 2
-                                        : referenceWidth / Math.max(120, slider.height);
+                                    const boxRatio = isMobile ? effectiveMobileRatio : desktopRatio;
                                     const naturalRatio = naturalRatios[photo] ?? boxRatio;
                                     // Smart Automatic Fit: fills edge-to-edge when the photo matches the box proportion,
-                                    // while preserving vertical flyers or mismatched aspect ratios uncropped so resizing box height
-                                    // never zooms in and slices off banner text or faces.
+                                    // or when mobile gracefully extends wide banners edge-to-edge without gray bars.
                                     const isPortraitFlyer = naturalRatio < 0.85;
+                                    const allowMobileExtendedFill = isMobile && !isCustomWidth && mobileRatioMode !== 'match' && naturalRatio >= 1.5;
                                     const ratioMismatch = naturalRatio > 0 && boxRatio > 0
                                         ? Math.max(naturalRatio / boxRatio, boxRatio / naturalRatio)
                                         : 1;
@@ -535,7 +549,7 @@ export const HomeWideSlider: React.FC<{ display?: GalleryDisplayRecord | null; f
                                     );
                                     const useContainFit = (hasExplicitCover && hasCustomZoomOrPan)
                                         ? false
-                                        : hasExplicitSmart || slider.focalPoint === 'fit-contain' || isPortraitFlyer || (slider.focalPoint === 'center' && ratioMismatch > 1.08);
+                                        : hasExplicitSmart || slider.focalPoint === 'fit-contain' || isPortraitFlyer || (!allowMobileExtendedFill && slider.focalPoint === 'center' && ratioMismatch > 1.08);
 
                                     let panX = 50;
                                     let panY = 50;
@@ -657,19 +671,35 @@ export const HomeWideSlider: React.FC<{ display?: GalleryDisplayRecord | null; f
                             )}
 
                             {isEditorial && slider.photos.length > 1 && (
-                                <div className="pointer-events-none absolute right-3 top-3 z-10 rounded-full border border-amber-200/40 bg-slate-900/80 px-3 py-1 font-mono text-[11px] font-bold tracking-wider text-amber-100 shadow-md backdrop-blur-md">
+                                <div className="pointer-events-none absolute right-2 top-2 z-10 rounded-full border border-amber-200/40 bg-slate-900/75 px-2 py-0.5 font-mono text-[9px] font-bold tracking-wider text-amber-100 shadow-md backdrop-blur-md sm:right-3 sm:top-3 sm:px-3 sm:py-1 sm:text-[11px]">
                                     {String(currentIndex + 1).padStart(2, '0')} / {String(slider.photos.length).padStart(2, '0')}
                                 </div>
                             )}
 
                             {slider.photos.length > 1 && (
                                 <>
-                                    <button type="button" onClick={() => goToSlide(currentIndex - 1, -1)} aria-label="Previous wide slide" className={`absolute left-3 top-1/2 z-10 flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-full border opacity-0 shadow-lg transition-all group-hover:opacity-100 hover:scale-105 ${arrowClass}`}>
-                                        <ChevronLeft size={19} />
+                                    <button type="button" onClick={() => goToSlide(currentIndex - 1, -1)} aria-label="Previous wide slide" className={`absolute left-2 sm:left-3 top-1/2 z-10 flex h-8 w-8 sm:h-9 sm:w-9 -translate-y-1/2 items-center justify-center rounded-full border opacity-0 shadow-lg transition-all group-hover:opacity-100 hover:scale-105 ${arrowClass}`}>
+                                        <ChevronLeft size={18} />
                                     </button>
-                                    <button type="button" onClick={() => goToSlide(currentIndex + 1, 1)} aria-label="Next wide slide" className={`absolute right-3 top-1/2 z-10 flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-full border opacity-0 shadow-lg transition-all group-hover:opacity-100 hover:scale-105 ${arrowClass}`}>
-                                        <ChevronRight size={19} />
+                                    <button type="button" onClick={() => goToSlide(currentIndex + 1, 1)} aria-label="Next wide slide" className={`absolute right-2 sm:right-3 top-1/2 z-10 flex h-8 w-8 sm:h-9 sm:w-9 -translate-y-1/2 items-center justify-center rounded-full border opacity-0 shadow-lg transition-all group-hover:opacity-100 hover:scale-105 ${arrowClass}`}>
+                                        <ChevronRight size={18} />
                                     </button>
+                                    <div className="pointer-events-none absolute inset-x-0 bottom-1.5 sm:bottom-2.5 z-10 flex justify-center" aria-label="Wide slider navigation">
+                                        <div className="pointer-events-auto inline-flex items-center gap-1.5 rounded-full bg-slate-950/45 px-2.5 py-1 backdrop-blur-md ring-1 ring-white/15">
+                                            {slider.photos.map((_: string, idx: number) => (
+                                                <button
+                                                    key={idx}
+                                                    onClick={() => goToSlide(idx)}
+                                                    className={`h-1.5 rounded-full transition-all duration-300 ${
+                                                        idx === currentIndex
+                                                            ? 'w-5 bg-orange-500 shadow-[0_0_8px_rgba(249,115,22,0.75)]'
+                                                            : 'w-1.5 bg-white/55 hover:bg-white/90'
+                                                    }`}
+                                                    aria-label={`Go to slide ${idx + 1}`}
+                                                />
+                                            ))}
+                                        </div>
+                                    </div>
                                 </>
                             )}
                         </div>
@@ -689,23 +719,6 @@ export const HomeWideSlider: React.FC<{ display?: GalleryDisplayRecord | null; f
                     </div>
                 </div>
             </div>
-
-            {slider.photos.length > 1 && (
-                <div className="mt-3 flex justify-center gap-2" aria-label="Wide slider navigation">
-                    {slider.photos.map((_: string, idx: number) => (
-                        <button
-                            key={idx}
-                            onClick={() => goToSlide(idx)}
-                            className={`h-2 rounded-full transition-all duration-300 ${
-                                idx === currentIndex
-                                    ? isCinematic || isFloating3D ? 'w-8 bg-orange-500 shadow-glow' : 'w-7 bg-orange-500'
-                                    : 'w-2 bg-slate-300 hover:bg-slate-400'
-                            }`}
-                            aria-label={`Go to slide ${idx + 1}`}
-                        />
-                    ))}
-                </div>
-            )}
         </div>
     );
 };

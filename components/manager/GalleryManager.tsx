@@ -20,7 +20,7 @@ import { DisplayList } from './galleryBuilder/DisplayList';
 import { FocusPointPicker, type SavedFocalPoint } from './galleryBuilder/FocusPointPicker';
 import { GalleryMediaPicker } from './galleryBuilder/GalleryMediaPicker';
 import { MobileLayoutControls } from './ui/MobileLayoutControls';
-import { aspectToRatioString, BANNER_SIZE_OPTIONS, CARD_ASPECT_OPTIONS, VIDEO_ASPECT_OPTIONS } from '../gallery/aspectRatios';
+import { aspectToRatioString, BANNER_SIZE_OPTIONS, CARD_ASPECT_OPTIONS, inferWideRatioIdFromHeight, VIDEO_ASPECT_OPTIONS } from '../gallery/aspectRatios';
 import { GallerySourceDetails } from './galleryBuilder/GallerySourceDetails';
 import { RenderSettings } from './galleryBuilder/RenderSettings';
 import { TabSourcesBuilder } from './galleryBuilder/TabSourcesBuilder';
@@ -92,8 +92,10 @@ export const GalleryManager: React.FC<Props> = ({ notify }) => {
   const [wideSpeed, setWideSpeed] = useState<number>(5000);
   const [wideWidthMode, setWideWidthMode] = useState<'full' | 'custom'>('full');
   const [wideWidth, setWideWidth] = useState<number>(870);
-  const [wideHeight, setWideHeight] = useState<number>(500);
+  const [wideRatioPreset, setWideRatioPreset] = useState<string>('ratio-16-5');
+  const [wideHeight, setWideHeight] = useState<number>(560);
   const [wideFocalPoint, setWideFocalPoint] = useState<string>('center');
+  const [wideMobileMode, setWideMobileMode] = useState<'boost' | 'match' | 'tall-2-1'>('boost');
   const [wideShowAdvanced, setWideShowAdvanced] = useState<boolean>(false);
   const [bannerHeight, setBannerHeight] = useState<string>('cinematic');
   const [bannerFit, setBannerFit] = useState<'smart' | 'contain'>('smart');
@@ -265,8 +267,10 @@ export const GalleryManager: React.FC<Props> = ({ notify }) => {
         behavior.speed = wideSpeed;
         behavior.widthMode = wideWidthMode;
         behavior.width = Math.max(320, wideWidth);
-        behavior.height = Math.max(120, wideHeight);
+        behavior.aspectRatioPreset = wideRatioPreset;
+        behavior.height = Math.max(160, wideHeight);
         behavior.focalPoint = wideFocalPoint;
+        behavior.mobileRatioMode = wideMobileMode;
         behavior.externalUrls = displayUrls.filter(url => /^https?:\/\//i.test(url));
       } else if (displayTab === 'banner') {
         behavior.height = bannerHeight;
@@ -477,10 +481,23 @@ export const GalleryManager: React.FC<Props> = ({ notify }) => {
                                 setWideDesignStyle(String(display.behavior.designStyle || 'classic'));
                                 setWideTransition(String(display.behavior.transitionEffect || 'slide'));
                                 setWideSpeed(Number(display.behavior.speed || 5000));
-                                setWideWidthMode(display.behavior.widthMode === 'custom' ? 'custom' : 'full');
-                                setWideWidth(Number(display.behavior.width || 870));
-                                setWideHeight(Number(display.behavior.height || 500));
+                                const wMode = display.behavior.widthMode === 'custom' ? 'custom' : 'full';
+                                const wVal = Number(display.behavior.width || 870);
+                                const hVal = Number(display.behavior.height || 560);
+                                setWideWidthMode(wMode);
+                                setWideWidth(wVal);
+                                setWideHeight(hVal);
+                                setWideRatioPreset(
+                                  typeof display.behavior.aspectRatioPreset === 'string' && display.behavior.aspectRatioPreset
+                                    ? display.behavior.aspectRatioPreset
+                                    : inferWideRatioIdFromHeight(hVal, wMode, wVal),
+                                );
                                 setWideFocalPoint(String(display.behavior.focalPoint || 'center'));
+                                setWideMobileMode(
+                                  display.behavior.mobileRatioMode === 'match' || display.behavior.mobileRatioMode === 'tall-2-1'
+                                    ? display.behavior.mobileRatioMode
+                                    : 'boost'
+                                );
                                 setWideShowAdvanced(false);
                               } else if (display.kind === 'banner') {
                                 setBannerHeight(String(display.behavior.height || 'cinematic'));
@@ -554,7 +571,7 @@ export const GalleryManager: React.FC<Props> = ({ notify }) => {
                 </h2>
               </div>
               {!showDisplayForm && (
-                <button onClick={() => { setShowDisplayForm(true); setEditingDisplayId(null); setDisplayName(''); setDisplayAlbums([]); setDisplayFiles([]); setTabSources([]); setSelectedTabId(''); setEditingTabId(''); setShowSelectedTabMedia(false); setDisplayFolderId('all'); setMediaVisibleLimit(12); setSelectedPreviewLimit(10); setDisplayUrls([]); setMainVideoUrls([]); setFeaturedVideoUrls([]); setDirectSourceLabel('Featured gallery'); setFocalPoints({}); setDisplayPlacement(defaultPlacement[displayTab]); setDisplayPublished(true); setDisplayLoadStrategy(displayTab === 'wide_slider' ? 'eager' : 'viewport'); setDisplayAutoplay(true); setSliderStyle('classic'); setSliderColumns(6); setSliderAspect('landscape'); setSliderFit('cover'); setBannerStyle('classic'); setBannerTheme('clean-banner'); setBannerHeight('cinematic'); setBannerFit('smart'); setBannerSpeed(5000); setTabsStyle('glass-pills'); setTabsPhotoLayout('uniform'); setTabsCardFrame('clean'); setTabsAspect('square'); setTabsFit('cover'); setGridLayout('bento'); setGridCardFrame('clean'); setGridAspect('square'); setGridFit('cover'); setVideoStyle('modern-playlist'); setVideoAspect('wide'); setWideDesignStyle('classic'); setWideTransition('slide'); setWideSpeed(5000); setWideWidthMode('full'); setWideWidth(870); setWideHeight(500); setWideFocalPoint('center'); setWideShowAdvanced(false); setMobileLayout(defaultMobileForTab(displayTab)); }} className="flex h-9 items-center gap-1.5 rounded-lg bg-slate-900 px-3.5 text-xs font-semibold text-white shadow-xs transition hover:bg-slate-800">
+                <button onClick={() => { setShowDisplayForm(true); setEditingDisplayId(null); setDisplayName(''); setDisplayAlbums([]); setDisplayFiles([]); setTabSources([]); setSelectedTabId(''); setEditingTabId(''); setShowSelectedTabMedia(false); setDisplayFolderId('all'); setMediaVisibleLimit(12); setSelectedPreviewLimit(10); setDisplayUrls([]); setMainVideoUrls([]); setFeaturedVideoUrls([]); setDirectSourceLabel('Featured gallery'); setFocalPoints({}); setDisplayPlacement(defaultPlacement[displayTab]); setDisplayPublished(true); setDisplayLoadStrategy(displayTab === 'wide_slider' ? 'eager' : 'viewport'); setDisplayAutoplay(true); setSliderStyle('classic'); setSliderColumns(6); setSliderAspect('landscape'); setSliderFit('cover'); setBannerStyle('classic'); setBannerTheme('clean-banner'); setBannerHeight('cinematic'); setBannerFit('smart'); setBannerSpeed(5000); setTabsStyle('glass-pills'); setTabsPhotoLayout('uniform'); setTabsCardFrame('clean'); setTabsAspect('square'); setTabsFit('cover'); setGridLayout('bento'); setGridCardFrame('clean'); setGridAspect('square'); setGridFit('cover'); setVideoStyle('modern-playlist'); setVideoAspect('wide'); setWideDesignStyle('classic'); setWideTransition('slide'); setWideSpeed(5000); setWideWidthMode('full'); setWideWidth(870); setWideRatioPreset('ratio-16-5'); setWideHeight(560); setWideFocalPoint('center'); setWideMobileMode('boost'); setWideShowAdvanced(false); setMobileLayout(defaultMobileForTab(displayTab)); }} className="flex h-9 items-center gap-1.5 rounded-lg bg-slate-900 px-3.5 text-xs font-semibold text-white shadow-xs transition hover:bg-slate-800">
                   <Plus size={15} /> Create New
                 </button>
               )}
@@ -615,7 +632,10 @@ export const GalleryManager: React.FC<Props> = ({ notify }) => {
                       wideFocalPoint={wideFocalPoint} setWideFocalPoint={setWideFocalPoint}
                       displayLoadStrategy={displayLoadStrategy} setDisplayLoadStrategy={setDisplayLoadStrategy}
                       wideWidthMode={wideWidthMode} setWideWidthMode={setWideWidthMode}
-                      wideWidth={wideWidth} setWideWidth={setWideWidth} wideHeight={wideHeight} setWideHeight={setWideHeight}
+                      wideWidth={wideWidth} setWideWidth={setWideWidth}
+                      wideRatioPreset={wideRatioPreset} setWideRatioPreset={setWideRatioPreset}
+                      wideHeight={wideHeight} setWideHeight={setWideHeight}
+                      wideMobileMode={wideMobileMode} setWideMobileMode={setWideMobileMode}
                       showAdvanced={wideShowAdvanced}
                     />
                   )}

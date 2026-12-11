@@ -1,5 +1,6 @@
 import type { Dispatch, SetStateAction } from 'react';
 import type { DisplayLoadStrategy, DisplayPlacement } from '../../../domain/media';
+import { WIDE_BANNER_RATIOS } from '../../gallery/aspectRatios';
 import { CompactThemeDropdown } from '../ui/CompactThemeDropdown';
 import { placementLabels } from './displayBuilderConstants';
 import { WIDE_SLIDER_PRESETS } from './ThemePresetPicker';
@@ -25,8 +26,12 @@ interface WideSliderBuilderProps {
   setWideWidthMode: Dispatch<SetStateAction<'full' | 'custom'>>;
   wideWidth: number;
   setWideWidth: Dispatch<SetStateAction<number>>;
+  wideRatioPreset: string;
+  setWideRatioPreset: Dispatch<SetStateAction<string>>;
   wideHeight: number;
   setWideHeight: Dispatch<SetStateAction<number>>;
+  wideMobileMode: 'boost' | 'match' | 'tall-2-1';
+  setWideMobileMode: Dispatch<SetStateAction<'boost' | 'match' | 'tall-2-1'>>;
   showAdvanced: boolean;
 }
 
@@ -40,8 +45,24 @@ export function WideSliderBuilder(p: WideSliderBuilderProps) {
     wideDesignStyle, setWideDesignStyle, wideTransition, setWideTransition,
     displayAutoplay, setDisplayAutoplay, wideSpeed, setWideSpeed, wideFocalPoint,
     setWideFocalPoint, displayLoadStrategy, setDisplayLoadStrategy, wideWidthMode,
-    setWideWidthMode, wideWidth, setWideWidth, wideHeight, setWideHeight, showAdvanced,
+    setWideWidthMode, wideWidth, setWideWidth, wideRatioPreset, setWideRatioPreset,
+    wideHeight, setWideHeight, wideMobileMode, setWideMobileMode, showAdvanced,
   } = p;
+
+  const activeSpec = WIDE_BANNER_RATIOS.find(opt => opt.id === wideRatioPreset) ?? WIDE_BANNER_RATIOS[2];
+  const referenceW = wideWidthMode === 'full' ? 1792 : Math.max(320, wideWidth);
+  const naturalHeightForWidth = Math.max(120, Math.round(referenceW / activeSpec.value));
+
+  const handleRatioSelect = (presetId: string) => {
+    const found = WIDE_BANNER_RATIOS.find(opt => opt.id === presetId);
+    if (!found) return;
+    setWideRatioPreset(found.id);
+    if (wideWidthMode === 'custom') {
+      setWideHeight(Math.max(120, Math.round(referenceW / found.value)));
+    } else {
+      setWideHeight(found.defaultHeight);
+    }
+  };
 
   return (
     <div className="space-y-2.5">
@@ -99,8 +120,8 @@ export function WideSliderBuilder(p: WideSliderBuilderProps) {
           </label>
         </div>
 
-        {/* Row 2: Compact Inline Autoplay, Speed, Framing, Width Mode & Adjustable Height */}
-        <div className="mt-2.5 grid grid-cols-2 gap-2.5 border-t border-slate-200/75 pt-2.5 sm:grid-cols-3 lg:grid-cols-[auto_110px_175px_auto_minmax(190px,1fr)] lg:items-start">
+        {/* Row 2: Compact Autoplay, Speed, Banner Ratio, Manual Canvas Height, Mobile View & Crop */}
+        <div className="mt-2.5 grid grid-cols-2 gap-2.5 border-t border-slate-200/75 pt-2.5 sm:grid-cols-3 lg:grid-cols-[auto_86px_minmax(155px,1fr)_minmax(150px,auto)_minmax(145px,1fr)_minmax(135px,1fr)] lg:items-end">
           <div>
             <span className={fieldLabel}>Autoplay</span>
             <div
@@ -112,7 +133,7 @@ export function WideSliderBuilder(p: WideSliderBuilderProps) {
                 type="button"
                 aria-pressed={!displayAutoplay}
                 onClick={() => setDisplayAutoplay(false)}
-                className={`h-full rounded-md px-2.5 text-[11px] font-bold transition ${
+                className={`h-full rounded-md px-2 text-[11px] font-bold transition ${
                   !displayAutoplay ? 'bg-slate-900 text-white' : 'text-slate-600 hover:bg-slate-50'
                 }`}
               >
@@ -122,7 +143,7 @@ export function WideSliderBuilder(p: WideSliderBuilderProps) {
                 type="button"
                 aria-pressed={displayAutoplay}
                 onClick={() => setDisplayAutoplay(true)}
-                className={`h-full rounded-md px-2.5 text-[11px] font-bold transition ${
+                className={`h-full rounded-md px-2 text-[11px] font-bold transition ${
                   displayAutoplay ? 'bg-emerald-600 text-white' : 'text-slate-600 hover:bg-slate-50'
                 }`}
               >
@@ -144,6 +165,71 @@ export function WideSliderBuilder(p: WideSliderBuilderProps) {
           </label>
 
           <label className="block min-w-0">
+            <span className={fieldLabel}>Banner Ratio</span>
+            <select
+              aria-label="Banner Ratio"
+              value={activeSpec.id}
+              onChange={e => handleRatioSelect(e.target.value)}
+              className={fieldControl}
+            >
+              {WIDE_BANNER_RATIOS.map(opt => (
+                <option key={opt.id} value={opt.id}>{opt.label}</option>
+              ))}
+            </select>
+          </label>
+
+          <div className="min-w-0">
+            <div className="mb-1 flex items-center justify-between gap-1 text-[11.5px] font-semibold text-slate-700">
+              <span>Canvas height</span>
+              <span className="font-mono text-[10px] font-bold text-slate-500">
+                {wideHeight < naturalHeightForWidth ? `Max ${wideHeight}px` : 'Ratio auto'}
+              </span>
+            </div>
+            <div className="flex h-9 items-center rounded-lg border border-slate-200/90 bg-white">
+              <button
+                type="button"
+                aria-label="Decrease canvas height"
+                onClick={() => setWideHeight(h => Math.max(160, h - 20))}
+                className="flex h-full w-8 shrink-0 items-center justify-center border-r border-slate-200 text-sm font-black text-slate-700 hover:bg-slate-100"
+              >
+                −
+              </button>
+              <input
+                type="number"
+                aria-label="Canvas height px"
+                min="160"
+                max="1600"
+                step="10"
+                value={wideHeight}
+                onChange={e => setWideHeight(Math.max(160, Number(e.target.value) || 160))}
+                className="h-full w-full min-w-[48px] bg-transparent px-1.5 text-center text-xs font-bold text-slate-900 outline-none"
+              />
+              <button
+                type="button"
+                aria-label="Increase canvas height"
+                onClick={() => setWideHeight(h => Math.min(1600, h + 20))}
+                className="flex h-full w-8 shrink-0 items-center justify-center border-l border-slate-200 text-sm font-black text-slate-700 hover:bg-slate-100"
+              >
+                +
+              </button>
+            </div>
+          </div>
+
+          <label className="block min-w-0">
+            <span className={fieldLabel}>Mobile View</span>
+            <select
+              aria-label="Mobile View Mode"
+              value={wideMobileMode}
+              onChange={e => setWideMobileMode(e.target.value as 'boost' | 'match' | 'tall-2-1')}
+              className={fieldControl}
+            >
+              <option value="boost">Mobile Extended (+22%)</option>
+              <option value="match">Exact PC Ratio</option>
+              <option value="tall-2-1">Mobile Tall (2:1)</option>
+            </select>
+          </label>
+
+          <label className="block min-w-0">
             <span className={fieldLabel}>Smart crop focus</span>
             <select
               value={wideFocalPoint}
@@ -158,88 +244,36 @@ export function WideSliderBuilder(p: WideSliderBuilderProps) {
               <option value="right">Right</option>
             </select>
           </label>
-
-          <div>
-            <span className={fieldLabel}>Width Mode</span>
-            <div className="inline-flex h-9 items-center rounded-lg border border-slate-200/90 bg-white p-0.5">
-              <button
-                type="button"
-                aria-pressed={wideWidthMode === 'full'}
-                onClick={() => setWideWidthMode('full')}
-                className={`h-full rounded-md px-2.5 text-[11px] font-bold transition ${
-                  wideWidthMode === 'full' ? 'bg-slate-900 text-white' : 'text-slate-600 hover:bg-slate-50'
-                }`}
-              >
-                Full
-              </button>
-              <button
-                type="button"
-                aria-pressed={wideWidthMode === 'custom'}
-                onClick={() => setWideWidthMode('custom')}
-                className={`h-full rounded-md px-2.5 text-[11px] font-bold transition ${
-                  wideWidthMode === 'custom' ? 'bg-slate-900 text-white' : 'text-slate-600 hover:bg-slate-50'
-                }`}
-              >
-                Boxed
-              </button>
-            </div>
-          </div>
-
-          <div className="col-span-2 sm:col-span-2 lg:col-span-1">
-            <div className="mb-1 flex items-center justify-between gap-2 text-[11.5px] font-semibold text-slate-700">
-              <span>Canvas height</span>
-              <span className="font-mono text-[11px] font-bold text-slate-900">
-                {wideWidthMode === 'full' ? 1792 : wideWidth}×{wideHeight}px ({((wideWidthMode === 'full' ? 1792 : wideWidth) / Math.max(120, wideHeight)).toFixed(2)}:1)
-              </span>
-            </div>
-            <div className="flex h-9 items-center gap-2 rounded-lg border border-slate-200/90 bg-white px-2.5">
-              <input
-                type="range"
-                aria-label="Canvas height"
-                min="160"
-                max="620"
-                step="10"
-                value={Math.max(160, Math.min(620, wideHeight))}
-                onChange={e => setWideHeight(Number(e.target.value))}
-                className="w-full accent-slate-900"
-              />
-              <input
-                type="number"
-                aria-label="Canvas height px"
-                min="120"
-                max="900"
-                value={wideHeight}
-                onChange={e => setWideHeight(Number(e.target.value))}
-                className="w-14 shrink-0 border-l border-slate-200 pl-2 text-right text-xs font-bold text-slate-800 outline-none"
-              />
-            </div>
-            <div className="mt-1.5 flex flex-wrap items-center gap-1">
-              {[
-                { label: '4:1 (450px)', h: 450, tip: 'Fits 2048×512 & 1920×480' },
-                { label: 'Standard (500px)', h: 500, tip: 'Ideal 1920×540 / 1792×500' },
-                { label: '16:5 (560px)', h: 560, tip: 'Fits 1920×600' },
-              ].map(preset => (
-                <button
-                  key={preset.h}
-                  type="button"
-                  title={preset.tip}
-                  onClick={() => setWideHeight(preset.h)}
-                  className={`rounded-md border px-2 py-0.5 text-[10px] font-bold transition ${
-                    wideHeight === preset.h
-                      ? 'border-slate-900 bg-slate-900 text-white'
-                      : 'border-slate-200 bg-white text-slate-600 hover:border-slate-300 hover:text-slate-900'
-                  }`}
-                >
-                  {preset.label}
-                </button>
-              ))}
-            </div>
-          </div>
         </div>
 
-        {/* Optional Collapsible Drawer: Page Loading & Custom Canvas Width */}
+        {/* Optional Collapsible Drawer: Width Mode, Boxed Width & Loading Strategy */}
         {(showAdvanced || wideWidthMode === 'custom') && (
           <div className="mt-2.5 grid grid-cols-1 gap-2.5 border-t border-slate-200/75 pt-2.5 sm:grid-cols-2 lg:grid-cols-3">
+            <div>
+              <span className={fieldLabel}>Width Mode</span>
+              <div className="inline-flex h-9 items-center rounded-lg border border-slate-200/90 bg-white p-0.5">
+                <button
+                  type="button"
+                  aria-pressed={wideWidthMode === 'full'}
+                  onClick={() => setWideWidthMode('full')}
+                  className={`h-full rounded-md px-2.5 text-[11px] font-bold transition ${
+                    wideWidthMode === 'full' ? 'bg-slate-900 text-white' : 'text-slate-600 hover:bg-slate-50'
+                  }`}
+                >
+                  Full
+                </button>
+                <button
+                  type="button"
+                  aria-pressed={wideWidthMode === 'custom'}
+                  onClick={() => setWideWidthMode('custom')}
+                  className={`h-full rounded-md px-2.5 text-[11px] font-bold transition ${
+                    wideWidthMode === 'custom' ? 'bg-slate-900 text-white' : 'text-slate-600 hover:bg-slate-50'
+                  }`}
+                >
+                  Boxed
+                </button>
+              </div>
+            </div>
             {wideWidthMode === 'custom' && (
               <label className="block min-w-0">
                 <span className={fieldLabel}>Canvas width (px)</span>

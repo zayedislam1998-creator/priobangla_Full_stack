@@ -119,14 +119,14 @@
   }
 
   .home-banner-frame {
-    --home-banner-ratio: 2 / 1;
+    --home-banner-ratio: var(--banner-mobile-ratio, var(--banner-ratio));
+    height: auto;
   }
 
   @media (min-width: 640px) {
     .home-banner-frame {
       --home-banner-ratio: var(--banner-ratio);
-      height: auto;
-      max-height: min(78svh, 48rem);
+      max-height: min(var(--banner-height, 48rem), 78svh, 48rem);
     }
   }
 
