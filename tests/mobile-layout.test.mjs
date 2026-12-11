@@ -272,7 +272,7 @@ test('Design Phase C adds PhotoCollageGrid collages and 3D Cinema/Social themes'
 
   const socialBuilder = await readFile(new URL('../components/manager/SocialMagicBuilder.tsx', import.meta.url), 'utf8');
   assert.match(socialBuilder, /SOCIAL_MAGIC_PRESETS/);
-  assert.match(socialBuilder, /3d-social-stack/);
+  assert.match(picker, /3d-social-stack/);
 });
 
 test('UI Phase 1 delivers compact dropdown Wide Slider prototype and working widthMode/height/fit-contain controls', async () => {
@@ -329,4 +329,40 @@ test('Wide Slider and Banner Gallery use shared Framer Motion physics for all 5 
 
   const manager = await readFile(new URL('../components/manager/GalleryManager.tsx', import.meta.url), 'utf8');
   assert.match(manager, /<option value="cards">3D Card stack<\/option>/);
+});
+
+test('UI Phase 2 & 3 roll out compact visual dropdown UI & mobile admin polish across all gadget builders', async () => {
+  const picker = await readFile(new URL('../components/manager/galleryBuilder/ThemePresetPicker.tsx', import.meta.url), 'utf8');
+  assert.match(picker, /mode = 'cards'/);
+  for (const presetGroup of ['PROJECT_STYLE_PRESETS', 'POST_DESIGN_PRESETS', 'CONTENT_THEME_PRESETS', 'TEAM_CARD_PRESETS']) {
+    assert.match(picker, new RegExp(presetGroup));
+  }
+
+  const galleryManager = await readFile(new URL('../components/manager/GalleryManager.tsx', import.meta.url), 'utf8');
+  assert.match(galleryManager, /mode="dropdown"/);
+
+  const mediaPicker = await readFile(new URL('../components/manager/galleryBuilder/GalleryMediaPicker.tsx', import.meta.url), 'utf8');
+  assert.match(mediaPicker, /showCompactToolbar = displayTab !== 'tabs'/);
+
+  const dropdown = await readFile(new URL('../components/manager/ui/CompactThemeDropdown.tsx', import.meta.url), 'utf8');
+  assert.match(dropdown, /fixed inset-x-3 bottom-3/);
+
+  const social = await readFile(new URL('../components/manager/SocialMagicBuilder.tsx', import.meta.url), 'utf8');
+  assert.match(social, /mode="dropdown"/);
+
+  const project = await readFile(new URL('../components/manager/ProjectGadgetManager.tsx', import.meta.url), 'utf8');
+  assert.match(project, /PROJECT_STYLE_PRESETS/);
+  assert.match(project, /<CompactThemeDropdown/);
+
+  const post = await readFile(new URL('../components/manager/PostGadgetManager.tsx', import.meta.url), 'utf8');
+  assert.match(post, /POST_DESIGN_PRESETS/);
+  assert.match(post, /<CompactThemeDropdown/);
+
+  const content = await readFile(new URL('../components/manager/ContentGadgetManager.tsx', import.meta.url), 'utf8');
+  assert.match(content, /CONTENT_THEME_PRESETS/);
+  assert.match(content, /<CompactThemeDropdown/);
+
+  const team = await readFile(new URL('../components/manager/TeamTabManager.tsx', import.meta.url), 'utf8');
+  assert.match(team, /TEAM_CARD_PRESETS/);
+  assert.match(team, /moveMemberInTab/);
 });

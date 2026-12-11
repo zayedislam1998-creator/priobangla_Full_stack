@@ -1,4 +1,5 @@
 import React from 'react';
+import { CompactThemeDropdown } from '../ui/CompactThemeDropdown';
 
 export interface ThemePresetOption {
   id: string;
@@ -14,12 +15,15 @@ interface ThemePresetPickerProps {
   options: ThemePresetOption[];
   onChange: (value: string) => void;
   columnsClass?: string;
+  mode?: 'cards' | 'dropdown';
+  dropdownGridClass?: string;
   extraControls?: React.ReactNode;
+  secondaryRow?: React.ReactNode;
 }
 
 /**
- * Compact visual theme-card picker for gallery builders so admins can preview
- * 3D, layered-shadow, glass, and collage designs at a glance instead of guessing from <select>.
+ * Visual theme selector supporting both a full card grid and a compact SaaS dropdown bar
+ * so builders stay uncluttered and touch-friendly on mobile & desktop.
  */
 export const ThemePresetPicker: React.FC<ThemePresetPickerProps> = ({
   label,
@@ -27,9 +31,33 @@ export const ThemePresetPicker: React.FC<ThemePresetPickerProps> = ({
   options,
   onChange,
   columnsClass = 'sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5',
+  mode = 'cards',
+  dropdownGridClass = 'grid-cols-1 sm:grid-cols-2 lg:grid-cols-4',
   extraControls,
+  secondaryRow,
 }) => {
   const activeOption = options.find(opt => opt.id === activeValue);
+
+  if (mode === 'dropdown') {
+    return (
+      <section className="rounded-xl border border-slate-200/90 bg-slate-50/60 p-3">
+        <div className={`grid gap-2.5 lg:items-end ${dropdownGridClass}`}>
+          <CompactThemeDropdown
+            label={label}
+            value={activeValue}
+            options={options}
+            onChange={onChange}
+          />
+          {extraControls}
+        </div>
+        {secondaryRow && (
+          <div className="mt-2.5 border-t border-slate-200/75 pt-2.5">
+            {secondaryRow}
+          </div>
+        )}
+      </section>
+    );
+  }
 
   return (
     <section className="rounded-xl border border-slate-200 bg-slate-50/70 p-3">
@@ -534,6 +562,158 @@ export const SOCIAL_MAGIC_PRESETS: ThemePresetOption[] = [
         <div className="relative"><div className="absolute inset-0 translate-x-0.5 translate-y-0.5 rounded bg-blue-300" /><div className="relative h-full rounded border border-white bg-slate-900/90" /></div>
         <div className="relative"><div className="absolute inset-0 translate-x-0.5 translate-y-0.5 rounded bg-rose-300" /><div className="relative h-full rounded border border-white bg-slate-900/90" /></div>
         <div className="relative"><div className="absolute inset-0 translate-x-0.5 translate-y-0.5 rounded bg-orange-300" /><div className="relative h-full rounded border border-white bg-slate-900/90" /></div>
+      </div>
+    ),
+  },
+];
+
+export const PROJECT_STYLE_PRESETS: ThemePresetOption[] = [
+  {
+    id: 'overlap-gallery',
+    title: 'Overlap Gallery Cards',
+    badge: 'Wide / Classic',
+    desc: 'Polished white overlap sheet, soft gallery blur, glossy pink pill button.',
+    preview: (
+      <div className="flex h-11 flex-col overflow-hidden rounded-lg border border-slate-200 bg-slate-100">
+        <div className="h-5 bg-gradient-to-r from-slate-200 via-orange-100 to-slate-200" />
+        <div className="-mt-1 flex flex-1 flex-col items-center justify-center rounded-t-lg bg-white px-2">
+          <span className="h-1 w-8 rounded-full bg-slate-300" />
+          <span className="mt-1 h-2 w-10 rounded-full bg-gradient-to-r from-[#FF007A] to-[#FF1F8B]" />
+        </div>
+      </div>
+    ),
+  },
+  {
+    id: 'flyer-poster-3d',
+    title: '3D Flyer & Poster Stage',
+    badge: 'Best for Flyers',
+    desc: 'Uniform 3:4 zero-crop poster box, 3D offset back-plate, dark split CTA.',
+    preview: (
+      <div className="relative h-11 pr-1 pb-1">
+        <div className="absolute inset-x-1 bottom-0 top-1 rounded-lg bg-orange-200/80" />
+        <div className="relative flex h-full flex-col justify-between rounded-lg border border-slate-200 bg-white p-1">
+          <div className="mx-auto h-4 w-5 rounded bg-gradient-to-b from-orange-100 to-slate-200" />
+          <div className="h-1.5 w-full rounded bg-slate-950" />
+        </div>
+      </div>
+    ),
+  },
+  {
+    id: 'editorial-spotlight',
+    title: '3D Glass Editorial Deck',
+    badge: 'Dark Luxury',
+    desc: 'Sculpted dark-glass card, luminous accent rim, dots & morphing CTA.',
+    preview: (
+      <div className="flex h-11 flex-col justify-between rounded-lg border border-slate-800 bg-gradient-to-b from-slate-900 to-slate-950 p-1.5">
+        <div className="flex items-center justify-between">
+          <span className="rounded bg-orange-500 px-1 text-[6px] font-black text-white">01</span>
+          <div className="h-3.5 w-8 rounded bg-slate-800" />
+        </div>
+        <div className="h-1.5 w-full rounded-full bg-white/20" />
+      </div>
+    ),
+  },
+];
+
+export const POST_DESIGN_PRESETS: ThemePresetOption[] = [
+  {
+    id: 'newsroom',
+    title: 'Newsroom',
+    badge: 'Balanced',
+    desc: 'Balanced left, lead and right columns.',
+    preview: (
+      <div className="grid h-11 grid-cols-3 gap-1 rounded-lg bg-slate-100 p-1">
+        <div className="space-y-1"><div className="h-4 rounded bg-white" /><div className="h-4 rounded bg-white" /></div>
+        <div className="rounded bg-slate-900/85" />
+        <div className="space-y-1"><div className="h-4 rounded bg-white" /><div className="h-4 rounded bg-white" /></div>
+      </div>
+    ),
+  },
+  {
+    id: 'magazine',
+    title: 'Magazine',
+    badge: 'Editorial',
+    desc: 'Large editorial lead with story rails.',
+    preview: (
+      <div className="grid h-11 grid-cols-[1.5fr_1fr] gap-1 rounded-lg bg-amber-50 p-1">
+        <div className="rounded bg-white shadow-sm" />
+        <div className="space-y-1"><div className="h-4 rounded bg-white" /><div className="h-4 rounded bg-white" /></div>
+      </div>
+    ),
+  },
+  {
+    id: 'bento',
+    title: 'Bento',
+    badge: 'Modular',
+    desc: 'Dense modular cards for mixed coverage.',
+    preview: (
+      <div className="grid h-11 grid-cols-2 grid-rows-2 gap-1 rounded-lg bg-slate-100 p-1">
+        <div className="rounded bg-white" /><div className="rounded bg-orange-200" />
+        <div className="rounded bg-slate-300" /><div className="rounded bg-white" />
+      </div>
+    ),
+  },
+  {
+    id: 'portal',
+    title: 'Portal',
+    badge: 'High Density',
+    desc: 'Compact high-volume news portal layout.',
+    preview: (
+      <div className="grid h-11 grid-cols-3 gap-1 rounded-lg bg-slate-900 p-1">
+        <div className="rounded bg-white/85" /><div className="rounded bg-white/85" /><div className="rounded bg-orange-400" />
+      </div>
+    ),
+  },
+];
+
+export const CONTENT_THEME_PRESETS: ThemePresetOption[] = [
+  {
+    id: 'white',
+    title: 'Clean White',
+    desc: 'Crisp white surface for editorial copy & cards.',
+    preview: <div className="h-11 rounded-lg border border-slate-200 bg-white p-1.5"><div className="h-2 w-8 rounded bg-slate-800" /><div className="mt-1 h-1.5 w-12 rounded bg-slate-300" /></div>,
+  },
+  {
+    id: 'light',
+    title: 'Soft Light',
+    desc: 'Subtle warm slate canvas with crisp borders.',
+    preview: <div className="h-11 rounded-lg border border-slate-200 bg-slate-100 p-1.5"><div className="h-2 w-8 rounded bg-slate-700" /><div className="mt-1 h-1.5 w-12 rounded bg-slate-400/60" /></div>,
+  },
+  {
+    id: 'dark',
+    title: 'Dark Slate',
+    badge: 'Contrast',
+    desc: 'Bold dark slate stage for high-contrast highlights.',
+    preview: <div className="h-11 rounded-lg bg-slate-900 p-1.5"><div className="h-2 w-8 rounded bg-white" /><div className="mt-1 h-1.5 w-12 rounded bg-orange-400/80" /></div>,
+  },
+  {
+    id: 'brand',
+    title: 'Brand Gradient',
+    badge: 'Accent',
+    desc: 'Warm signature orange/rose brand gradient surface.',
+    preview: <div className="h-11 rounded-lg bg-gradient-to-r from-orange-500 to-rose-500 p-1.5"><div className="h-2 w-8 rounded bg-white" /><div className="mt-1 h-1.5 w-12 rounded bg-white/75" /></div>,
+  },
+];
+
+export const TEAM_CARD_PRESETS: ThemePresetOption[] = [
+  {
+    id: 'design1',
+    title: 'Design 1 (Classic)',
+    desc: 'Clean framed portrait card with role subtitle.',
+    preview: (
+      <div className="grid h-11 grid-cols-3 gap-1 rounded-lg bg-slate-100 p-1">
+        <div className="rounded bg-white shadow-sm" /><div className="rounded bg-white shadow-sm" /><div className="rounded bg-white shadow-sm" />
+      </div>
+    ),
+  },
+  {
+    id: 'design2',
+    title: 'Design 2 (Modern Premium)',
+    badge: 'Elevated',
+    desc: 'Elevated gradient portrait card with refined badge styling.',
+    preview: (
+      <div className="grid h-11 grid-cols-3 gap-1 rounded-lg bg-gradient-to-r from-orange-50 to-slate-100 p-1">
+        <div className="rounded border border-orange-200 bg-white shadow-sm" /><div className="rounded border border-orange-200 bg-white shadow-sm" /><div className="rounded border border-orange-200 bg-white shadow-sm" />
       </div>
     ),
   },

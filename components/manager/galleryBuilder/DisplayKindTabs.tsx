@@ -4,7 +4,7 @@ import { getHomeGadgetByDisplayKind } from '../../../services/homeGadgetCatalog'
 
 export function DisplayKindTabs({ displayTab, onSelectTab }: { displayTab: DisplayKind; onSelectTab: (tab: DisplayKind) => void }) {
   return (
-        <div className="flex gap-0.5 overflow-x-auto whitespace-nowrap rounded-xl border bg-white p-1">
+        <div className="flex gap-1 overflow-x-auto whitespace-nowrap rounded-xl border border-slate-200/90 bg-white p-1 shadow-xs">
           {(['wide_slider', 'slider', 'banner', 'tabs', 'grid', 'video_gallery'] as DisplayKind[]).map((tab) => {
             const isSelected = displayTab === tab;
             let label = '';
@@ -21,18 +21,17 @@ export function DisplayKindTabs({ displayTab, onSelectTab }: { displayTab: Displ
             return (
               <button
                 key={tab}
+                type="button"
                 onClick={() => onSelectTab(tab)}
-                className={`shrink-0 flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs transition-all ${
-                  isSelected 
-                    ? 'bg-orange-50 text-orange-700 shadow-sm font-bold border border-orange-100' 
-                    : 'text-slate-600 hover:bg-slate-50 font-medium border border-transparent'
+                className={`shrink-0 flex h-9 items-center gap-1.5 rounded-lg px-3 text-xs transition ${
+                  isSelected
+                    ? 'bg-slate-900 font-semibold text-white shadow-xs'
+                    : 'font-semibold text-slate-600 hover:bg-slate-100 hover:text-slate-900'
                 }`}
               >
-                <div className="flex items-center gap-1.5">
-                  <Icon size={16} className={isSelected ? 'text-orange-600' : 'text-slate-400'} />
-                  {label}
-                  <span className="text-[8px] font-black tracking-tight opacity-50">{typeCode}</span>
-                </div>
+                <Icon size={15} className={isSelected ? 'text-orange-400' : 'text-slate-400'} />
+                <span>{label}</span>
+                <span className={`text-[9px] font-bold tracking-tight ${isSelected ? 'text-slate-300' : 'text-slate-400'}`}>{typeCode}</span>
               </button>
             );
           })}

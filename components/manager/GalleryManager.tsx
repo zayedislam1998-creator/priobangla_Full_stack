@@ -19,6 +19,7 @@ import { DisplayKindTabs } from './galleryBuilder/DisplayKindTabs';
 import { DisplayList } from './galleryBuilder/DisplayList';
 import { FocusPointPicker, type SavedFocalPoint } from './galleryBuilder/FocusPointPicker';
 import { GalleryMediaPicker } from './galleryBuilder/GalleryMediaPicker';
+import { MobileLayoutControls } from './ui/MobileLayoutControls';
 import { GallerySourceDetails } from './galleryBuilder/GallerySourceDetails';
 import { RenderSettings } from './galleryBuilder/RenderSettings';
 import { TabSourcesBuilder } from './galleryBuilder/TabSourcesBuilder';
@@ -496,7 +497,7 @@ export const GalleryManager: React.FC<Props> = ({ notify }) => {
                               }
                             }
                             setShowDisplayForm(true);
-                            if (display.kind === 'wide_slider') setMediaVisibleLimit(12);
+                            setMediaVisibleLimit(12);
                             // Scroll to top smoothly
                             window.scrollTo({ top: 0, behavior: 'smooth' });
   };
@@ -526,13 +527,13 @@ export const GalleryManager: React.FC<Props> = ({ notify }) => {
             {/* Header */}
             {!showDisplayForm && <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-2">
               <div>
-                <h2 className="text-lg font-black text-slate-800 capitalize">
+                <h2 className="text-lg font-bold text-slate-900 capitalize">
                   {displayTab === 'wide_slider' ? 'Wide Slider' : displayTab === 'slider' ? 'Smart Slider' : displayTab === 'video_gallery' ? 'Video Playlist & Gallery' : `${displayTab} Galleries`}
                 </h2>
               </div>
               {!showDisplayForm && (
-                <button onClick={() => { setShowDisplayForm(true); setEditingDisplayId(null); setDisplayName(''); setDisplayAlbums([]); setDisplayFiles([]); setTabSources([]); setSelectedTabId(''); setEditingTabId(''); setShowSelectedTabMedia(false); setDisplayFolderId('all'); setMediaVisibleLimit(displayTab === 'wide_slider' ? 12 : 30); setSelectedPreviewLimit(10); setDisplayUrls([]); setMainVideoUrls([]); setFeaturedVideoUrls([]); setDirectSourceLabel('Featured gallery'); setFocalPoints({}); setDisplayPlacement(defaultPlacement[displayTab]); setDisplayPublished(true); setDisplayLoadStrategy(displayTab === 'wide_slider' ? 'eager' : 'viewport'); setDisplayAutoplay(true); setSliderStyle('classic'); setSliderColumns(6); setBannerStyle('classic'); setBannerTheme('clean-banner'); setBannerHeight('cinematic'); setBannerSpeed(5000); setTabsStyle('glass-pills'); setTabsPhotoLayout('uniform'); setTabsCardFrame('clean'); setGridLayout('bento'); setGridCardFrame('clean'); setVideoStyle('modern-playlist'); setWideDesignStyle('classic'); setWideTransition('slide'); setWideSpeed(5000); setWideWidthMode('full'); setWideWidth(870); setWideHeight(260); setWideFocalPoint('center'); setWideShowAdvanced(false); setMobileLayout(defaultMobileForTab(displayTab)); }} className="flex items-center gap-2 rounded-xl bg-orange-600 px-4 py-2 text-xs font-black text-white shadow-sm shadow-orange-200 transition-all hover:-translate-y-0.5 hover:bg-orange-700 hover:shadow-md">
-                  <Plus size={16} /> Create New
+                <button onClick={() => { setShowDisplayForm(true); setEditingDisplayId(null); setDisplayName(''); setDisplayAlbums([]); setDisplayFiles([]); setTabSources([]); setSelectedTabId(''); setEditingTabId(''); setShowSelectedTabMedia(false); setDisplayFolderId('all'); setMediaVisibleLimit(12); setSelectedPreviewLimit(10); setDisplayUrls([]); setMainVideoUrls([]); setFeaturedVideoUrls([]); setDirectSourceLabel('Featured gallery'); setFocalPoints({}); setDisplayPlacement(defaultPlacement[displayTab]); setDisplayPublished(true); setDisplayLoadStrategy(displayTab === 'wide_slider' ? 'eager' : 'viewport'); setDisplayAutoplay(true); setSliderStyle('classic'); setSliderColumns(6); setBannerStyle('classic'); setBannerTheme('clean-banner'); setBannerHeight('cinematic'); setBannerSpeed(5000); setTabsStyle('glass-pills'); setTabsPhotoLayout('uniform'); setTabsCardFrame('clean'); setGridLayout('bento'); setGridCardFrame('clean'); setVideoStyle('modern-playlist'); setWideDesignStyle('classic'); setWideTransition('slide'); setWideSpeed(5000); setWideWidthMode('full'); setWideWidth(870); setWideHeight(260); setWideFocalPoint('center'); setWideShowAdvanced(false); setMobileLayout(defaultMobileForTab(displayTab)); }} className="flex h-9 items-center gap-1.5 rounded-lg bg-slate-900 px-3.5 text-xs font-semibold text-white shadow-xs transition hover:bg-slate-800">
+                  <Plus size={15} /> Create New
                 </button>
               )}
             </div>}
@@ -540,7 +541,7 @@ export const GalleryManager: React.FC<Props> = ({ notify }) => {
             {/* Form */}
             {showDisplayForm ? (
               <div className="rounded-xl border border-slate-200 bg-white animate-in fade-in duration-200">
-                <div className="sticky top-[5.75rem] z-20 flex flex-wrap items-center gap-2 rounded-t-xl border-b border-orange-200 bg-white/95 p-2.5 shadow-sm backdrop-blur">
+                <div className="sticky top-[5.75rem] z-20 flex flex-wrap items-center gap-2 rounded-t-xl border-b border-slate-200 bg-white/95 p-2.5 shadow-xs backdrop-blur">
                   <DisplayFormHeader
                     displayTab={displayTab}
                     editingDisplayId={editingDisplayId}
@@ -595,24 +596,25 @@ export const GalleryManager: React.FC<Props> = ({ notify }) => {
                   )}
                   {displayTab === 'banner' && (
                     <ThemePresetPicker
-                      label="Banner Visual Frame Theme (3D, Shadows & Split Collage)"
+                      mode="dropdown"
+                      label="Banner Frame Theme"
                       activeValue={bannerTheme}
                       options={BANNER_THEME_PRESETS}
                       onChange={setBannerTheme}
-                      columnsClass="sm:grid-cols-2 lg:grid-cols-5"
+                      dropdownGridClass="grid-cols-1 sm:grid-cols-2 lg:grid-cols-4"
                       extraControls={
                         <>
-                          <label className="text-[11px] font-bold text-slate-600">
-                            Height
-                            <select value={bannerHeight} onChange={e => setBannerHeight(e.target.value)} className="ml-2 rounded-lg border border-slate-200 bg-white px-2 py-1 text-xs font-semibold">
+                          <label className="block min-w-0">
+                            <span className="mb-1 block text-[11.5px] font-semibold text-slate-700">Height</span>
+                            <select value={bannerHeight} onChange={e => setBannerHeight(e.target.value)} className="h-9 w-full rounded-lg border border-slate-200/90 bg-white px-2.5 text-xs font-semibold text-slate-800 outline-none focus:border-slate-900">
                               <option value="compact">Compact strip</option>
                               <option value="cinematic">Cinematic banner</option>
                               <option value="hero">Large hero</option>
                             </select>
                           </label>
-                          <label className="text-[11px] font-bold text-slate-600">
-                            Transition
-                            <select value={bannerStyle} onChange={e => setBannerStyle(e.target.value)} className="ml-2 rounded-lg border border-slate-200 bg-white px-2 py-1 text-xs font-semibold">
+                          <label className="block min-w-0">
+                            <span className="mb-1 block text-[11.5px] font-semibold text-slate-700">Transition</span>
+                            <select value={bannerStyle} onChange={e => setBannerStyle(e.target.value)} className="h-9 w-full rounded-lg border border-slate-200/90 bg-white px-2.5 text-xs font-semibold text-slate-800 outline-none focus:border-slate-900">
                               <option value="classic">Smooth slide</option>
                               <option value="fade">Elegant fade</option>
                               <option value="cards">3D Card stack</option>
@@ -620,98 +622,160 @@ export const GalleryManager: React.FC<Props> = ({ notify }) => {
                               <option value="curtain">Curtain reveal</option>
                             </select>
                           </label>
+                          <label className="block min-w-0">
+                            <span className="mb-1 block text-[11.5px] font-semibold text-slate-700">Speed (ms)</span>
+                            <input type="number" min="2000" step="500" value={bannerSpeed} onChange={e => setBannerSpeed(Number(e.target.value))} className="h-9 w-full rounded-lg border border-slate-200/90 bg-white px-2.5 text-xs font-semibold text-slate-800 outline-none focus:border-slate-900" />
+                          </label>
                         </>
                       }
                     />
                   )}
                   {displayTab === 'slider' && (
                     <ThemePresetPicker
-                      label="Smart Slider Design Theme (Includes 3D Coverflow & Polaroid Deck)"
+                      mode="dropdown"
+                      label="Smart Slider Theme"
                       activeValue={sliderStyle}
                       options={SMART_SLIDER_PRESETS}
                       onChange={setSliderStyle}
-                      columnsClass="sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6"
+                      dropdownGridClass="grid-cols-1 sm:grid-cols-2 lg:grid-cols-[minmax(0,1.2fr)_160px_auto]"
                       extraControls={
-                        <label className="text-[11px] font-bold text-slate-600">
-                          Desktop Columns
-                          <select value={sliderColumns} onChange={e => setSliderColumns(Number(e.target.value))} className="ml-2 rounded-lg border border-slate-200 bg-white px-2 py-1 text-xs font-semibold">
-                            <option value="4">4 columns</option>
-                            <option value="5">5 columns</option>
-                            <option value="6">6 columns</option>
-                          </select>
-                        </label>
+                        <>
+                          <label className="block min-w-0">
+                            <span className="mb-1 block text-[11.5px] font-semibold text-slate-700">Desktop Columns</span>
+                            <select value={sliderColumns} onChange={e => setSliderColumns(Number(e.target.value))} className="h-9 w-full rounded-lg border border-slate-200/90 bg-white px-2.5 text-xs font-semibold text-slate-800 outline-none focus:border-slate-900">
+                              <option value="4">4 columns</option>
+                              <option value="5">5 columns</option>
+                              <option value="6">6 columns</option>
+                            </select>
+                          </label>
+                          <div>
+                            <span className="mb-1 block text-[11.5px] font-semibold text-slate-700">Autoplay</span>
+                            <div className="inline-flex h-9 items-center rounded-lg border border-slate-200/90 bg-white p-0.5">
+                              <button type="button" onClick={() => setDisplayAutoplay(false)} className={`h-full rounded-md px-2.5 text-[11px] font-bold transition ${!displayAutoplay ? 'bg-slate-900 text-white' : 'text-slate-600'}`}>Off</button>
+                              <button type="button" onClick={() => setDisplayAutoplay(true)} className={`h-full rounded-md px-2.5 text-[11px] font-bold transition ${displayAutoplay ? 'bg-emerald-600 text-white' : 'text-slate-600'}`}>On</button>
+                            </div>
+                          </div>
+                        </>
+                      }
+                      secondaryRow={
+                        <MobileLayoutControls compact value={mobileLayout} onChange={setMobileLayout} columnOptions={[1, 2, 3]} rowOptions={[1, 2, 3, 4, 0]} label="Mobile Layout (< 768px)" />
                       }
                     />
                   )}
                   {displayTab === 'tabs' && (
                     <ThemePresetPicker
-                      label="Photo Collage Layout (Combines with ANY Tab Button Style)"
+                      mode="dropdown"
+                      label="Photo Collage Layout"
                       activeValue={tabsPhotoLayout}
                       options={PHOTO_COLLAGE_PRESETS}
                       onChange={setTabsPhotoLayout}
-                      columnsClass="sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6"
+                      dropdownGridClass="grid-cols-1 sm:grid-cols-2 lg:grid-cols-4"
                       extraControls={
                         <>
-                          <label className="text-[11px] font-bold text-slate-600">
-                            Tab Button Style
-                            <select value={tabsStyle} onChange={e => setTabsStyle(e.target.value)} className="ml-2 rounded-lg border border-slate-200 bg-white px-2 py-1 text-xs font-semibold">
+                          <label className="block min-w-0">
+                            <span className="mb-1 block text-[11.5px] font-semibold text-slate-700">Tab Button Style</span>
+                            <select value={tabsStyle} onChange={e => setTabsStyle(e.target.value)} className="h-9 w-full rounded-lg border border-slate-200/90 bg-white px-2.5 text-xs font-semibold text-slate-800 outline-none focus:border-slate-900">
                               <option value="glass-pills">Modern pills</option>
                               <option value="modern-underline">Minimal underline</option>
                               <option value="segmented">Segmented</option>
                               <option value="neon-glow">Neon glow (Dark Pill)</option>
                             </select>
                           </label>
-                          <label className="text-[11px] font-bold text-slate-600">
-                            Card Frame
-                            <select value={tabsCardFrame} onChange={e => setTabsCardFrame(e.target.value)} className="ml-2 rounded-lg border border-slate-200 bg-white px-2 py-1 text-xs font-semibold">
+                          <label className="block min-w-0">
+                            <span className="mb-1 block text-[11.5px] font-semibold text-slate-700">Card Frame</span>
+                            <select value={tabsCardFrame} onChange={e => setTabsCardFrame(e.target.value)} className="h-9 w-full rounded-lg border border-slate-200/90 bg-white px-2.5 text-xs font-semibold text-slate-800 outline-none focus:border-slate-900">
                               <option value="clean">Clean minimal</option>
                               <option value="elevated-3d-shadow">3D elevated shadow</option>
                               <option value="glass-border">Frosted glass mat</option>
                               <option value="polaroid-frame">Polaroid white border</option>
                             </select>
                           </label>
+                          <label className="block min-w-0">
+                            <span className="mb-1 block text-[11.5px] font-semibold text-slate-700">Photos / Row</span>
+                            <select value={tabsColumns} onChange={e => setTabsColumns(Number(e.target.value))} className="h-9 w-full rounded-lg border border-slate-200/90 bg-white px-2.5 text-xs font-semibold text-slate-800 outline-none focus:border-slate-900">
+                              <option value="3">3 cols</option>
+                              <option value="4">4 cols</option>
+                              <option value="5">5 cols</option>
+                              <option value="6">6 cols</option>
+                            </select>
+                          </label>
                         </>
+                      }
+                      secondaryRow={
+                        <MobileLayoutControls compact value={mobileLayout} onChange={setMobileLayout} columnOptions={[2, 3, 4]} rowOptions={[1, 2, 3, 4, 0]} label="Mobile Layout (< 768px)" />
                       }
                     />
                   )}
                   {displayTab === 'grid' && (
                     <ThemePresetPicker
-                      label="Grid & Collage Gallery Theme"
+                      mode="dropdown"
+                      label="Grid & Collage Theme"
                       activeValue={gridLayout}
                       options={GRID_GALLERY_PRESETS}
                       onChange={setGridLayout}
-                      columnsClass="sm:grid-cols-2 lg:grid-cols-4"
+                      dropdownGridClass="grid-cols-1 sm:grid-cols-2 lg:grid-cols-4"
                       extraControls={
                         <>
-                          <label className="text-[11px] font-bold text-slate-600">
-                            Card Frame
-                            <select value={gridCardFrame} onChange={e => setGridCardFrame(e.target.value)} className="ml-2 rounded-lg border border-slate-200 bg-white px-2 py-1 text-xs font-semibold">
+                          <label className="block min-w-0">
+                            <span className="mb-1 block text-[11.5px] font-semibold text-slate-700">Card Frame</span>
+                            <select value={gridCardFrame} onChange={e => setGridCardFrame(e.target.value)} className="h-9 w-full rounded-lg border border-slate-200/90 bg-white px-2.5 text-xs font-semibold text-slate-800 outline-none focus:border-slate-900">
                               <option value="clean">Clean minimal</option>
                               <option value="elevated-3d-shadow">3D elevated shadow</option>
                               <option value="glass-border">Frosted glass mat</option>
                               <option value="polaroid-frame">Polaroid white border</option>
                             </select>
                           </label>
-                          <label className="text-[11px] font-bold text-slate-600">
-                            Image Shape
-                            <select value={gridAspect} onChange={e => setGridAspect(e.target.value)} className="ml-2 rounded-lg border border-slate-200 bg-white px-2 py-1 text-xs font-semibold">
+                          <label className="block min-w-0">
+                            <span className="mb-1 block text-[11.5px] font-semibold text-slate-700">Image Shape</span>
+                            <select value={gridAspect} onChange={e => setGridAspect(e.target.value)} className="h-9 w-full rounded-lg border border-slate-200/90 bg-white px-2.5 text-xs font-semibold text-slate-800 outline-none focus:border-slate-900">
                               <option value="square">Square</option>
                               <option value="landscape">Landscape</option>
                               <option value="portrait">Portrait</option>
                               <option value="wide">Wide</option>
                             </select>
                           </label>
+                          <label className="block min-w-0">
+                            <span className="mb-1 block text-[11.5px] font-semibold text-slate-700">Desktop Columns</span>
+                            <select value={gridColumns} onChange={e => setGridColumns(Number(e.target.value))} className="h-9 w-full rounded-lg border border-slate-200/90 bg-white px-2.5 text-xs font-semibold text-slate-800 outline-none focus:border-slate-900">
+                              <option value="3">3 cols</option>
+                              <option value="4">4 cols</option>
+                              <option value="5">5 cols</option>
+                              <option value="6">6 cols</option>
+                            </select>
+                          </label>
                         </>
+                      }
+                      secondaryRow={
+                        <MobileLayoutControls compact value={mobileLayout} onChange={setMobileLayout} columnOptions={[2, 3, 4]} rowOptions={[1, 2, 3, 4, 0]} label="Mobile Layout (< 768px)" />
                       }
                     />
                   )}
                   {displayTab === 'video_gallery' && (
                     <ThemePresetPicker
-                      label="Video Gallery Showcase Style (Incl. 3D Cinema Stage & Collage)"
+                      mode="dropdown"
+                      label="Video Showcase Theme"
                       activeValue={videoStyle}
                       options={VIDEO_GALLERY_PRESETS}
                       onChange={setVideoStyle}
-                      columnsClass="sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6"
+                      dropdownGridClass="grid-cols-1 sm:grid-cols-2 lg:grid-cols-[minmax(0,1.2fr)_140px_auto]"
+                      extraControls={
+                        <>
+                          <label className="block min-w-0">
+                            <span className="mb-1 block text-[11.5px] font-semibold text-slate-700">Max Items</span>
+                            <input type="number" min="4" max="30" value={displayLimit} onChange={e => setDisplayLimit(Number(e.target.value))} className="h-9 w-full rounded-lg border border-slate-200/90 bg-white px-2.5 text-xs font-semibold text-slate-800 outline-none focus:border-slate-900" />
+                          </label>
+                          <div>
+                            <span className="mb-1 block text-[11.5px] font-semibold text-slate-700">Auto-cycle</span>
+                            <div className="inline-flex h-9 items-center rounded-lg border border-slate-200/90 bg-white p-0.5">
+                              <button type="button" onClick={() => setTabsAutoplay(false)} className={`h-full rounded-md px-2.5 text-[11px] font-bold transition ${!tabsAutoplay ? 'bg-slate-900 text-white' : 'text-slate-600'}`}>Off</button>
+                              <button type="button" onClick={() => setTabsAutoplay(true)} className={`h-full rounded-md px-2.5 text-[11px] font-bold transition ${tabsAutoplay ? 'bg-emerald-600 text-white' : 'text-slate-600'}`}>On</button>
+                            </div>
+                          </div>
+                        </>
+                      }
+                      secondaryRow={
+                        <MobileLayoutControls compact value={mobileLayout} onChange={setMobileLayout} columnOptions={[1, 2]} rowOptions={[1, 2, 3, 4, 0]} label="Mobile Layout (< 768px)" />
+                      }
                     />
                   )}
                   {/* Basic Settings */}

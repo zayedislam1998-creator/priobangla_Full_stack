@@ -14,12 +14,15 @@ import { contentGadgetChangeEvent, contentGadgetService } from '../../services/c
 import { ContentGadgetView } from '../content/ContentGadgetRenderer';
 import { MediaPicker } from '../ui/MediaPicker';
 import { MobileLayoutControls } from './ui/MobileLayoutControls';
+import { CompactThemeDropdown } from './ui/CompactThemeDropdown';
+import { CONTENT_THEME_PRESETS } from './galleryBuilder/ThemePresetPicker';
 
 interface Props {
   notify?: (message: string, type?: 'success' | 'info' | 'error') => void;
 }
 
-const inputClass = 'h-9 w-full min-w-0 rounded-lg border border-slate-200 bg-white px-2.5 text-xs font-bold text-slate-700 outline-none focus:border-orange-400';
+const inputClass = 'h-9 w-full min-w-0 rounded-lg border border-slate-200/90 bg-white px-2.5 text-xs font-semibold text-slate-800 outline-none focus:border-slate-900';
+const labelClass = 'mb-1 block text-[11.5px] font-semibold text-slate-700';
 
 export const ContentGadgetManager: React.FC<Props> = ({ notify }) => {
   const [items, setItems] = useState<ContentGadgetConfig[]>([]);
@@ -228,74 +231,71 @@ export const ContentGadgetManager: React.FC<Props> = ({ notify }) => {
         </div>
       </header>
 
-      <section className="space-y-3 rounded-xl border border-slate-200 bg-white p-3.5 shadow-sm">
-        <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-5">
-          <label className="block text-[10px] font-black uppercase text-slate-500 sm:col-span-2">
-            Gadget Name
-            <input value={draft.name} onChange={e => setDraft({ ...draft, name: e.target.value })} className={`mt-1 ${inputClass}`} />
+      <section className="space-y-3 rounded-xl border border-slate-200/90 bg-slate-50/60 p-3 shadow-xs">
+        <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-5 lg:items-end">
+          <label className="block sm:col-span-2">
+            <span className={labelClass}>Gadget Name</span>
+            <input value={draft.name} onChange={e => setDraft({ ...draft, name: e.target.value })} className={inputClass} />
           </label>
-          <label className="block text-[10px] font-black uppercase text-slate-500">
-            Theme
-            <select value={draft.theme} onChange={e => setDraft({ ...draft, theme: e.target.value as ContentGadgetTheme })} className={`mt-1 ${inputClass}`}>
-              <option value="white">White</option>
-              <option value="light">Soft Light</option>
-              <option value="dark">Dark Slate</option>
-              <option value="brand">Brand Gradient</option>
-            </select>
-          </label>
-          <label className="block text-[10px] font-black uppercase text-slate-500">
-            Alignment
-            <select value={draft.align} onChange={e => setDraft({ ...draft, align: e.target.value as ContentGadgetAlign })} className={`mt-1 ${inputClass}`}>
+          <CompactThemeDropdown
+            label="Theme"
+            value={draft.theme}
+            options={CONTENT_THEME_PRESETS}
+            onChange={next => setDraft({ ...draft, theme: next as ContentGadgetTheme })}
+          />
+          <label className="block">
+            <span className={labelClass}>Alignment</span>
+            <select value={draft.align} onChange={e => setDraft({ ...draft, align: e.target.value as ContentGadgetAlign })} className={inputClass}>
               <option value="center">Center</option>
               <option value="left">Left</option>
             </select>
           </label>
-          <label className="block text-[10px] font-black uppercase text-slate-500">
-            Status
-            <select value={draft.status} onChange={e => setDraft({ ...draft, status: e.target.value as ContentGadgetConfig['status'] })} className={`mt-1 ${inputClass}`}>
+          <label className="block">
+            <span className={labelClass}>Status</span>
+            <select value={draft.status} onChange={e => setDraft({ ...draft, status: e.target.value as ContentGadgetConfig['status'] })} className={inputClass}>
               <option value="active">Active (Published)</option>
               <option value="inactive">Inactive (Draft)</option>
             </select>
           </label>
         </div>
 
-        <div className="grid gap-2 sm:grid-cols-2">
-          <label className="block text-[10px] font-black uppercase text-slate-500">
-            Eyebrow Badge (Optional)
-            <input value={draft.eyebrow} onChange={e => setDraft({ ...draft, eyebrow: e.target.value })} placeholder="e.g. About Prio Bangla" className={`mt-1 ${inputClass}`} />
+        <div className="grid gap-2.5 sm:grid-cols-2">
+          <label className="block">
+            <span className={labelClass}>Eyebrow Badge (Optional)</span>
+            <input value={draft.eyebrow} onChange={e => setDraft({ ...draft, eyebrow: e.target.value })} placeholder="e.g. About Prio Bangla" className={inputClass} />
           </label>
-          <label className="block text-[10px] font-black uppercase text-slate-500">
-            Main Heading
-            <input value={draft.title} onChange={e => setDraft({ ...draft, title: e.target.value })} placeholder="Section or Banner title" className={`mt-1 ${inputClass}`} />
+          <label className="block">
+            <span className={labelClass}>Main Heading</span>
+            <input value={draft.title} onChange={e => setDraft({ ...draft, title: e.target.value })} placeholder="Section or Banner title" className={inputClass} />
           </label>
         </div>
 
-        <label className="block text-[10px] font-black uppercase text-slate-500">
-          Subtitle
-          <input value={draft.subtitle} onChange={e => setDraft({ ...draft, subtitle: e.target.value })} placeholder="Short lead sentence" className={`mt-1 ${inputClass}`} />
+        <label className="block">
+          <span className={labelClass}>Subtitle</span>
+          <input value={draft.subtitle} onChange={e => setDraft({ ...draft, subtitle: e.target.value })} placeholder="Short lead sentence" className={inputClass} />
         </label>
 
         {draft.kind === 'text-section' && (
-          <label className="block text-[10px] font-black uppercase text-slate-500">
-            Body Copy (Separate paragraphs with blank lines)
-            <textarea rows={4} value={draft.body} onChange={e => setDraft({ ...draft, body: e.target.value })} className="mt-1 w-full rounded-lg border border-slate-200 bg-white p-2.5 text-xs font-medium text-slate-700 outline-none focus:border-orange-400" />
+          <label className="block">
+            <span className={labelClass}>Body Copy (Separate paragraphs with blank lines)</span>
+            <textarea rows={4} value={draft.body} onChange={e => setDraft({ ...draft, body: e.target.value })} className="w-full rounded-lg border border-slate-200/90 bg-white p-2.5 text-xs font-medium text-slate-800 outline-none focus:border-slate-900" />
           </label>
         )}
 
-        <div className="grid gap-2 sm:grid-cols-3">
-          <label className="block text-[10px] font-black uppercase text-slate-500">
-            CTA Button Label
-            <input value={draft.ctaLabel} onChange={e => setDraft({ ...draft, ctaLabel: e.target.value })} placeholder="Optional button text" className={`mt-1 ${inputClass}`} />
+        <div className="grid gap-2.5 sm:grid-cols-3">
+          <label className="block">
+            <span className={labelClass}>CTA Button Label</span>
+            <input value={draft.ctaLabel} onChange={e => setDraft({ ...draft, ctaLabel: e.target.value })} placeholder="Optional button text" className={inputClass} />
           </label>
-          <label className="block text-[10px] font-black uppercase text-slate-500">
-            CTA Destination Link
-            <input value={draft.ctaLink} onChange={e => setDraft({ ...draft, ctaLink: e.target.value })} placeholder="/contact or https://…" className={`mt-1 ${inputClass}`} />
+          <label className="block">
+            <span className={labelClass}>CTA Destination Link</span>
+            <input value={draft.ctaLink} onChange={e => setDraft({ ...draft, ctaLink: e.target.value })} placeholder="/contact or https://…" className={inputClass} />
           </label>
-          <label className="block text-[10px] font-black uppercase text-slate-500">
-            Background Image URL
-            <div className="mt-1 flex gap-1">
+          <label className="block">
+            <span className={labelClass}>Background Image URL</span>
+            <div className="flex gap-1.5">
               <input value={draft.bgImageUrl} onChange={e => setDraft({ ...draft, bgImageUrl: e.target.value })} placeholder="/images/…" className={inputClass} />
-              <button type="button" onClick={() => setPickerOpen(true)} className="grid h-9 w-9 shrink-0 place-items-center rounded-lg border border-slate-200 hover:bg-orange-50" aria-label="Pick image">
+              <button type="button" onClick={() => setPickerOpen(true)} className="grid h-9 w-9 shrink-0 place-items-center rounded-lg border border-slate-200 bg-white hover:bg-slate-100" aria-label="Pick image">
                 <ImageIcon size={14} />
               </button>
             </div>
@@ -303,10 +303,10 @@ export const ContentGadgetManager: React.FC<Props> = ({ notify }) => {
         </div>
 
         {draft.kind === 'text-section' && (
-          <div className="grid gap-3 border-t border-slate-100 pt-3 md:grid-cols-[180px_1fr]">
-            <label className="block text-[10px] font-black uppercase text-slate-500">
-              PC Card Columns
-              <select value={draft.columns} onChange={e => setDraft({ ...draft, columns: Number(e.target.value) as ContentGadgetColumns })} className={`mt-1 ${inputClass}`}>
+          <div className="grid gap-2.5 border-t border-slate-200/75 pt-2.5 md:grid-cols-[180px_1fr] md:items-end">
+            <label className="block">
+              <span className={labelClass}>PC Card Columns</span>
+              <select value={draft.columns} onChange={e => setDraft({ ...draft, columns: Number(e.target.value) as ContentGadgetColumns })} className={inputClass}>
                 <option value="1">1 Column</option>
                 <option value="2">2 Columns</option>
                 <option value="3">3 Columns</option>

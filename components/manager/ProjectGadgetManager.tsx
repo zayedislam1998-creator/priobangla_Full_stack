@@ -16,6 +16,8 @@ import {
   type ProjectGadgetSourceMode,
 } from '../../domain/projectGadgets';
 import { formatMobileLayoutBadge, normalizeMobileLayout } from '../../domain/mobileLayout';
+import { CompactThemeDropdown } from './ui/CompactThemeDropdown';
+import { PROJECT_STYLE_PRESETS } from './galleryBuilder/ThemePresetPicker';
 import { MobileLayoutControls } from './ui/MobileLayoutControls';
 import type { ProjectRecord } from '../../domain/projects';
 import { projectGadgetService } from '../../services/projectGadgetService';
@@ -368,125 +370,43 @@ export const ProjectGadgetManager: React.FC<Props> = ({ notify }) => {
         <select aria-label="Status" value={draft.status} onChange={event => setDraft({ ...draft, status: event.target.value as ProjectGadgetConfig['status'] })} className={input}><option value="active">Active</option><option value="inactive">Inactive</option></select>
       </div>
 
-      {/* Design Style & Gallery Motion */}
-      <div className="space-y-3 border-t border-slate-100 pt-3">
-        <div className="space-y-1.5">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <span className="block text-[10px] font-black uppercase tracking-wider text-slate-500">
-              Card Design Style (3 Distinct Layouts — Live Sync)
-            </span>
-            <span className="rounded-full bg-orange-50 px-2 py-0.5 text-[10px] font-black text-orange-700">
-              Active: {styleLabel[designStyle]}
-            </span>
-          </div>
-          <div className="grid gap-2.5 sm:grid-cols-3">
-            {[
-              {
-                id: 'overlap-gallery' as const,
-                label: 'Overlap Gallery Cards',
-                badge: 'Wide / Classic',
-                sub: 'Polished white overlap sheet, soft gallery blur, glossy pink pill button.',
-                preview: (
-                  <div className="mb-2 flex h-14 flex-col overflow-hidden rounded-lg border border-slate-200 bg-slate-100">
-                    <div className="h-7 bg-gradient-to-r from-slate-200 via-orange-100 to-slate-200" />
-                    <div className="-mt-1.5 flex flex-1 flex-col items-center justify-center rounded-t-lg bg-white px-2">
-                      <span className="h-1 w-10 rounded-full bg-slate-300" />
-                      <span className="mt-1.5 h-2.5 w-14 rounded-full bg-gradient-to-r from-[#FF007A] to-[#FF1F8B]" />
-                    </div>
-                  </div>
-                ),
-              },
-              {
-                id: 'flyer-poster-3d' as const,
-                label: '3D Flyer & Poster Stage',
-                badge: 'Best for Flyers',
-                sub: 'Uniform 3:4 full-poster zero-crop box, 3D offset back-plate, dark split CTA + zoom.',
-                preview: (
-                  <div className="relative mb-2 h-14 pr-1 pb-1">
-                    <div className="absolute inset-x-1.5 bottom-0 top-1.5 rounded-lg bg-orange-200/80" />
-                    <div className="relative flex h-full flex-col justify-between overflow-hidden rounded-lg border border-slate-200 bg-white p-1.5 shadow-sm">
-                      <div className="mx-auto h-6 w-6 rounded bg-gradient-to-b from-orange-100 to-slate-200 ring-1 ring-slate-200" />
-                      <div className="flex items-center justify-between rounded bg-slate-950 px-1.5 py-0.5">
-                        <span className="h-1 w-8 rounded-full bg-white/80" />
-                        <span className="h-2 w-2 rounded-sm bg-orange-500" />
-                      </div>
-                    </div>
-                  </div>
-                ),
-              },
-              {
-                id: 'editorial-spotlight' as const,
-                label: '3D Glass Editorial Deck',
-                badge: 'Dark Luxury',
-                sub: 'Sculpted dark-glass card, luminous accent rim, clickable dots & morphing CTA.',
-                preview: (
-                  <div className="mb-2 flex h-14 flex-col justify-between overflow-hidden rounded-bl-md rounded-br-xl rounded-tl-xl rounded-tr-md border border-slate-800 bg-gradient-to-b from-slate-900 to-slate-950 p-1.5">
-                    <div className="flex items-center justify-between">
-                      <span className="rounded bg-orange-500 px-1 text-[7px] font-black text-white">01</span>
-                      <div className="h-5 w-12 rounded bg-slate-800 ring-1 ring-white/15" />
-                    </div>
-                    <div className="flex items-center justify-between rounded-full border border-white/20 bg-white/10 px-1.5 py-0.5">
-                      <span className="h-1 w-9 rounded-full bg-white/80" />
-                      <span className="h-1.5 w-1.5 rounded-full bg-orange-400" />
-                    </div>
-                  </div>
-                ),
-              },
-            ].map(preset => {
-              const active = designStyle === preset.id;
-              return (
-                <button
-                  key={preset.id}
-                  type="button"
-                  aria-pressed={active}
-                  onClick={() => setDraft({ ...draft, designStyle: preset.id })}
-                  className={`flex flex-col rounded-xl border p-2.5 text-left transition ${active ? 'border-orange-500 bg-orange-50/60 ring-2 ring-orange-200 shadow-sm' : 'border-slate-200 bg-white hover:border-orange-300 hover:bg-slate-50/60'}`}
-                >
-                  {preset.preview}
-                  <div className="flex items-center justify-between gap-1">
-                    <span className="text-xs font-black text-slate-900">{preset.label}</span>
-                    <span className={`shrink-0 rounded px-1.5 py-0.5 text-[9px] font-black ${active ? 'bg-orange-600 text-white' : 'bg-slate-100 text-slate-500'}`}>
-                      {active ? 'Active' : preset.badge}
-                    </span>
-                  </div>
-                  <p className="mt-0.5 text-[10px] leading-snug text-slate-500">{preset.sub}</p>
-                </button>
-              );
-            })}
+      {/* Compact Top Settings + Dropdown Design Selector */}
+      <div className="grid grid-cols-1 gap-2.5 border-t border-slate-100 pt-2.5 sm:grid-cols-2 lg:grid-cols-5 lg:items-end">
+        <CompactThemeDropdown
+          label="Card Design Style"
+          value={designStyle}
+          options={PROJECT_STYLE_PRESETS}
+          onChange={next => setDraft({ ...draft, designStyle: next as ProjectGadgetDesignStyle })}
+        />
+        <label className="block min-w-0">
+          <span className="mb-1 block text-[11.5px] font-semibold text-slate-700">Photo / Flyer Frame</span>
+          <select
+            aria-label="Photo framing"
+            value={photoFraming}
+            onChange={event => setDraft({ ...draft, photoFraming: event.target.value as ProjectGadgetPhotoFraming })}
+            className={input}
+          >
+            <option value="auto">Auto (Best for Design)</option>
+            <option value="wide">Wide Photo (16:10)</option>
+            <option value="balanced">Balanced (4:3)</option>
+            <option value="poster">Flyer / Poster (3:4 Full)</option>
+          </select>
+        </label>
+        <div>
+          <span className="mb-1 block text-[11.5px] font-semibold text-slate-700">Gallery Auto-Slide</span>
+          <div className="grid h-9 grid-cols-2 rounded-lg border border-slate-200/90 bg-slate-50 p-0.5">
+            <button type="button" onClick={() => setDraft({ ...draft, galleryAutoplay: false })} className={`rounded-md text-xs font-bold transition ${draft.galleryAutoplay === false ? 'bg-slate-900 text-white' : 'text-slate-600'}`}>Off</button>
+            <button type="button" onClick={() => setDraft({ ...draft, galleryAutoplay: true })} className={`rounded-md text-xs font-bold transition ${draft.galleryAutoplay !== false ? 'bg-emerald-600 text-white' : 'text-slate-600'}`}>On</button>
           </div>
         </div>
-
-        <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-          <label className="block text-[10px] font-black uppercase tracking-wider text-slate-500">
-            Photo / Flyer Frame
-            <select
-              aria-label="Photo framing"
-              value={photoFraming}
-              onChange={event => setDraft({ ...draft, photoFraming: event.target.value as ProjectGadgetPhotoFraming })}
-              className={`mt-1 ${input}`}
-            >
-              <option value="auto">Auto (Best for Design)</option>
-              <option value="wide">Wide Photo (16:10)</option>
-              <option value="balanced">Balanced (4:3)</option>
-              <option value="poster">Flyer / Poster (3:4 Full)</option>
-            </select>
-          </label>
-          <div className="text-[10px] font-black uppercase tracking-wider text-slate-500">
-            Gallery Auto-Slide
-            <div className="mt-1 grid grid-cols-2 rounded-lg border border-slate-200 bg-slate-50 p-0.5">
-              <button type="button" onClick={() => setDraft({ ...draft, galleryAutoplay: false })} className={`rounded py-1.5 text-[10px] font-black ${draft.galleryAutoplay === false ? 'bg-slate-800 text-white' : 'text-slate-500'}`}>Off</button>
-              <button type="button" onClick={() => setDraft({ ...draft, galleryAutoplay: true })} className={`rounded py-1.5 text-[10px] font-black ${draft.galleryAutoplay !== false ? 'bg-emerald-600 text-white' : 'text-slate-500'}`}>On</button>
-            </div>
-          </div>
-          <label className="block text-[10px] font-black uppercase tracking-wider text-slate-500">
-            Slide Speed (ms)
-            <input type="number" min="1500" step="500" value={draft.galleryIntervalMs ?? 3500} onChange={event => setDraft({ ...draft, galleryIntervalMs: Number(event.target.value) })} className={`mt-1 ${input}`} />
-          </label>
-          <label className="block text-[10px] font-black uppercase tracking-wider text-slate-500">
-            Max Items
-            <input type="number" min="1" max="24" value={draft.maxItems ?? draft.columns} onChange={event => setDraft({ ...draft, maxItems: Number(event.target.value) })} className={`mt-1 ${input}`} />
-          </label>
-        </div>
+        <label className="block min-w-0">
+          <span className="mb-1 block text-[11.5px] font-semibold text-slate-700">Slide Speed (ms)</span>
+          <input type="number" min="1500" step="500" value={draft.galleryIntervalMs ?? 3500} onChange={event => setDraft({ ...draft, galleryIntervalMs: Number(event.target.value) })} className={input} />
+        </label>
+        <label className="block min-w-0">
+          <span className="mb-1 block text-[11.5px] font-semibold text-slate-700">Max Items</span>
+          <input type="number" min="1" max="24" value={draft.maxItems ?? draft.columns} onChange={event => setDraft({ ...draft, maxItems: Number(event.target.value) })} className={input} />
+        </label>
       </div>
 
       {/* Dedicated Mobile Layout Controls */}

@@ -64,54 +64,71 @@ export const CompactThemeDropdown: React.FC<CompactThemeDropdownProps> = ({
       </button>
 
       {open && (
-        <div
-          role="listbox"
-          aria-label={label}
-          className="absolute left-0 top-[calc(100%+6px)] z-40 w-[300px] sm:w-[360px] max-w-[92vw] rounded-xl border border-slate-200 bg-white p-2 shadow-[0_20px_48px_-14px_rgba(15,23,42,0.28)]"
-        >
-          <div className="max-h-72 space-y-1 overflow-y-auto pr-0.5">
-            {options.map(option => {
-              const selected = option.id === value;
-              return (
-                <button
-                  key={option.id}
-                  type="button"
-                  role="option"
-                  aria-selected={selected}
-                  onClick={() => {
-                    onChange(option.id);
-                    setOpen(false);
-                  }}
-                  className={`flex w-full items-center gap-2.5 rounded-lg border p-2 text-left transition ${
-                    selected
-                      ? 'border-slate-900 bg-slate-900 text-white'
-                      : 'border-transparent bg-slate-50/70 text-slate-800 hover:border-slate-200 hover:bg-slate-100/80'
-                  }`}
-                >
-                  <div className="w-12 shrink-0 overflow-hidden rounded-md bg-white/95 [&>*]:!h-8">{option.preview}</div>
-                  <div className="min-w-0 flex-1">
-                    <div className="flex items-center gap-1.5">
-                      <span className="truncate text-xs font-bold">{option.title}</span>
-                      {option.badge && (
-                        <span
-                          className={`rounded px-1.5 py-0.5 text-[9px] font-semibold ${
-                            selected ? 'bg-white/20 text-white' : 'bg-slate-200/80 text-slate-600'
-                          }`}
-                        >
-                          {option.badge}
-                        </span>
-                      )}
+        <>
+          <div
+            aria-hidden="true"
+            onClick={() => setOpen(false)}
+            className="fixed inset-0 z-40 bg-slate-950/25 backdrop-blur-[1px] sm:hidden"
+          />
+          <div
+            role="listbox"
+            aria-label={label}
+            className="fixed inset-x-3 bottom-3 z-50 rounded-2xl border border-slate-200 bg-white p-2.5 shadow-[0_24px_60px_-12px_rgba(15,23,42,0.35)] sm:inset-x-auto sm:bottom-auto sm:absolute sm:left-0 sm:top-[calc(100%+6px)] sm:w-[360px] sm:rounded-xl sm:p-2"
+          >
+            <div className="mb-1.5 flex items-center justify-between border-b border-slate-100 px-1 pb-1.5 sm:hidden">
+              <span className="text-xs font-bold text-slate-800">{label}</span>
+              <button
+                type="button"
+                onClick={() => setOpen(false)}
+                className="rounded-md bg-slate-100 px-2 py-0.5 text-[11px] font-semibold text-slate-600"
+              >
+                Done
+              </button>
+            </div>
+            <div className="max-h-[60vh] space-y-1 overflow-y-auto pr-0.5 sm:max-h-72">
+              {options.map(option => {
+                const selected = option.id === value;
+                return (
+                  <button
+                    key={option.id}
+                    type="button"
+                    role="option"
+                    aria-selected={selected}
+                    onClick={() => {
+                      onChange(option.id);
+                      setOpen(false);
+                    }}
+                    className={`flex min-h-[44px] w-full items-center gap-2.5 rounded-lg border p-2 text-left transition ${
+                      selected
+                        ? 'border-slate-900 bg-slate-900 text-white'
+                        : 'border-transparent bg-slate-50/70 text-slate-800 hover:border-slate-200 hover:bg-slate-100/80'
+                    }`}
+                  >
+                    <div className="w-12 shrink-0 overflow-hidden rounded-md bg-white/95 [&>*]:!h-8">{option.preview}</div>
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center gap-1.5">
+                        <span className="truncate text-xs font-bold">{option.title}</span>
+                        {option.badge && (
+                          <span
+                            className={`rounded px-1.5 py-0.5 text-[9px] font-semibold ${
+                              selected ? 'bg-white/20 text-white' : 'bg-slate-200/80 text-slate-600'
+                            }`}
+                          >
+                            {option.badge}
+                          </span>
+                        )}
+                      </div>
+                      <p className={`mt-0.5 line-clamp-1 text-[10.5px] ${selected ? 'text-slate-300' : 'text-slate-500'}`}>
+                        {option.desc}
+                      </p>
                     </div>
-                    <p className={`mt-0.5 line-clamp-1 text-[10.5px] ${selected ? 'text-slate-300' : 'text-slate-500'}`}>
-                      {option.desc}
-                    </p>
-                  </div>
-                  {selected && <Check size={14} className="shrink-0 text-white" />}
-                </button>
-              );
-            })}
+                    {selected && <Check size={14} className="shrink-0 text-white" />}
+                  </button>
+                );
+              })}
+            </div>
           </div>
-        </div>
+        </>
       )}
     </div>
   );

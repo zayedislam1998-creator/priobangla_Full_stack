@@ -23,23 +23,23 @@ export const MobileLayoutControls: React.FC<MobileLayoutControlsProps> = ({
   label = 'Mobile App Layout (< 768px)',
 }) => {
   const selectClass = compact
-    ? 'h-8 w-full rounded-md border border-slate-200 bg-white px-2 text-[11px] font-bold text-slate-700 outline-none focus:border-orange-400'
-    : 'h-9 w-full rounded-lg border border-slate-200 bg-white px-2.5 text-xs font-bold text-slate-700 outline-none focus:border-orange-400';
+    ? 'h-9 w-full min-w-0 rounded-lg border border-slate-200/90 bg-white px-2 text-xs font-semibold text-slate-800 outline-none focus:border-slate-900'
+    : 'h-9 w-full min-w-0 rounded-lg border border-slate-200/90 bg-white px-2.5 text-xs font-semibold text-slate-800 outline-none focus:border-slate-900';
 
   return (
-    <div className={`rounded-xl border border-orange-200/70 bg-orange-50/40 ${compact ? 'space-y-2 p-2.5' : 'space-y-2 p-3'}`}>
+    <div className={`rounded-xl border border-slate-200/90 bg-slate-50/80 ${compact ? 'space-y-2 p-2.5' : 'space-y-2 p-3'}`}>
       <div className="flex items-center justify-between gap-2">
-        <span className="inline-flex items-center gap-1.5 text-[10px] font-black uppercase tracking-wider text-orange-700">
-          <Smartphone size={12} />
+        <span className="inline-flex items-center gap-1.5 text-[11.5px] font-semibold text-slate-800">
+          <Smartphone size={13} className="text-slate-600" />
           {label}
         </span>
-        <span className="rounded bg-white px-1.5 py-0.5 text-[9px] font-bold text-slate-500 ring-1 ring-slate-200">
+        <span className="rounded-md bg-emerald-50 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-700 ring-1 ring-emerald-200/70">
           Live Sync
         </span>
       </div>
 
       <div className="grid grid-cols-3 gap-2">
-        <label className="block text-[10px] font-bold text-slate-600">
+        <label className="block min-w-0 text-[11px] font-semibold text-slate-600">
           View Mode
           <select
             aria-label="Mobile view mode"
@@ -52,7 +52,7 @@ export const MobileLayoutControls: React.FC<MobileLayoutControlsProps> = ({
           </select>
         </label>
 
-        <label className="block text-[10px] font-bold text-slate-600">
+        <label className="block min-w-0 text-[11px] font-semibold text-slate-600">
           Per Row
           <select
             aria-label="Mobile columns per row"
@@ -68,7 +68,7 @@ export const MobileLayoutControls: React.FC<MobileLayoutControlsProps> = ({
           </select>
         </label>
 
-        <label className="block text-[10px] font-bold text-slate-600">
+        <label className="block min-w-0 text-[11px] font-semibold text-slate-600">
           {value.mode === 'slider' ? 'Items' : 'Rows'}
           <select
             aria-label="Mobile rows"

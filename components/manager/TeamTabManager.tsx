@@ -4,6 +4,8 @@ import type { TeamMember, TeamTab, TeamTabGroup } from '../../types';
 import { contentService, DEFAULT_TEAM_MOBILE_LAYOUT, normalizeTeamTabsAutoplaySpeed } from '../../services/contentService';
 import { formatGadgetInstanceCode } from '../../services/homeGadgetCatalog';
 import type { MobileLayoutConfig } from '../../domain/mobileLayout';
+import { CompactThemeDropdown } from './ui/CompactThemeDropdown';
+import { TEAM_CARD_PRESETS } from './galleryBuilder/ThemePresetPicker';
 import { MobileLayoutControls } from './ui/MobileLayoutControls';
 
 interface Props {
@@ -249,118 +251,109 @@ export const TeamTabManager: React.FC<Props> = ({ teams, categories, notify, onB
     setDraggedMemberId(null);
   };
 
+  const moveMemberInTab = (groupId: string, tabId: string, memberId: string, dir: -1 | 1) => {
+    saveGroups(groups.map(g => {
+      if (g.id !== groupId) return g;
+      return {
+        ...g,
+        tabs: g.tabs.map(t => {
+          if (t.id !== tabId) return t;
+          const idx = t.memberIds.indexOf(memberId);
+          const target = idx + dir;
+          if (idx < 0 || target < 0 || target >= t.memberIds.length) return t;
+          const next = [...t.memberIds];
+          [next[idx], next[target]] = [next[target], next[idx]];
+          return { ...t, memberIds: next };
+        }),
+      };
+    }));
+  };
+
   return (
-    <div className="space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-3">
+    <div className="space-y-4">
+      <div className="flex flex-wrap items-center justify-between gap-2.5 border-b border-slate-100 pb-2.5">
         <div>
-          <h2 className="text-xl font-black">TEAM-TABS · Team Tabs & Layout</h2>
-          <p className="text-sm text-slate-500">Configure global layout, tab groups, assign members, and drag-and-drop to reorder.</p>
+          <h2 className="flex items-center gap-2 text-lg font-bold text-slate-900">
+            Team Tabs &amp; Layout
+            <span className="rounded bg-slate-900 px-2 py-0.5 text-[10px] font-bold text-white">TEAM-TABS</span>
+          </h2>
+          <p className="text-xs text-slate-500">Configure layout, tab groups, members, and mobile swipe/grid settings.</p>
         </div>
-        <div className="flex gap-2">
-          <button onClick={onBack} className="rounded-xl border px-4 py-2 text-sm font-bold text-slate-600 hover:bg-slate-50">Back to Grid</button>
-        </div>
+        <button onClick={onBack} className="h-9 rounded-lg border border-slate-200 bg-white px-3.5 text-xs font-semibold text-slate-700 hover:bg-slate-50">
+          Back to Grid
+        </button>
       </div>
-      
-      {/* Configuration Cards */}
-      <div className="grid gap-4 md:grid-cols-2">
-        {/* Card Layout Design */}
-        <div className="flex flex-col justify-center gap-4 bg-slate-50 p-5 rounded-2xl border border-slate-200/80">
-          <div className="flex items-center gap-2 text-sm font-bold text-slate-700">
-            <LayoutGrid size={18} className="text-orange-600" />
-            Select Card Layout Design:
-          </div>
-          <div className="flex flex-wrap gap-2">
-            <button 
-              onClick={async () => {
-                await contentService.updateTeamCardDesign('design1');
-                setTeamCardDesign('design1');
-                notify('Card design set to Classic.');
-              }} 
-              className={`px-4 py-2 rounded-lg text-xs font-black uppercase tracking-wider transition-all duration-200 ${teamCardDesign === 'design1' ? 'bg-orange-600 text-white shadow-md' : 'bg-white border border-slate-200 text-slate-500 hover:bg-slate-50'}`}
-            >
-              Design 1 (Classic)
-            </button>
-            <button 
-              onClick={async () => {
-                await contentService.updateTeamCardDesign('design2');
-                setTeamCardDesign('design2');
-                notify('Card design set to Modern Premium.');
-              }} 
-              className={`px-4 py-2 rounded-lg text-xs font-black uppercase tracking-wider transition-all duration-200 ${teamCardDesign === 'design2' ? 'bg-orange-600 text-white shadow-md' : 'bg-white border border-slate-200 text-slate-500 hover:bg-slate-50'}`}
-            >
-              Design 2 (Modern Premium)
-            </button>
-          </div>
-        </div>
 
-        {/* Grid Columns Setting */}
-        <div className="flex flex-col justify-center gap-4 bg-slate-50 p-5 rounded-2xl border border-slate-200/80">
-          <div className="flex items-center gap-2 text-sm font-bold text-slate-700">
-            <LayoutGrid size={18} className="text-orange-600" />
-            Desktop Grid Columns:
-          </div>
-          <div className="flex flex-wrap gap-2">
-            {[3, 4, 5].map(col => (
-              <button 
-                key={col}
-                onClick={async () => {
-                  await contentService.updateTeamGridColumns(col);
-                  setTeamGridColumns(col);
-                  notify(`Grid set to ${col} columns.`);
-                }} 
-                className={`px-4 py-2 rounded-lg text-xs font-black uppercase tracking-wider transition-all duration-200 ${teamGridColumns === col ? 'bg-orange-600 text-white shadow-md' : 'bg-white border border-slate-200 text-slate-500 hover:bg-slate-50'}`}
-              >
-                {col} Columns
-              </button>
-            ))}
-          </div>
-        </div>
-
-        {/* Dedicated Mobile Layout Controls */}
-        <div className="md:col-span-2">
-          <MobileLayoutControls
-            value={teamMobileLayout}
+      {/* Compact Configuration Bar */}
+      <section className="space-y-2.5 rounded-xl border border-slate-200/90 bg-slate-50/60 p-3">
+        <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-[minmax(0,1.2fr)_160px_auto_110px] lg:items-end">
+          <CompactThemeDropdown
+            label="Card Layout Design"
+            value={teamCardDesign}
+            options={TEAM_CARD_PRESETS}
             onChange={async (next) => {
-              setTeamMobileLayout(next);
-              await contentService.updateTeamMobileLayout(next);
-              notify('Mobile team layout updated live.');
+              const mode = next === 'design2' ? 'design2' : 'design1';
+              await contentService.updateTeamCardDesign(mode);
+              setTeamCardDesign(mode);
+              notify(mode === 'design2' ? 'Card design set to Modern Premium.' : 'Card design set to Classic.');
             }}
-            columnOptions={[1, 2]}
-            rowOptions={[1, 2, 3, 4, 0]}
-            label="Mobile Team Layout (< 768px)"
           />
+          <label className="block min-w-0">
+            <span className="mb-1 block text-[11.5px] font-semibold text-slate-700">Desktop Columns</span>
+            <select
+              value={teamGridColumns}
+              onChange={async (e) => {
+                const col = Number(e.target.value);
+                await contentService.updateTeamGridColumns(col);
+                setTeamGridColumns(col);
+                notify(`Grid set to ${col} columns.`);
+              }}
+              className="h-9 w-full rounded-lg border border-slate-200/90 bg-white px-2.5 text-xs font-semibold text-slate-800 outline-none focus:border-slate-900"
+            >
+              <option value="3">3 Columns</option>
+              <option value="4">4 Columns</option>
+              <option value="5">5 Columns</option>
+            </select>
+          </label>
+          <div>
+            <span className="mb-1 block text-[11.5px] font-semibold text-slate-700">Enable automatic team-tab movement (off by default)</span>
+            <div role="group" aria-label="Team-tab automatic movement" className="inline-grid h-9 grid-cols-2 rounded-lg border border-slate-200/90 bg-white p-0.5">
+              <button type="button" aria-pressed={!autoplayConfig.autoplay} onClick={() => { void saveAutoplay(false, autoplayConfig.speed); }} className={`rounded-md px-3 text-[11px] font-bold transition ${!autoplayConfig.autoplay ? 'bg-slate-900 text-white' : 'text-slate-600 hover:bg-slate-50'}`}>Auto Off</button>
+              <button type="button" aria-pressed={autoplayConfig.autoplay} onClick={() => { void saveAutoplay(true, autoplayConfig.speed); }} className={`rounded-md px-3 text-[11px] font-bold transition ${autoplayConfig.autoplay ? 'bg-emerald-600 text-white' : 'text-slate-600 hover:bg-slate-50'}`}>Auto On</button>
+            </div>
+          </div>
+          <label className="block min-w-0">
+            <span className="mb-1 block text-[11.5px] font-semibold text-slate-700">Speed (sec)</span>
+            <input
+              type="number"
+              min={2}
+              max={30}
+              disabled={!autoplayConfig.autoplay}
+              value={autoplayConfig.speed}
+              onChange={(e) => { void saveAutoplay(autoplayConfig.autoplay, e.target.value); }}
+              className="h-9 w-full rounded-lg border border-slate-200/90 bg-white px-2.5 text-xs font-semibold text-slate-800 outline-none disabled:opacity-50 focus:border-slate-900"
+            />
+          </label>
         </div>
 
-        {/* Autoplay Config */}
-        <div className="md:col-span-2 flex flex-wrap items-center gap-4 bg-slate-50 p-5 rounded-2xl border border-slate-200/80">
-          <div className="space-y-2">
-            <span className="block text-sm font-bold text-slate-700">Enable automatic team-tab movement (off by default)</span>
-            <div role="group" aria-label="Team-tab automatic movement" className="inline-grid grid-cols-2 rounded-lg border border-slate-200 bg-white p-1">
-              <button type="button" aria-pressed={!autoplayConfig.autoplay} onClick={() => { void saveAutoplay(false, autoplayConfig.speed); }} className={`rounded-md px-4 py-2 text-xs font-black transition ${!autoplayConfig.autoplay ? 'bg-slate-800 text-white' : 'text-slate-500 hover:bg-slate-50'}`}>Auto Off</button>
-              <button type="button" aria-pressed={autoplayConfig.autoplay} onClick={() => { void saveAutoplay(true, autoplayConfig.speed); }} className={`rounded-md px-4 py-2 text-xs font-black transition ${autoplayConfig.autoplay ? 'bg-emerald-600 text-white' : 'text-slate-500 hover:bg-slate-50'}`}>Auto On</button>
-            </div>
-            <p className="text-xs font-normal text-slate-500">Pauses when another section owns the screen, or when a visitor hovers or focuses this section.</p>
-          </div>
-          {autoplayConfig.autoplay && (
-            <div className="flex items-center gap-2 ml-auto">
-              <span className="text-sm font-bold text-slate-700">Speed (seconds):</span>
-              <input 
-                type="number" 
-                min={2} 
-                max={30}
-                value={autoplayConfig.speed} 
-                onChange={(e) => { void saveAutoplay(autoplayConfig.autoplay, e.target.value); }}
-                className="input h-9 w-20 py-1 text-sm" 
-              />
-            </div>
-          )}
-        </div>
-      </div>
+        <MobileLayoutControls
+          compact
+          value={teamMobileLayout}
+          onChange={async (next) => {
+            setTeamMobileLayout(next);
+            await contentService.updateTeamMobileLayout(next);
+            notify('Mobile team layout updated live.');
+          }}
+          columnOptions={[1, 2]}
+          rowOptions={[1, 2, 3, 4, 0]}
+          label="Mobile Team Layout (< 768px)"
+        />
+      </section>
 
       {/* Tab Groups Manager */}
-      <div className="flex items-center justify-between mt-8 border-b pb-4">
-        <h3 className="text-lg font-bold">Tab Groups</h3>
-        <button onClick={() => setIsAddingGroup(true)} className="btn-primary py-1.5 px-3 text-sm"><Plus size={15}/> Add New Group</button>
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-2">
+        <h3 className="text-sm font-bold text-slate-900">Tab Groups ({groups.length})</h3>
+        <button onClick={() => setIsAddingGroup(true)} className="inline-flex h-8 items-center gap-1 rounded-lg bg-slate-900 px-3 text-xs font-semibold text-white hover:bg-slate-800"><Plus size={14}/> Add New Group</button>
       </div>
 
       {isAddingGroup && (
@@ -399,13 +392,13 @@ export const TeamTabManager: React.FC<Props> = ({ teams, categories, notify, onB
           return (
             <div key={group.id} className="rounded-2xl border border-slate-200 bg-white overflow-hidden shadow-sm">
               {/* Group Header */}
-              <div className="flex items-center justify-between bg-slate-50 p-4 border-b border-slate-100">
-                <div className="flex items-center gap-3">
-                  <button onClick={() => toggleGroupExpand(group.id)} className="text-slate-400 hover:text-slate-600 transition-colors">
-                    {isGroupExpanded ? <ChevronUp size={20}/> : <ChevronDown size={20}/>}
+              <div className="flex flex-wrap items-center justify-between gap-2.5 border-b border-slate-100 bg-slate-50 p-3">
+                <div className="flex min-w-0 items-center gap-2">
+                  <button onClick={() => toggleGroupExpand(group.id)} className="grid h-8 w-8 shrink-0 place-items-center rounded-lg text-slate-500 hover:bg-white">
+                    {isGroupExpanded ? <ChevronUp size={18}/> : <ChevronDown size={18}/>}
                   </button>
-                  <h4 className="font-black text-lg text-slate-800 flex items-center gap-2">
-                    <span className="rounded-md bg-slate-900 px-2 py-1 text-[10px] font-black uppercase tracking-wider text-white">
+                  <h4 className="flex flex-wrap items-center gap-2 text-sm font-bold text-slate-900 sm:text-base">
+                    <span className="rounded bg-slate-900 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-white">
                       {group.instanceCode || formatGadgetInstanceCode('TEAM-TABS', groupIndex + 1)}
                     </span>
                     {editingGroupId === group.id ? (
@@ -416,30 +409,28 @@ export const TeamTabManager: React.FC<Props> = ({ teams, categories, notify, onB
                         onChange={e => setEditingGroupName(e.target.value)}
                         onBlur={() => confirmRenameGroup(group.id)}
                         onKeyDown={e => e.key === 'Enter' && confirmRenameGroup(group.id)}
-                        className="input h-8 text-sm"
+                        className="h-8 rounded-lg border border-slate-300 bg-white px-2 text-xs font-semibold"
                       />
                     ) : (
-                      group.name
+                      <span>{group.name}</span>
                     )}
-                    <span className="text-xs font-normal text-slate-500 bg-slate-200 px-2 py-0.5 rounded-full">{group.tabs.length} tabs</span>
+                    <span className="rounded-full bg-slate-200 px-2 py-0.5 text-[11px] font-semibold text-slate-600">{group.tabs.length} tabs</span>
                   </h4>
                 </div>
-                <div className="flex items-center gap-3">
-                  <div className="flex items-center gap-2">
-                    <span className="text-xs font-bold text-slate-500 uppercase">Show On:</span>
-                    <select 
-                      value={group.displayLocation}
-                      onChange={(e) => changeGroupLocation(group.id, e.target.value as 'home' | 'teams' | 'both' | 'none')}
-                      className="input h-9 py-1 px-3 text-sm min-w-[140px] font-bold text-slate-700 bg-white"
-                    >
-                      <option value="none">Don't Show</option>
-                      <option value="both">Both Pages</option>
-                      <option value="home">Home Page Only</option>
-                      <option value="teams">Teams Page Only</option>
-                    </select>
-                  </div>
-                  <button onClick={() => startRenameGroup(group.id, group.name)} className="text-slate-400 hover:text-blue-600" aria-label="Rename Group"><Edit2 size={16}/></button>
-                  <button onClick={() => deleteGroup(group.id)} className="text-slate-400 hover:text-red-600" aria-label="Delete Group"><Trash2 size={16}/></button>
+                <div className="flex flex-wrap items-center gap-2">
+                  <select
+                    aria-label="Group display page"
+                    value={group.displayLocation}
+                    onChange={(e) => changeGroupLocation(group.id, e.target.value as 'home' | 'teams' | 'both' | 'none')}
+                    className="h-8 rounded-lg border border-slate-200 bg-white px-2.5 text-xs font-semibold text-slate-700"
+                  >
+                    <option value="none">Don't Show</option>
+                    <option value="both">Both Pages</option>
+                    <option value="home">Home Page Only</option>
+                    <option value="teams">Teams Page Only</option>
+                  </select>
+                  <button onClick={() => startRenameGroup(group.id, group.name)} className="grid h-8 w-8 place-items-center rounded-lg border border-slate-200 bg-white text-slate-500 hover:text-slate-900" aria-label="Rename Group"><Edit2 size={14}/></button>
+                  <button onClick={() => deleteGroup(group.id)} className="grid h-8 w-8 place-items-center rounded-lg border border-slate-200 bg-white text-rose-500 hover:bg-rose-50" aria-label="Delete Group"><Trash2 size={14}/></button>
                 </div>
               </div>
 
@@ -560,26 +551,34 @@ export const TeamTabManager: React.FC<Props> = ({ teams, categories, notify, onB
                                 
                                 {tabMembers.length > 0 ? (
                                   <div className="flex flex-col gap-2">
-                                    {tabMembers.map(member => (
-                                      <div 
-                                        key={member.id} 
+                                    {tabMembers.map((member, memberIdx) => (
+                                      <div
+                                        key={member.id}
                                         draggable
                                         onDragStart={(e) => handleMemberDragStart(e, group.id, tab.id, member.id)}
                                         onDragOver={handleMemberDragOver}
                                         onDrop={(e) => handleMemberDrop(e, group.id, tab.id, member.id)}
-                                        className="group flex cursor-move items-center justify-between rounded-lg border border-slate-200 bg-white p-2 transition-all hover:border-orange-300 hover:shadow-sm"
+                                        className="group flex cursor-move items-center justify-between gap-2 rounded-lg border border-slate-200 bg-white p-2 transition hover:border-slate-300"
                                       >
-                                        <div className="flex items-center gap-3">
-                                          <div className="text-slate-300 group-hover:text-orange-400"><GripVertical size={16} /></div>
-                                          <img src={member.image || `/images/prio-bangla-logo-cutout.png`} alt="" className="h-8 w-8 rounded-full object-cover bg-slate-100" />
-                                          <div>
-                                            <p className="text-sm font-bold text-slate-800 leading-tight">{member.name}</p>
-                                            <p className="text-[10px] font-bold uppercase text-slate-400">{member.role}</p>
+                                        <div className="flex min-w-0 items-center gap-2.5">
+                                          <div className="hidden text-slate-300 group-hover:text-slate-500 sm:block"><GripVertical size={16} /></div>
+                                          <img src={member.image || `/images/prio-bangla-logo-cutout.png`} alt="" className="h-8 w-8 shrink-0 rounded-full bg-slate-100 object-cover" />
+                                          <div className="min-w-0">
+                                            <p className="truncate text-xs font-bold text-slate-800 sm:text-sm">{member.name}</p>
+                                            <p className="truncate text-[10.5px] font-medium text-slate-500">{member.role}</p>
                                           </div>
                                         </div>
-                                        <button onClick={() => removeMemberFromTab(group.id, tab.id, member.id)} className="grid h-7 w-7 place-items-center rounded-md text-slate-400 hover:bg-red-50 hover:text-red-600 transition-colors">
-                                          <X size={15} />
-                                        </button>
+                                        <div className="flex shrink-0 items-center gap-1">
+                                          <button type="button" disabled={memberIdx === 0} onClick={() => moveMemberInTab(group.id, tab.id, member.id, -1)} className="grid h-7 w-7 place-items-center rounded-md border border-slate-200 text-slate-500 hover:bg-slate-50 disabled:opacity-30" aria-label="Move member up">
+                                            <ChevronUp size={14} />
+                                          </button>
+                                          <button type="button" disabled={memberIdx === tabMembers.length - 1} onClick={() => moveMemberInTab(group.id, tab.id, member.id, 1)} className="grid h-7 w-7 place-items-center rounded-md border border-slate-200 text-slate-500 hover:bg-slate-50 disabled:opacity-30" aria-label="Move member down">
+                                            <ChevronDown size={14} />
+                                          </button>
+                                          <button type="button" onClick={() => removeMemberFromTab(group.id, tab.id, member.id)} className="grid h-7 w-7 place-items-center rounded-md text-rose-500 transition hover:bg-rose-50" aria-label="Remove member">
+                                            <X size={15} />
+                                          </button>
+                                        </div>
                                       </div>
                                     ))}
                                   </div>

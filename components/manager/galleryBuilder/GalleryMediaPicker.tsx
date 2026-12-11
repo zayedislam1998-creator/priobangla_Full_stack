@@ -52,6 +52,7 @@ export function GalleryMediaPicker(p: GalleryMediaPickerProps) {
   } = p;
 
   const isWideCompact = displayTab === 'wide_slider';
+  const showCompactToolbar = displayTab !== 'tabs';
   const [openTray, setOpenTray] = useState<'none' | 'selected' | 'urls' | 'albums'>('none');
   const [urlDraft, setUrlDraft] = useState(() => displayUrls.join('\n'));
 
@@ -68,8 +69,8 @@ export function GalleryMediaPicker(p: GalleryMediaPickerProps) {
 
   return (
                   <div className="space-y-2">
-                    {/* Unified Compact Media Toolbar for Wide Slider */}
-                    {isWideCompact && (
+                    {/* Unified Compact Media Toolbar across Wide Slider, Banner, Smart Slider, Grid & Video */}
+                    {showCompactToolbar && (
                       <div className="rounded-xl border border-slate-200/90 bg-white p-2.5">
                         <div className="flex flex-wrap items-center justify-between gap-2">
                           <div className="flex flex-wrap items-center gap-2">
@@ -92,7 +93,7 @@ export function GalleryMediaPicker(p: GalleryMediaPickerProps) {
                             <button
                               type="button"
                               onClick={() => toggleTray('selected')}
-                              className={`inline-flex h-7 items-center gap-1 rounded-lg border px-2.5 text-[11px] font-semibold transition ${
+                              className={`inline-flex h-8 items-center gap-1 rounded-lg border px-2.5 text-[11px] font-semibold transition ${
                                 openTray === 'selected'
                                   ? 'border-slate-900 bg-slate-900 text-white'
                                   : 'border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100'
@@ -101,23 +102,25 @@ export function GalleryMediaPicker(p: GalleryMediaPickerProps) {
                               <CheckCircle2 size={12} />
                               Selected media ({selectedDisplayFiles.length})
                             </button>
-                            <button
-                              type="button"
-                              onClick={() => toggleTray('urls')}
-                              className={`inline-flex h-7 items-center gap-1 rounded-lg border px-2.5 text-[11px] font-semibold transition ${
-                                openTray === 'urls'
-                                  ? 'border-slate-900 bg-slate-900 text-white'
-                                  : 'border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100'
-                              }`}
-                            >
-                              <Link2 size={12} />
-                              External image URLs ({displayUrls.length})
-                            </button>
+                            {displayTab !== 'video_gallery' && (
+                              <button
+                                type="button"
+                                onClick={() => toggleTray('urls')}
+                                className={`inline-flex h-8 items-center gap-1 rounded-lg border px-2.5 text-[11px] font-semibold transition ${
+                                  openTray === 'urls'
+                                    ? 'border-slate-900 bg-slate-900 text-white'
+                                    : 'border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100'
+                                }`}
+                              >
+                                <Link2 size={12} />
+                                External image URLs ({displayUrls.length})
+                              </button>
+                            )}
                             {albums.length > 0 && (
                               <button
                                 type="button"
                                 onClick={() => toggleTray('albums')}
-                                className={`inline-flex h-7 items-center gap-1 rounded-lg border px-2.5 text-[11px] font-semibold transition ${
+                                className={`inline-flex h-8 items-center gap-1 rounded-lg border px-2.5 text-[11px] font-semibold transition ${
                                   openTray === 'albums'
                                     ? 'border-slate-900 bg-slate-900 text-white'
                                     : 'border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100'
@@ -133,15 +136,15 @@ export function GalleryMediaPicker(p: GalleryMediaPickerProps) {
                         {openTray === 'selected' && (
                           <div className="mt-2.5 border-t border-slate-100 pt-2">
                             {selectedDisplayFiles.length === 0 ? (
-                              <p className="text-[11px] text-slate-500">Click photos below to add them to this slider.</p>
+                              <p className="text-[11px] text-slate-500">Click photos below to add them to this component.</p>
                             ) : (
                               <>
-                                <div className="grid grid-cols-6 gap-1.5 sm:grid-cols-10 xl:grid-cols-12">
+                                <div className="grid grid-cols-5 gap-1.5 sm:grid-cols-10 xl:grid-cols-12">
                                   {selectedDisplayFiles.slice(0, selectedPreviewLimit).map(file => (
                                     <div key={file.id} className={`group relative aspect-square overflow-hidden rounded-md border bg-white ${focalPoints[file.id] ? 'border-emerald-500 ring-1 ring-emerald-200' : 'border-slate-200'}`}>
-                                      {file.type === 'photo' ? <SmartMedia src={file.variants?.w320?.url || file.url} variants={file.variants} sizes="(min-width: 1280px) 8vw, 16vw" className="h-full w-full object-cover" /> : <div className="grid h-full place-items-center bg-slate-800"><Film size={14} className="text-white"/></div>}
-                                      {file.type === 'photo' && <button type="button" onClick={() => { setFocusModalFileId(file.id); setFocusModalUrl(file.url); }} className={`absolute bottom-0.5 left-0.5 grid h-5 w-5 place-items-center rounded text-white opacity-90 ${focalPoints[file.id] ? 'bg-emerald-600' : 'bg-slate-950/80 hover:bg-orange-600'}`} title={focalPoints[file.id] ? 'Focus saved — edit focus' : 'Crop and focus'}><Crosshair size={11}/></button>}
-                                      <button type="button" onClick={() => setDisplayFiles(current => current.filter(fileId => fileId !== file.id))} className="absolute right-0.5 top-0.5 grid h-5 w-5 place-items-center rounded bg-rose-600 text-white opacity-0 transition group-hover:opacity-100" title="Remove"><X size={11}/></button>
+                                      {file.type === 'photo' ? <SmartMedia src={file.variants?.w320?.url || file.url} variants={file.variants} sizes="(min-width: 1280px) 8vw, 20vw" className="h-full w-full object-cover" /> : <div className="grid h-full place-items-center bg-slate-800"><Film size={14} className="text-white"/></div>}
+                                      {file.type === 'photo' && ['wide_slider', 'slider', 'banner'].includes(displayTab) && <button type="button" onClick={() => { setFocusModalFileId(file.id); setFocusModalUrl(file.url); }} className={`absolute bottom-0.5 left-0.5 grid h-5 w-5 place-items-center rounded text-white opacity-90 ${focalPoints[file.id] ? 'bg-emerald-600' : 'bg-slate-950/80 hover:bg-orange-600'}`} title={focalPoints[file.id] ? 'Focus saved — edit focus' : 'Crop and focus'}><Crosshair size={11}/></button>}
+                                      <button type="button" onClick={() => setDisplayFiles(current => current.filter(fileId => fileId !== file.id))} className="absolute right-0.5 top-0.5 grid h-5 w-5 place-items-center rounded bg-rose-600 text-white opacity-90 transition sm:opacity-0 sm:group-hover:opacity-100" title="Remove"><X size={11}/></button>
                                     </div>
                                   ))}
                                 </div>
@@ -168,7 +171,7 @@ export function GalleryMediaPicker(p: GalleryMediaPickerProps) {
                             <button
                               type="button"
                               onClick={applyExternalUrls}
-                              className="h-8 shrink-0 rounded-lg bg-slate-900 px-3 text-xs font-bold text-white transition hover:bg-slate-800"
+                              className="h-9 shrink-0 rounded-lg bg-slate-900 px-3 text-xs font-bold text-white transition hover:bg-slate-800"
                             >
                               Load ({urlDraft.split(/\n|,/).map(v => v.trim()).filter(Boolean).length})
                             </button>
@@ -197,7 +200,7 @@ export function GalleryMediaPicker(p: GalleryMediaPickerProps) {
                       </div>
                     )}
 
-                    {!isWideCompact && displayTab !== 'tabs' && selectedDisplayFiles.length > 0 && <details className="rounded-lg border border-orange-100 bg-orange-50/40 p-1.5">
+                    {!showCompactToolbar && displayTab !== 'tabs' && selectedDisplayFiles.length > 0 && <details className="rounded-lg border border-orange-100 bg-orange-50/40 p-1.5">
                       <summary className="cursor-pointer px-1 text-[10px] font-black uppercase tracking-wider text-orange-700">Selected media ({selectedDisplayFiles.length})</summary>
                       <div className="mt-1.5 grid grid-cols-5 gap-1.5 sm:grid-cols-8 xl:grid-cols-10">
                         {selectedDisplayFiles.slice(0, selectedPreviewLimit).map(file => <div key={file.id} className={`group relative aspect-square overflow-hidden rounded-md border bg-white ${focalPoints[file.id] ? 'border-emerald-500 ring-1 ring-emerald-200' : 'border-orange-200'}`}>
@@ -284,7 +287,7 @@ export function GalleryMediaPicker(p: GalleryMediaPickerProps) {
 
                     {(displayTab !== 'tabs' || selectedTab) && <div className="rounded-xl border border-slate-200/90 bg-slate-50/70 p-2">
                       {albumList.error && <button type="button" onClick={() => void albumList.refetch()}>Retry album list</button>}
-                      {!isWideCompact && displayTab !== 'tabs' && albums.length > 0 && (
+                      {!showCompactToolbar && displayTab !== 'tabs' && albums.length > 0 && (
                         <details className="mb-2 rounded-lg border border-slate-200 bg-white px-3 py-2">
                           <summary className="cursor-pointer text-[11px] font-black text-slate-600">Albums <span className="ml-1 font-medium text-slate-400">({displayAlbums.length} selected)</span></summary>
                           <div className="mt-2 flex max-h-32 flex-wrap gap-1.5 overflow-y-auto">
@@ -294,7 +297,7 @@ export function GalleryMediaPicker(p: GalleryMediaPickerProps) {
                                 <button
                                   key={album.id}
                                   onClick={() => setDisplayAlbums(cur => isSelected ? cur.filter(id => id !== album.id) : [...cur, album.id])}
-                                  className={`flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-[11px] font-bold transition ${isSelected ? 'border-orange-400 bg-orange-50 text-orange-700' : 'border-slate-200 bg-white text-slate-600 hover:border-orange-200'}`}
+                                  className={`flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-[11px] font-bold transition ${isSelected ? 'border-slate-900 bg-slate-900 text-white' : 'border-slate-200 bg-white text-slate-600 hover:border-slate-300'}`}
                                 >
                                   <Layers size={12}/>{album.name}<span className="text-slate-400">{album.itemCount}</span>{isSelected && <CheckCircle2 size={12}/>}
                                 </button>
@@ -304,8 +307,8 @@ export function GalleryMediaPicker(p: GalleryMediaPickerProps) {
                         </details>
                       )}
 
-                      {!isWideCompact && (
-                        <div className="mb-2 flex items-center justify-between gap-2 px-1 text-[10px] font-black uppercase tracking-wider text-slate-400"><span>Media</span><div className="flex items-center gap-2"><span>Showing {Math.min(mediaVisibleLimit, eligibleDisplayFiles.length)} of {eligibleDisplayFiles.length}</span>{mediaVisibleLimit < eligibleDisplayFiles.length && <button type="button" onClick={() => setMediaVisibleLimit(limit => limit + 10)} className="rounded-md bg-white px-2 py-1 text-orange-600 shadow-sm hover:bg-orange-50">Load 10 more</button>}</div></div>
+                      {!showCompactToolbar && (
+                        <div className="mb-2 flex items-center justify-between gap-2 px-1 text-[11px] font-semibold text-slate-600"><span>Media Library</span><div className="flex items-center gap-2"><span>Showing {Math.min(mediaVisibleLimit, eligibleDisplayFiles.length)} of {eligibleDisplayFiles.length}</span>{mediaVisibleLimit < eligibleDisplayFiles.length && <button type="button" onClick={() => setMediaVisibleLimit(limit => limit + 10)} className="rounded-md border border-slate-200 bg-white px-2 py-0.5 font-semibold text-slate-700 hover:bg-slate-50">Load 10 more</button>}</div></div>
                       )}
                       <div>
                         <div className="grid grid-cols-3 gap-2 sm:grid-cols-4 md:grid-cols-5 lg:grid-cols-6 xl:grid-cols-10">

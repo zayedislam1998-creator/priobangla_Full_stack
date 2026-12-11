@@ -28,65 +28,61 @@ export function DisplayList(p: DisplayListProps) {
   return (
               <div className="grid gap-2.5">
                 {displays.filter(s => s.kind === displayTab).map(display => (
-                  <article key={display.id} className="group relative flex flex-col gap-2 overflow-hidden rounded-xl border border-slate-200 bg-white p-3 transition hover:border-orange-200 md:flex-row">
-                    <div className="absolute bottom-0 left-0 top-0 w-1 bg-orange-500/20 transition-colors group-hover:bg-orange-500" />
-
-                    <div className="flex-1">
-                      <div className="flex items-start justify-between gap-2">
-                        <div>
-                          <h3 className="text-base font-black text-slate-800">{display.name}</h3>
-                          <div className="mt-1 flex flex-wrap items-center gap-2 text-[10px] font-bold uppercase tracking-wide text-slate-500">
-                            <span className="rounded-md bg-slate-900 px-2.5 py-1 text-white">{getDisplayInstanceCode(display, displays)}</span>
-                            <span className="flex items-center gap-1.5 text-orange-600 bg-orange-50 px-2.5 py-1 rounded-md">
-                              <Layers size={14} /> {display.sourceAlbumIds.length + display.sourceFileIds.length} Sources
-                            </span>
-                            <span>{placementLabels[display.placement]}</span>
-                            <span className={display.status === 'active' ? 'text-emerald-600' : 'text-slate-400'}>{display.status === 'active' ? 'Published' : 'Draft'}</span>
-                            {display.kind === 'wide_slider' && display.behavior && (
-                              <>
-                                <span className="rounded bg-indigo-50 px-2 py-0.5 text-indigo-700">{String(display.behavior.designStyle || 'classic').replace('-', ' ')} design</span>
-                                <span>•</span>
-                                <span>{String(display.behavior.transitionEffect || 'slide')} effect</span>
-                                <span>•</span>
-                                <span>{(Number(display.behavior.speed) || 5000) / 1000}s speed</span>
-                              </>
-                            )}
-                            {display.kind === 'slider' && display.behavior && (
-                              <>
-                                <span>{String(display.behavior.designStyle || 'classic')} style</span>
-                                <span>•</span>
-                                <span>{String(display.behavior.columns || 6)} cols</span>
-                              </>
-                            )}
-                            {display.kind === 'video_gallery' && display.behavior && (
-                              <>
-                                <span>{String(display.behavior.videoStyle || 'modern-playlist')} style</span>
-                                <span>•</span>
-                                <span>{display.sourceAlbumIds.length} playlist(s)</span>
-                              </>
-                            )}
-                          </div>
+                  <article key={display.id} className="group relative flex flex-col gap-2.5 overflow-hidden rounded-xl border border-slate-200/90 bg-white p-3.5 transition hover:border-slate-300">
+                    <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                      <div className="min-w-0 flex-1">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="rounded-md bg-slate-900 px-2 py-0.5 text-[10.5px] font-bold text-white">{getDisplayInstanceCode(display, displays)}</span>
+                          <span className={`rounded-full px-2 py-0.5 text-[10.5px] font-semibold ${display.status === 'active' ? 'bg-emerald-50 text-emerald-700' : 'bg-slate-100 text-slate-500'}`}>
+                            {display.status === 'active' ? 'Published' : 'Draft'}
+                          </span>
+                          <span className="text-[11px] font-medium text-slate-500">{placementLabels[display.placement]}</span>
                         </div>
-                        
-                        <div className="flex items-center gap-0.5">
-                          <button onClick={() => inspect(display)} className="rounded-lg p-1.5 text-slate-400 transition-colors hover:bg-emerald-50 hover:text-emerald-600" title="Check media references"><CheckSquare size={16}/></button>
-                          <button onClick={() => repair(display)} className="rounded-lg p-1.5 text-slate-400 transition-colors hover:bg-amber-50 hover:text-amber-600" title="Remove broken references"><Wrench size={16}/></button>
-                          <button onClick={() => onEdit(display)} className="rounded-lg border border-transparent p-1.5 text-slate-400 transition-colors hover:border-orange-100 hover:bg-orange-50 hover:text-orange-600" title="Edit Display">
-                            <Edit3 size={16} />
-                          </button>
-                          <button onClick={async () => {
-                            await galleryRepository.saveDisplay({ ...display, id: id('display'), instanceCode: nextDisplayInstanceCode(display.kind, displays), name: `${display.name} (Copy)`, placement: 'unassigned', status: 'inactive' });
-                            await loadDisplays(); send('Component copied as an unpublished draft.', 'success');
-                          }} className="rounded-lg p-1.5 text-slate-400 transition-colors hover:bg-indigo-50 hover:text-indigo-600" title="Copy as draft">
-                            <Copy size={16} />
-                          </button>
-                          <button onClick={async () => { await galleryRepository.deleteDisplay(display.id); await loadDisplays(); }} className="rounded-lg border border-transparent p-1.5 text-slate-400 transition-colors hover:border-rose-100 hover:bg-rose-50 hover:text-rose-600" title="Delete Display">
-                            <Trash2 size={16} />
-                          </button>
+                        <h3 className="mt-1.5 text-sm font-bold text-slate-900 sm:text-base">{display.name}</h3>
+                        <div className="mt-1.5 flex flex-wrap items-center gap-1.5 text-[11px] font-medium text-slate-600">
+                          <span className="inline-flex items-center gap-1 rounded-md bg-slate-100 px-2 py-0.5 font-semibold text-slate-700">
+                            <Layers size={12} /> {display.sourceAlbumIds.length + display.sourceFileIds.length} Sources
+                          </span>
+                          {display.kind === 'wide_slider' && display.behavior && (
+                            <>
+                              <span className="rounded-md bg-slate-100 px-2 py-0.5 capitalize">{String(display.behavior.designStyle || 'classic').replace('-', ' ')}</span>
+                              <span className="rounded-md bg-slate-100 px-2 py-0.5 capitalize">{String(display.behavior.transitionEffect || 'slide')}</span>
+                              <span className="rounded-md bg-slate-100 px-2 py-0.5">{(Number(display.behavior.speed) || 5000) / 1000}s</span>
+                            </>
+                          )}
+                          {display.kind === 'slider' && display.behavior && (
+                            <>
+                              <span className="rounded-md bg-slate-100 px-2 py-0.5 capitalize">{String(display.behavior.designStyle || 'classic')}</span>
+                              <span className="rounded-md bg-slate-100 px-2 py-0.5">{String(display.behavior.columns || 6)} cols</span>
+                            </>
+                          )}
+                          {display.kind === 'video_gallery' && display.behavior && (
+                            <>
+                              <span className="rounded-md bg-slate-100 px-2 py-0.5 capitalize">{String(display.behavior.videoStyle || 'modern-playlist').replace('-', ' ')}</span>
+                              <span className="rounded-md bg-slate-100 px-2 py-0.5">{display.sourceAlbumIds.length} playlist(s)</span>
+                            </>
+                          )}
                         </div>
                       </div>
-                      {health[display.id] && <p className="mt-3 rounded-lg bg-slate-50 px-3 py-2 text-xs font-medium text-slate-600">{health[display.id]}</p>}
+
+                      <div className="flex flex-wrap items-center gap-1 border-t border-slate-100 pt-2 sm:border-t-0 sm:pt-0">
+                        <button type="button" onClick={() => inspect(display)} className="grid h-8 w-8 place-items-center rounded-lg border border-slate-200 bg-white text-slate-600 transition hover:bg-emerald-50 hover:text-emerald-700" title="Check media references" aria-label="Check media references"><CheckSquare size={15}/></button>
+                        <button type="button" onClick={() => repair(display)} className="grid h-8 w-8 place-items-center rounded-lg border border-slate-200 bg-white text-slate-600 transition hover:bg-amber-50 hover:text-amber-700" title="Remove broken references" aria-label="Remove broken references"><Wrench size={15}/></button>
+                        <button type="button" onClick={async () => {
+                          await galleryRepository.saveDisplay({ ...display, id: id('display'), instanceCode: nextDisplayInstanceCode(display.kind, displays), name: `${display.name} (Copy)`, placement: 'unassigned', status: 'inactive' });
+                          await loadDisplays(); send('Component copied as an unpublished draft.', 'success');
+                        }} className="grid h-8 w-8 place-items-center rounded-lg border border-slate-200 bg-white text-slate-600 transition hover:bg-slate-100 hover:text-slate-900" title="Copy as draft" aria-label="Copy as draft">
+                          <Copy size={15} />
+                        </button>
+                        <button type="button" onClick={async () => { await galleryRepository.deleteDisplay(display.id); await loadDisplays(); }} className="grid h-8 w-8 place-items-center rounded-lg border border-slate-200 bg-white text-rose-600 transition hover:border-rose-200 hover:bg-rose-50" title="Delete Display" aria-label="Delete Display">
+                          <Trash2 size={15} />
+                        </button>
+                        <button type="button" onClick={() => onEdit(display)} className="ml-auto inline-flex h-8 items-center gap-1.5 rounded-lg bg-slate-900 px-3 text-xs font-semibold text-white transition hover:bg-slate-800 sm:ml-1" title="Edit Display">
+                          <Edit3 size={14} /> Edit
+                        </button>
+                      </div>
                     </div>
+                    {health[display.id] && <p className="rounded-lg bg-slate-50 px-3 py-2 text-xs font-medium text-slate-600">{health[display.id]}</p>}
                   </article>
                 ))}
                 
