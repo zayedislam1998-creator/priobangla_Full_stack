@@ -135,3 +135,22 @@ test('mobile header includes live search drawer and Articles page renders 2-col 
   assert.match(layout, /mobileSearchOpen/);
   assert.match(article, /grid-cols-2/);
 });
+
+test('Project Visualizer removes classic-action and exposes 3 distinct designs with flyer/poster framing', async () => {
+  const domain = await readFile(new URL('../domain/projectGadgets.ts', import.meta.url), 'utf8');
+  const renderer = await readFile(new URL('../components/project/ActionProjectGadget.tsx', import.meta.url), 'utf8');
+  const manager = await readFile(new URL('../components/manager/ProjectGadgetManager.tsx', import.meta.url), 'utf8');
+
+  assert.doesNotMatch(domain, /'classic-action'/);
+  assert.doesNotMatch(manager, /classic-action/);
+  assert.match(domain, /'overlap-gallery' \| 'flyer-poster-3d' \| 'editorial-spotlight'/);
+  assert.match(domain, /'auto' \| 'wide' \| 'balanced' \| 'poster'/);
+
+  assert.match(renderer, /FlyerPoster3DCard/);
+  assert.match(renderer, /EditorialSpotlightCard/);
+  assert.match(renderer, /PosterPreviewModal/);
+  assert.match(renderer, /aspect-\[3\/4\]/);
+  assert.match(manager, /3D Flyer & Poster Stage/);
+  assert.match(manager, /3D Glass Editorial Deck/);
+  assert.match(manager, /Flyer \/ Poster \(3:4 Full\)/);
+});

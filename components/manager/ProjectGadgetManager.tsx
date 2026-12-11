@@ -4,12 +4,15 @@ import { Page } from '../../types';
 import {
   createProjectGadgetConfig,
   DEFAULT_PROJECT_MOBILE_LAYOUT,
+  normalizeProjectGadgetDesignStyle,
+  normalizeProjectGadgetPhotoFraming,
   type ProjectDetailColumnKind,
   type ProjectDetailColumns,
   type ProjectGadgetCard,
   type ProjectGadgetColumns,
   type ProjectGadgetConfig,
   type ProjectGadgetDesignStyle,
+  type ProjectGadgetPhotoFraming,
   type ProjectGadgetSourceMode,
 } from '../../domain/projectGadgets';
 import { formatMobileLayoutBadge, normalizeMobileLayout } from '../../domain/mobileLayout';
@@ -32,7 +35,15 @@ const pageLinks = [
 
 const styleLabel: Record<ProjectGadgetDesignStyle, string> = {
   'overlap-gallery': 'Overlap Gallery Cards',
-  'classic-action': 'Classic Action Cards',
+  'flyer-poster-3d': '3D Flyer & Poster Stage',
+  'editorial-spotlight': '3D Glass Editorial Deck',
+};
+
+const framingLabel: Record<ProjectGadgetPhotoFraming, string> = {
+  auto: 'Auto (Per Design)',
+  wide: 'Wide Landscape (16:10)',
+  balanced: 'Balanced Card (4:3)',
+  poster: 'Flyer / Poster (3:4)',
 };
 
 export const ProjectGadgetManager: React.FC<Props> = ({ notify }) => {
@@ -123,6 +134,7 @@ export const ProjectGadgetManager: React.FC<Props> = ({ notify }) => {
         columns: 4,
         sourceMode: 'live-projects',
         designStyle: 'overlap-gallery',
+        photoFraming: 'auto',
         selectedProjectIds: [],
         maxItems: 4,
         galleryAutoplay: true,
@@ -240,8 +252,9 @@ export const ProjectGadgetManager: React.FC<Props> = ({ notify }) => {
         ) : (
           <div className="grid gap-3 md:grid-cols-2">
             {configs.map(item => {
-              const itemStyle: ProjectGadgetDesignStyle = item.designStyle || 'classic-action';
-              const itemSource: ProjectGadgetSourceMode = item.sourceMode || 'manual';
+              const itemStyle = normalizeProjectGadgetDesignStyle(item.designStyle);
+              const itemFraming = normalizeProjectGadgetPhotoFraming(item.photoFraming);
+              const itemSource: ProjectGadgetSourceMode = item.sourceMode || 'live-projects';
               const selectedCount = (item.selectedProjectIds || []).length;
               return (
                 <article key={item.id} className="flex flex-col justify-between rounded-2xl border border-slate-200 bg-white p-4 shadow-sm transition hover:border-orange-300 hover:shadow-md">
@@ -267,6 +280,9 @@ export const ProjectGadgetManager: React.FC<Props> = ({ notify }) => {
 
                     <div className="mt-2 flex flex-wrap items-center gap-2 text-[11px] font-semibold text-slate-600">
                       <span className="rounded-md bg-indigo-50 px-2 py-0.5 text-indigo-700">{styleLabel[itemStyle]}</span>
+                      {itemFraming !== 'auto' && (
+                        <span className="rounded-md bg-amber-50 px-2 py-0.5 text-amber-700">{framingLabel[itemFraming]}</span>
+                      )}
                       <span>•</span>
                       <span>
                         {itemSource === 'live-projects'
@@ -298,8 +314,9 @@ export const ProjectGadgetManager: React.FC<Props> = ({ notify }) => {
 
   // Editor View
   const visibleCards = draft.cards.slice(0, draft.columns);
-  const designStyle: ProjectGadgetDesignStyle = draft.designStyle || 'classic-action';
-  const sourceMode: ProjectGadgetSourceMode = draft.sourceMode || 'manual';
+  const designStyle = normalizeProjectGadgetDesignStyle(draft.designStyle);
+  const photoFraming = normalizeProjectGadgetPhotoFraming(draft.photoFraming);
+  const sourceMode: ProjectGadgetSourceMode = draft.sourceMode || 'live-projects';
   const selectedProjectIds = draft.selectedProjectIds || [];
   const publishedProjects = projects.filter(item => item.status === 'PUBLISHED');
 
@@ -352,34 +369,108 @@ export const ProjectGadgetManager: React.FC<Props> = ({ notify }) => {
       </div>
 
       {/* Design Style & Gallery Motion */}
-      <div className="grid gap-3 border-t border-slate-100 pt-3 md:grid-cols-2">
-        <div className="space-y-1">
-          <span className="block text-[10px] font-black uppercase tracking-wider text-slate-500">Card Design Style</span>
-          <div className="grid grid-cols-2 gap-2">
+      <div className="space-y-3 border-t border-slate-100 pt-3">
+        <div className="space-y-1.5">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="block text-[10px] font-black uppercase tracking-wider text-slate-500">
+              Card Design Style (3 Distinct Layouts — Live Sync)
+            </span>
+            <span className="rounded-full bg-orange-50 px-2 py-0.5 text-[10px] font-black text-orange-700">
+              Active: {styleLabel[designStyle]}
+            </span>
+          </div>
+          <div className="grid gap-2.5 sm:grid-cols-3">
             {[
-              { id: 'overlap-gallery' as const, label: 'Overlap Gallery Cards', sub: 'Moving gallery + equal-height floating card' },
-              { id: 'classic-action' as const, label: 'Classic Action Cards', sub: 'Standard dark-header action cards' },
+              {
+                id: 'overlap-gallery' as const,
+                label: 'Overlap Gallery Cards',
+                badge: 'Wide / Classic',
+                sub: 'Polished white overlap sheet, soft gallery blur, glossy pink pill button.',
+                preview: (
+                  <div className="mb-2 flex h-14 flex-col overflow-hidden rounded-lg border border-slate-200 bg-slate-100">
+                    <div className="h-7 bg-gradient-to-r from-slate-200 via-orange-100 to-slate-200" />
+                    <div className="-mt-1.5 flex flex-1 flex-col items-center justify-center rounded-t-lg bg-white px-2">
+                      <span className="h-1 w-10 rounded-full bg-slate-300" />
+                      <span className="mt-1.5 h-2.5 w-14 rounded-full bg-gradient-to-r from-[#FF007A] to-[#FF1F8B]" />
+                    </div>
+                  </div>
+                ),
+              },
+              {
+                id: 'flyer-poster-3d' as const,
+                label: '3D Flyer & Poster Stage',
+                badge: 'Best for Flyers',
+                sub: 'Uniform 3:4 full-poster zero-crop box, 3D offset back-plate, dark split CTA + zoom.',
+                preview: (
+                  <div className="relative mb-2 h-14 pr-1 pb-1">
+                    <div className="absolute inset-x-1.5 bottom-0 top-1.5 rounded-lg bg-orange-200/80" />
+                    <div className="relative flex h-full flex-col justify-between overflow-hidden rounded-lg border border-slate-200 bg-white p-1.5 shadow-sm">
+                      <div className="mx-auto h-6 w-6 rounded bg-gradient-to-b from-orange-100 to-slate-200 ring-1 ring-slate-200" />
+                      <div className="flex items-center justify-between rounded bg-slate-950 px-1.5 py-0.5">
+                        <span className="h-1 w-8 rounded-full bg-white/80" />
+                        <span className="h-2 w-2 rounded-sm bg-orange-500" />
+                      </div>
+                    </div>
+                  </div>
+                ),
+              },
+              {
+                id: 'editorial-spotlight' as const,
+                label: '3D Glass Editorial Deck',
+                badge: 'Dark Luxury',
+                sub: 'Sculpted dark-glass card, luminous accent rim, clickable dots & morphing CTA.',
+                preview: (
+                  <div className="mb-2 flex h-14 flex-col justify-between overflow-hidden rounded-bl-md rounded-br-xl rounded-tl-xl rounded-tr-md border border-slate-800 bg-gradient-to-b from-slate-900 to-slate-950 p-1.5">
+                    <div className="flex items-center justify-between">
+                      <span className="rounded bg-orange-500 px-1 text-[7px] font-black text-white">01</span>
+                      <div className="h-5 w-12 rounded bg-slate-800 ring-1 ring-white/15" />
+                    </div>
+                    <div className="flex items-center justify-between rounded-full border border-white/20 bg-white/10 px-1.5 py-0.5">
+                      <span className="h-1 w-9 rounded-full bg-white/80" />
+                      <span className="h-1.5 w-1.5 rounded-full bg-orange-400" />
+                    </div>
+                  </div>
+                ),
+              },
             ].map(preset => {
               const active = designStyle === preset.id;
               return (
                 <button
                   key={preset.id}
                   type="button"
+                  aria-pressed={active}
                   onClick={() => setDraft({ ...draft, designStyle: preset.id })}
-                  className={`rounded-xl border p-2.5 text-left transition ${active ? 'border-orange-500 bg-orange-50/60 ring-1 ring-orange-200' : 'border-slate-200 bg-slate-50/50 hover:border-orange-300'}`}
+                  className={`flex flex-col rounded-xl border p-2.5 text-left transition ${active ? 'border-orange-500 bg-orange-50/60 ring-2 ring-orange-200 shadow-sm' : 'border-slate-200 bg-white hover:border-orange-300 hover:bg-slate-50/60'}`}
                 >
+                  {preset.preview}
                   <div className="flex items-center justify-between gap-1">
                     <span className="text-xs font-black text-slate-900">{preset.label}</span>
-                    {active && <span className="rounded bg-orange-600 px-1.5 py-0.5 text-[9px] font-black text-white">Active</span>}
+                    <span className={`shrink-0 rounded px-1.5 py-0.5 text-[9px] font-black ${active ? 'bg-orange-600 text-white' : 'bg-slate-100 text-slate-500'}`}>
+                      {active ? 'Active' : preset.badge}
+                    </span>
                   </div>
-                  <p className="mt-0.5 text-[10px] text-slate-500">{preset.sub}</p>
+                  <p className="mt-0.5 text-[10px] leading-snug text-slate-500">{preset.sub}</p>
                 </button>
               );
             })}
           </div>
         </div>
 
-        <div className="grid grid-cols-3 gap-2">
+        <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+          <label className="block text-[10px] font-black uppercase tracking-wider text-slate-500">
+            Photo / Flyer Frame
+            <select
+              aria-label="Photo framing"
+              value={photoFraming}
+              onChange={event => setDraft({ ...draft, photoFraming: event.target.value as ProjectGadgetPhotoFraming })}
+              className={`mt-1 ${input}`}
+            >
+              <option value="auto">Auto (Best for Design)</option>
+              <option value="wide">Wide Photo (16:10)</option>
+              <option value="balanced">Balanced (4:3)</option>
+              <option value="poster">Flyer / Poster (3:4 Full)</option>
+            </select>
+          </label>
           <div className="text-[10px] font-black uppercase tracking-wider text-slate-500">
             Gallery Auto-Slide
             <div className="mt-1 grid grid-cols-2 rounded-lg border border-slate-200 bg-slate-50 p-0.5">

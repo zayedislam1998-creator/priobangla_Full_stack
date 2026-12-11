@@ -10,7 +10,8 @@ export const DEFAULT_PROJECT_MOBILE_LAYOUT: MobileLayoutConfig = {
 export type ProjectGadgetType = 'action-project';
 export type ProjectGadgetColumns = 3 | 4 | 5 | 6;
 export type ProjectGadgetSourceMode = 'live-projects' | 'manual';
-export type ProjectGadgetDesignStyle = 'overlap-gallery' | 'classic-action';
+export type ProjectGadgetDesignStyle = 'overlap-gallery' | 'flyer-poster-3d' | 'editorial-spotlight';
+export type ProjectGadgetPhotoFraming = 'auto' | 'wide' | 'balanced' | 'poster';
 export type ProjectDetailColumns = 1 | 2 | 3 | 4;
 export type ProjectDetailColumnKind = 'html' | 'images';
 
@@ -51,6 +52,7 @@ export interface ProjectGadgetConfig {
   mobile?: MobileLayoutConfig;
   sourceMode?: ProjectGadgetSourceMode;
   designStyle?: ProjectGadgetDesignStyle;
+  photoFraming?: ProjectGadgetPhotoFraming;
   selectedProjectIds?: string[];
   maxItems?: number;
   galleryAutoplay?: boolean;
@@ -169,8 +171,9 @@ export const createProjectGadgetConfig = (
     status: 'active',
     columns: sequence === 1 ? 5 : 4,
     mobile: { ...DEFAULT_PROJECT_MOBILE_LAYOUT },
-    sourceMode: sequence === 1 ? 'manual' : 'live-projects',
-    designStyle: sequence === 1 ? 'classic-action' : 'overlap-gallery',
+    sourceMode: 'live-projects',
+    designStyle: 'overlap-gallery',
+    photoFraming: 'auto',
     selectedProjectIds: [],
     maxItems: sequence === 1 ? 5 : 4,
     galleryAutoplay: true,
@@ -180,6 +183,20 @@ export const createProjectGadgetConfig = (
   };
 };
 
+export const normalizeProjectGadgetDesignStyle = (value: unknown): ProjectGadgetDesignStyle => {
+  if (value === 'flyer-poster-3d' || value === 'editorial-spotlight' || value === 'overlap-gallery') {
+    return value;
+  }
+  return 'overlap-gallery';
+};
+
+export const normalizeProjectGadgetPhotoFraming = (value: unknown): ProjectGadgetPhotoFraming => {
+  if (value === 'wide' || value === 'balanced' || value === 'poster' || value === 'auto') {
+    return value;
+  }
+  return 'auto';
+};
+
 export const normalizeProjectGadgetConfig = (
   value: unknown,
   sequence = 1,
@@ -187,8 +204,16 @@ export const normalizeProjectGadgetConfig = (
   const fallback = createProjectGadgetConfig(sequence);
   const source = value && typeof value === 'object' ? value as Partial<ProjectGadgetConfig> : {};
   const rawCards = Array.isArray(source.cards) ? source.cards : [];
-  const sourceMode: ProjectGadgetSourceMode = source.sourceMode === 'live-projects' ? 'live-projects' : 'manual';
-  const designStyle: ProjectGadgetDesignStyle = source.designStyle === 'overlap-gallery' ? 'overlap-gallery' : 'classic-action';
+  const hasSelectedProjects = Array.isArray(source.selectedProjectIds) && source.selectedProjectIds.length > 0;
+  const sourceMode: ProjectGadgetSourceMode = source.sourceMode === 'manual'
+    ? 'manual'
+    : source.sourceMode === 'live-projects'
+      ? 'live-projects'
+      : hasSelectedProjects || rawCards.length === 0
+        ? 'live-projects'
+        : 'manual';
+  const designStyle = normalizeProjectGadgetDesignStyle(source.designStyle);
+  const photoFraming = normalizeProjectGadgetPhotoFraming(source.photoFraming);
   return {
     ...fallback,
     ...source,
@@ -201,6 +226,7 @@ export const normalizeProjectGadgetConfig = (
     mobile: normalizeMobileLayout(source.mobile, DEFAULT_PROJECT_MOBILE_LAYOUT, [1, 2]),
     sourceMode,
     designStyle,
+    photoFraming,
     selectedProjectIds: Array.isArray(source.selectedProjectIds)
       ? source.selectedProjectIds.filter((item): item is string => typeof item === 'string' && item.trim().length > 0)
       : [],
