@@ -50,6 +50,7 @@ export type SectionPadding = 'none' | 'compact' | 'normal' | 'spacious';
 export type SectionBackground = 'white' | 'light' | 'dark' | 'brand' | string;
 export type SectionLayoutMode = 'section-width' | 'gadget-full-width';
 export type SectionDeviceVisibility = 'all' | 'desktop' | 'mobile';
+export type SectionPagePlacement = 'above' | 'below';
 
 export interface SectionLayout {
   /** Section frame controls width, or the gadget renders with its own full-width geometry. */
@@ -67,6 +68,8 @@ export interface SectionLayout {
   mobilePaddingY?: number;
   /** Show on all devices, desktop only (>= 768px), or mobile only (< 768px). */
   deviceVisibility?: SectionDeviceVisibility;
+  /** On non-Home pages, render this CMS section above or below the built-in page content. */
+  pagePlacement?: SectionPagePlacement;
   /** Space after this section before the next section. */
   gapAfter: number;
   /** Content should normally expand naturally; a minimum can be configured when needed. */
@@ -137,6 +140,8 @@ export interface PageSection {
 export interface PageConfig {
   pageId: Page;
   pageName: string;
+  /** When true on a non-Home Visual Page with active CMS sections, CMS gadgets replace the legacy hardcoded body. */
+  replaceLegacyBody?: boolean;
   sections: PageSection[];
 }
 

@@ -107,29 +107,29 @@ export function ProjectsPage({ onNavigate, projectSlug = null, onOpenProject }: 
         bgImage="/images/prio-bangla-logo-cutout.png"
         icon={<FolderKanban size={28} />}
       />
-      <div className="mx-auto max-w-6xl space-y-6 px-4 py-8">
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white p-3 shadow-sm">
-          <div className="px-2">
-            <h2 className="text-base font-black text-slate-900">All Published Projects</h2>
-            <p className="text-xs text-slate-500">Select any project to open its dedicated project page.</p>
+      <div className="mx-auto max-w-6xl space-y-4 sm:space-y-6 px-3 sm:px-4 py-5 sm:py-8">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 sm:gap-3 rounded-2xl border border-slate-200 bg-white p-3 shadow-sm">
+          <div className="px-1 sm:px-2">
+            <h2 className="text-sm sm:text-base font-black text-slate-900">All Published Projects</h2>
+            <p className="text-[11px] sm:text-xs text-slate-500">Select any project to open its dedicated project page.</p>
           </div>
-          <label className="relative min-w-60 flex-1 sm:max-w-xs">
+          <label className="relative w-full sm:min-w-60 sm:max-w-xs">
             <Search size={15} className="pointer-events-none absolute left-3 top-2.5 text-slate-400" />
             <input
               type="search"
               value={search}
               onChange={event => setSearch(event.target.value)}
               placeholder="Search projects…"
-              className="w-full rounded-xl border border-slate-200 bg-slate-50 py-2 pl-9 pr-3 text-sm font-semibold text-slate-800 outline-none focus:border-orange-500 focus:bg-white"
+              className="w-full rounded-xl border border-slate-200 bg-slate-50 py-2 pl-9 pr-3 text-xs sm:text-sm font-semibold text-slate-800 outline-none focus:border-orange-500 focus:bg-white"
             />
           </label>
         </div>
 
         {error && <p role="alert" className="rounded-xl bg-rose-50 p-4 text-sm font-semibold text-rose-800">{error}</p>}
         {loading && (
-          <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
-            {[0, 1, 2].map(item => (
-              <div key={item} className="h-72 animate-pulse rounded-2xl border border-slate-200 bg-slate-100" />
+          <div className="grid grid-cols-2 gap-2.5 sm:gap-5 lg:grid-cols-3">
+            {[0, 1, 2, 3].map(item => (
+              <div key={item} className="h-52 sm:h-72 animate-pulse rounded-2xl border border-slate-200 bg-slate-100" />
             ))}
           </div>
         )}
@@ -139,14 +139,14 @@ export function ProjectsPage({ onNavigate, projectSlug = null, onOpenProject }: 
           </p>
         )}
 
-        <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
+        <div className="grid grid-cols-2 gap-2.5 sm:gap-5 lg:grid-cols-3">
           {filtered.map(project => {
             const isMedical = project.kind === 'MEDICAL_SUPPORT';
             return (
               <article
                 key={project.id}
                 onClick={() => openProject(project)}
-                className="group flex cursor-pointer flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm transition-all duration-300 hover:-translate-y-1 hover:border-orange-300 hover:shadow-lg"
+                className="group flex cursor-pointer flex-col overflow-hidden rounded-xl sm:rounded-2xl border border-slate-200 bg-white shadow-sm transition-all duration-300 hover:-translate-y-1 hover:border-orange-300 hover:shadow-lg"
               >
                 <div className="relative aspect-[16/10] overflow-hidden bg-slate-100">
                   {project.cover ? (
@@ -158,36 +158,36 @@ export function ProjectsPage({ onNavigate, projectSlug = null, onOpenProject }: 
                     />
                   ) : (
                     <div className="grid h-full w-full place-items-center bg-gradient-to-br from-orange-50 to-slate-100 text-orange-300">
-                      <FolderKanban size={38} />
+                      <FolderKanban size={30} />
                     </div>
                   )}
                   <span
-                    className={`absolute left-3 top-3 rounded-full px-2.5 py-0.5 text-[10px] font-black uppercase tracking-wider shadow-sm ${
+                    className={`absolute left-2 top-2 sm:left-3 sm:top-3 rounded-full px-2 py-0.5 sm:px-2.5 text-[8px] sm:text-[10px] font-black uppercase tracking-wider shadow-sm ${
                       isMedical ? 'bg-emerald-600 text-white' : 'bg-slate-900/85 text-white backdrop-blur-sm'
                     }`}
                   >
-                    {isMedical ? 'Healthcare' : 'Community Project'}
+                    {isMedical ? 'Healthcare' : 'Project'}
                   </span>
                 </div>
 
-                <div className="flex flex-1 flex-col p-5">
-                  <h3 className="line-clamp-2 text-lg font-black text-slate-900 transition-colors group-hover:text-orange-600">
+                <div className="flex flex-1 flex-col p-2.5 sm:p-5">
+                  <h3 className="line-clamp-2 text-xs sm:text-lg font-black leading-snug text-slate-900 transition-colors group-hover:text-orange-600">
                     {project.title}
                   </h3>
-                  <p className="mt-2 line-clamp-3 text-sm leading-relaxed text-slate-600">
+                  <p className="mt-1 sm:mt-2 line-clamp-2 sm:line-clamp-3 text-[10.5px] sm:text-sm leading-relaxed text-slate-600">
                     {project.description || 'Explore program overview, updates, and community participation details.'}
                   </p>
-                  <div className="mt-auto flex justify-center pt-5">
+                  <div className="mt-auto flex justify-center pt-2.5 sm:pt-5">
                     <button
                       type="button"
                       onClick={event => {
                         event.stopPropagation();
                         openProject(project);
                       }}
-                      className="inline-flex w-full max-w-[210px] items-center justify-center gap-2 rounded-full bg-gradient-to-r from-[#FF007A] to-[#FF1F8B] px-5 py-2.5 text-xs font-extrabold tracking-wide text-white shadow-[0_10px_24px_-4px_rgba(255,0,122,0.45)] transition-all duration-300 hover:-translate-y-0.5 hover:from-[#E6006E] hover:to-[#FF0A7E] hover:shadow-[0_14px_28px_-4px_rgba(255,0,122,0.6)]"
+                      className="inline-flex w-full max-w-[210px] items-center justify-center gap-1.5 sm:gap-2 rounded-full bg-gradient-to-r from-[#FF007A] to-[#FF1F8B] px-3 py-1.5 sm:px-5 sm:py-2.5 text-[10.5px] sm:text-xs font-extrabold tracking-wide text-white shadow-[0_10px_24px_-4px_rgba(255,0,122,0.45)] transition-all duration-300 hover:-translate-y-0.5 hover:from-[#E6006E] hover:to-[#FF0A7E] hover:shadow-[0_14px_28px_-4px_rgba(255,0,122,0.6)]"
                     >
-                      <Eye size={15} className="shrink-0" />
-                      <span>View Project</span>
+                      <Eye size={13} className="shrink-0" />
+                      <span className="truncate">View Project</span>
                     </button>
                   </div>
                 </div>

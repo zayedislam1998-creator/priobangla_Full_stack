@@ -28,6 +28,7 @@ export const DEFAULT_SECTION_LAYOUT: SectionLayout = {
   mobilePaddingX: undefined,
   mobilePaddingY: undefined,
   deviceVisibility: 'all',
+  pagePlacement: 'above',
   gapAfter: 0,
   minHeight: 'auto',
   overflow: 'visible',
@@ -71,6 +72,7 @@ export const normalizeSectionLayout = (layout?: Partial<SectionLayout>): Section
     deviceVisibility: layout?.deviceVisibility === 'desktop' || layout?.deviceVisibility === 'mobile'
       ? layout.deviceVisibility
       : 'all',
+    pagePlacement: layout?.pagePlacement === 'below' ? 'below' : 'above',
     gapAfter: clampPixels(layout?.gapAfter),
     minHeight: typeof layout?.minHeight === 'string' && layout.minHeight.trim()
       ? layout.minHeight.trim()
@@ -400,6 +402,28 @@ export const sectionService = {
   },
   addSection(pageId: Page, section: PageSection) {
     return editLayout(pageId, sections => [...sections, section]).catch(reportLayoutFailure);
+  },
+  async addSectionsAndConfigure(pageId: Page, newSections: PageSection[], replaceLegacyBody?: boolean) {
+    await changeLayouts(configs => {
+      const exists = configs.some(config => config.pageId === pageId);
+      if (!exists) {
+        return [...configs, { pageId, pageName: String(pageId), replaceLegacyBody, sections: newSections }];
+      }
+      return configs.map(config => config.pageId === pageId ? {
+        ...config,
+        replaceLegacyBody: replaceLegacyBody !== undefined ? replaceLegacyBody : config.replaceLegacyBody,
+        sections: [...config.sections, ...newSections],
+      } : config);
+    });
+  },
+  async setPageReplaceLegacyBody(pageId: Page, replaceLegacyBody: boolean) {
+    await changeLayouts(configs => {
+      const exists = configs.some(config => config.pageId === pageId);
+      if (!exists) {
+        return [...configs, { pageId, pageName: String(pageId), replaceLegacyBody, sections: [] }];
+      }
+      return configs.map(config => config.pageId === pageId ? { ...config, replaceLegacyBody } : config);
+    });
   },
 };
 

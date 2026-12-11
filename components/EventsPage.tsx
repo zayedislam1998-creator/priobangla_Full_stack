@@ -57,20 +57,20 @@ export function EventsList({ mode = 'all', year, title = 'Cultural events and co
     finally { if (request === generation.current) setLoading(false); }
   }
 
-  return <div className="space-y-5">
+  return <div className="space-y-4 sm:space-y-5">
     <SectionHeader eyebrow="Community events" title={title} description={description}/>
-    {mode === 'all' && <div className="flex flex-wrap gap-2" aria-label="Filter events">
-      {([{ value: 'all', label: 'All events' }, { value: 'upcoming', label: 'Upcoming' }, { value: 'recent', label: 'Past events' }] as const).map(item => <Button key={item.value} type="button" aria-pressed={filter === item.value} variant={filter === item.value ? 'primary' : 'outline'} size="sm" onClick={() => setFilter(item.value)}>{item.label}</Button>)}
+    {mode === 'all' && <div className="flex flex-nowrap sm:flex-wrap gap-2 overflow-x-auto no-scrollbar pb-1" aria-label="Filter events">
+      {([{ value: 'all', label: 'All events' }, { value: 'upcoming', label: 'Upcoming' }, { value: 'recent', label: 'Past events' }] as const).map(item => <Button key={item.value} type="button" aria-pressed={filter === item.value} variant={filter === item.value ? 'primary' : 'outline'} size="sm" className="shrink-0 whitespace-nowrap" onClick={() => setFilter(item.value)}>{item.label}</Button>)}
     </div>}
     {error && <div role="alert" className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-rose-100 bg-rose-50 p-4 text-sm text-rose-800"><p>{error}</p><Button type="button" variant="outline" size="sm" onClick={() => cursor ? void more() : setReload(value => value + 1)}>Retry</Button></div>}
-    <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-      {events.map(event => <button key={event.id} type="button" onClick={() => setSelected(event)} className="group overflow-hidden rounded-xl border border-slate-200 bg-white text-left shadow-sm transition hover:border-orange-300 hover:shadow-md focus-visible:outline-orange-600">
-        <div className="aspect-[16/9] overflow-hidden"><EventCover event={event} className="h-full w-full transition duration-300 group-hover:scale-105"/></div>
-        <div className="space-y-2 p-4">
-          <p className="text-xs font-semibold text-orange-700">{eventDateLabel(event)}</p>
-          <h3 className="break-words text-lg font-bold text-slate-900">{event.title}</h3>
-          {event.location && <p className="flex items-center gap-1.5 text-sm text-slate-600"><MapPin className="shrink-0 text-orange-600" size={15}/>{event.location}</p>}
-          <span className="inline-flex items-center gap-1.5 pt-1 text-sm font-semibold text-orange-700">View details <ArrowRight size={15}/></span>
+    <div className="grid grid-cols-2 gap-2.5 sm:gap-4 lg:grid-cols-3">
+      {events.map(event => <button key={event.id} type="button" onClick={() => setSelected(event)} className="group flex flex-col overflow-hidden rounded-xl border border-slate-200 bg-white text-left shadow-sm transition hover:border-orange-300 hover:shadow-md focus-visible:outline-orange-600">
+        <div className="aspect-[16/10] sm:aspect-[16/9] w-full overflow-hidden"><EventCover event={event} className="h-full w-full transition duration-300 group-hover:scale-105"/></div>
+        <div className="flex flex-1 flex-col space-y-1 sm:space-y-2 p-2.5 sm:p-4">
+          <p className="text-[10px] sm:text-xs font-semibold text-orange-700 line-clamp-1">{eventDateLabel(event)}</p>
+          <h3 className="break-words text-xs sm:text-lg font-bold leading-snug text-slate-900 line-clamp-2">{event.title}</h3>
+          {event.location && <p className="flex items-center gap-1 text-[10px] sm:text-sm text-slate-600 line-clamp-1"><MapPin className="shrink-0 text-orange-600" size={13}/><span className="truncate">{event.location}</span></p>}
+          <span className="mt-auto inline-flex items-center gap-1 pt-1 text-[10.5px] sm:text-sm font-semibold text-orange-700">Details <ArrowRight size={13}/></span>
         </div>
       </button>)}
     </div>

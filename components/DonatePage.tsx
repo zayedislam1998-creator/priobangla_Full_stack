@@ -52,14 +52,14 @@ export const DonateContent = () => {
                 {getTxt('donate_main_title_line1', 'Support')} <span className="text-rose-600">{getTxt('donate_main_title_line2', 'Cultural Equity.')}</span>
             </h2>
             
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 md:gap-6">
+            <div className="grid grid-cols-3 gap-2 sm:gap-6">
                 {[25, 100, 500].map(preset => (
-                    <button type="button" key={preset} onClick={() => setAmount(preset.toFixed(2))} aria-pressed={amount === preset.toFixed(2)} className={`group p-6 md:p-8 bg-white rounded-3xl shadow-card hover:shadow-card-hover transition-all border relative overflow-hidden ${amount === preset.toFixed(2) ? 'border-rose-400 ring-2 ring-rose-100' : 'border-slate-100'}`}>
-                        <div className="w-14 h-14 bg-slate-50 text-slate-400 rounded-2xl flex items-center justify-center mx-auto mb-4 group-hover:bg-rose-600 group-hover:text-white transition-all shadow-inner">
-                            <Heart size={28} />
+                    <button type="button" key={preset} onClick={() => setAmount(preset.toFixed(2))} aria-pressed={amount === preset.toFixed(2)} className={`group p-3 sm:p-6 md:p-8 bg-white rounded-2xl sm:rounded-3xl shadow-card hover:shadow-card-hover transition-all border relative overflow-hidden ${amount === preset.toFixed(2) ? 'border-rose-400 ring-2 ring-rose-100' : 'border-slate-100'}`}>
+                        <div className="w-9 h-9 sm:w-14 sm:h-14 bg-slate-50 text-slate-400 rounded-xl sm:rounded-2xl flex items-center justify-center mx-auto mb-2 sm:mb-4 group-hover:bg-rose-600 group-hover:text-white transition-all shadow-inner">
+                            <Heart size={20} />
                         </div>
-                        <div className="text-4xl font-black text-slate-800 mb-3 group-hover:scale-110 transition-transform">${preset}</div>
-                        <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest">Support Heritage</p>
+                        <div className="text-xl sm:text-4xl font-black text-slate-800 mb-1 sm:mb-3 group-hover:scale-110 transition-transform">${preset}</div>
+                        <p className="text-[8px] sm:text-[10px] font-black text-slate-400 uppercase tracking-wider sm:tracking-widest">Support</p>
                     </button>
                 ))}
             </div>

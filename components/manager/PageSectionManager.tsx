@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { LayoutTemplate, Plus } from 'lucide-react';
+import { LayoutTemplate, Plus, Sparkles } from 'lucide-react';
 import {
   pageSectionService,
   type PageSection,
@@ -27,6 +27,12 @@ import { postGadgetChangeEvent, postGadgetEngine } from '../../services/postGadg
 import type { PostGadgetConfig } from '../../domain/postGadgets';
 import { projectGadgetChangeEvent, projectGadgetService } from '../../services/projectGadgetService';
 import type { ProjectGadgetConfig } from '../../domain/projectGadgets';
+import { contentGadgetChangeEvent, contentGadgetService } from '../../services/contentGadgetService';
+import {
+  createContentGadgetConfig,
+  LEGACY_PAGE_SEEDS,
+  type ContentGadgetConfig,
+} from '../../domain/contentGadgets';
 import { AfterSectionControl } from './pageSections/AfterSectionControl';
 import { buildHomeStructure, type GadgetInstanceOption, type HomeGadgetHealth, type HomeStructureItem } from './pageSections/homeStructure';
 import { PAGE_CATEGORIES, PAGE_KIND_LABELS, PAGE_LABELS, PAGE_ROLE_HINTS, PAGE_VALUE_TO_PAGE, type PageCategoryId } from './pageSections/pageSectionConstants';
@@ -60,6 +66,8 @@ export const PageSectionManager: React.FC<Props> = ({ notify }) => {
   const [teamGadgetGroups, setTeamGadgetGroups] = useState<TeamTabGroup[] | null>(null);
   const [postGadgetInstances, setPostGadgetInstances] = useState<PostGadgetConfig[] | null>(null);
   const [projectGadgetInstances, setProjectGadgetInstances] = useState<ProjectGadgetConfig[] | null>(null);
+  const [contentGadgetInstances, setContentGadgetInstances] = useState<ContentGadgetConfig[] | null>(null);
+  const [importingLegacy, setImportingLegacy] = useState(false);
   const activePageCategory = PAGE_CATEGORIES.find(category => category.id === pageCategory) ?? PAGE_CATEGORIES[0];
   const activePageId = PAGE_VALUE_TO_PAGE[filterPage] ?? Page.HOME;
 
@@ -107,6 +115,15 @@ export const PageSectionManager: React.FC<Props> = ({ notify }) => {
     refreshPostGadgets();
     window.addEventListener(postGadgetChangeEvent, refreshPostGadgets);
     return () => window.removeEventListener(postGadgetChangeEvent, refreshPostGadgets);
+  }, []);
+
+  useEffect(() => {
+    const refreshContentGadgets = () => {
+      contentGadgetService.list().then(setContentGadgetInstances).catch(() => setContentGadgetInstances([]));
+    };
+    void refreshContentGadgets();
+    window.addEventListener(contentGadgetChangeEvent, refreshContentGadgets);
+    return () => window.removeEventListener(contentGadgetChangeEvent, refreshContentGadgets);
   }, []);
 
   useEffect(() => {
@@ -161,6 +178,13 @@ export const PageSectionManager: React.FC<Props> = ({ notify }) => {
         .sort((a, b) => a.instanceCode.localeCompare(b.instanceCode))
         .map(item => ({ id: item.id, code: item.instanceCode, name: item.name, status: item.status }));
     }
+    if (gadget.id === 'text-content' || gadget.id === 'page-banner') {
+      const targetKind = gadget.id === 'page-banner' ? 'page-banner' : 'text-section';
+      return [...(contentGadgetInstances ?? [])]
+        .filter(item => item.kind === targetKind)
+        .sort((a, b) => a.instanceCode.localeCompare(b.instanceCode))
+        .map(item => ({ id: item.id, code: item.instanceCode, name: item.name, status: item.status }));
+    }
     return [];
   };
 
@@ -200,6 +224,17 @@ export const PageSectionManager: React.FC<Props> = ({ notify }) => {
       const instance = slot.gadgetInstanceId
         ? projectGadgetInstances.find(item => item.id === slot.gadgetInstanceId)
         : projectGadgetInstances.find(item => item.status === 'active');
+      if (!instance) return { state: 'missing', label: 'No instance' };
+      return instance.status === 'active'
+        ? { state: 'ready', label: 'Published' }
+        : { state: 'missing', label: 'Inactive' };
+    }
+    if (slot.gadgetId === 'text-content' || slot.gadgetId === 'page-banner') {
+      if (contentGadgetInstances === null) return { state: 'checking', label: 'Checking' };
+      const targetKind = slot.gadgetId === 'page-banner' ? 'page-banner' : 'text-section';
+      const instance = slot.gadgetInstanceId
+        ? contentGadgetInstances.find(item => item.id === slot.gadgetInstanceId && item.kind === targetKind)
+        : contentGadgetInstances.find(item => item.kind === targetKind && item.status === 'active');
       if (!instance) return { state: 'missing', label: 'No instance' };
       return instance.status === 'active'
         ? { state: 'ready', label: 'Published' }
@@ -253,6 +288,106 @@ export const PageSectionManager: React.FC<Props> = ({ notify }) => {
     }
     setExpandedSlotId(identity.id);
     send(`Section ${sectionNumber} added.`, 'success');
+  };
+
+  const handleImportLegacyContent = async () => {
+    const seed = LEGACY_PAGE_SEEDS[filterPage];
+    if (!seed || importingLegacy) return;
+    setImportingLegacy(true);
+    try {
+      const existing = await contentGadgetService.list();
+      const bannerSeq = existing.filter(item => item.kind === 'page-banner').length + 1;
+      const textSeq = existing.filter(item => item.kind === 'text-section').length + 1;
+      const pageLabel = PAGE_LABELS[filterPage] ?? filterPage;
+
+      const bannerGadget = createContentGadgetConfig('page-banner', bannerSeq, {
+        name: `${pageLabel} · Banner`,
+        theme: 'dark',
+        align: 'center',
+        eyebrow: seed.banner.eyebrow || '',
+        title: seed.banner.title,
+        subtitle: seed.banner.subtitle,
+      });
+      const textGadget = createContentGadgetConfig('text-section', textSeq, {
+        name: `${pageLabel} · Content`,
+        theme: 'white',
+        align: 'center',
+        eyebrow: seed.content.eyebrow || '',
+        title: seed.content.title,
+        subtitle: seed.content.subtitle || '',
+        body: seed.content.body || '',
+        columns: seed.content.columns,
+        cards: seed.content.cards.map((card, idx) => ({
+          id: `${filterPage}-card-${idx + 1}`,
+          badge: card.badge || '',
+          title: card.title,
+          text: card.text,
+          ctaLabel: '',
+          ctaLink: '',
+        })),
+      });
+
+      await contentGadgetService.save(bannerGadget);
+      await contentGadgetService.save(textGadget);
+
+      const pageConfig = sectionService.getPageConfig(activePageId);
+      const baseOrder = (pageConfig?.sections.reduce((highest, section) => Math.max(highest, section.order), 0) ?? 0);
+      const bannerIdentity = createPageSectionIdentity();
+      const textIdentity = createPageSectionIdentity();
+      const isVisualCategory = activePageCategory.id === 'visual';
+
+      await sectionService.addSectionsAndConfigure(
+        activePageId,
+        [
+          {
+            ...bannerIdentity,
+            pageId: activePageId,
+            sectionType: 'page-banner',
+            title: `Section ${pageStructure.length + 1}`,
+            order: baseOrder + 1,
+            visible: true,
+            height: 'auto',
+            maxWidth: 'full',
+            padding: 'none',
+            backgroundColor: 'white',
+            gadgetId: 'page-banner',
+            gadgetInstanceId: bannerGadget.id,
+            componentName: 'HomePageBanner',
+            contentKeys: [],
+            layout: normalizeSectionLayout({ mode: 'gadget-full-width', gapAfter: 0 }),
+            builderManaged: true,
+            builderDraft: false,
+          },
+          {
+            ...textIdentity,
+            pageId: activePageId,
+            sectionType: 'text-content',
+            title: `Section ${pageStructure.length + 2}`,
+            order: baseOrder + 2,
+            visible: true,
+            height: 'auto',
+            maxWidth: 'full',
+            padding: 'none',
+            backgroundColor: 'white',
+            gadgetId: 'text-content',
+            gadgetInstanceId: textGadget.id,
+            componentName: 'HomeTextSection',
+            contentKeys: [],
+            layout: normalizeSectionLayout({ mode: 'gadget-full-width', gapAfter: 0 }),
+            builderManaged: true,
+            builderDraft: false,
+          },
+        ],
+        isVisualCategory ? true : undefined,
+      );
+
+      setPageStructure(buildHomeStructure(sectionService.getPageBuilderSections(activePageId)));
+      send(`Imported ${pageLabel} into live Page Banner & Text Content gadgets.`, 'success');
+    } catch (err) {
+      send(err instanceof Error ? err.message : 'Could not import legacy content.', 'error');
+    } finally {
+      setImportingLegacy(false);
+    }
   };
 
   const handleDuplicatePageSection = (id: string) => {
@@ -500,25 +635,55 @@ export const PageSectionManager: React.FC<Props> = ({ notify }) => {
       {/* ── Page Type & Live Status Banner ── */}
       {(() => {
         const hint = PAGE_ROLE_HINTS[activePageCategory.id];
+        const activeConfig = sectionService.getPageConfig(activePageId);
+        const replaceLegacy = Boolean(activeConfig?.replaceLegacyBody);
         const legacyCount = activePageId !== Page.HOME
-          ? (sectionService.getPageConfig(activePageId)?.sections.filter(s => !s.builderManaged).length ?? 0)
+          ? (activeConfig?.sections.filter(s => !s.builderManaged).length ?? 0)
           : 0;
+        const hasLegacySeed = Boolean(LEGACY_PAGE_SEEDS[filterPage]);
         const isHome = activePageId === Page.HOME;
         return (
           <div className="flex flex-wrap items-center gap-2 rounded-lg border border-slate-200/80 bg-slate-50/80 px-2.5 py-1.5 text-[10px] text-slate-600">
             <span className={`rounded border px-1.5 py-0.5 text-[9px] font-black uppercase tracking-wide ${hint.tone}`}>
-              {isHome ? 'Full CMS Page' : hint.badge}
+              {isHome || replaceLegacy ? 'Full CMS Page' : hint.badge}
             </span>
             <span className="min-w-0 flex-1 leading-snug">
               {isHome
                 ? `All ${pageStructure.length} sections on Home Page are live-controlled here (changes sync instantly across all open tabs).`
-                : activePageCategory.description}
-              {!isHome && legacyCount > 0 && (
+                : replaceLegacy
+                  ? `Full CMS Mode active — this page renders 100% from its ${pageStructure.length} CMS gadget sections below.`
+                  : activePageCategory.description}
+              {!isHome && !replaceLegacy && legacyCount > 0 && (
                 <span className="ml-1.5 font-bold text-amber-700">
                   · {legacyCount} built-in legacy block{legacyCount === 1 ? '' : 's'} currently active on this route.
                 </span>
               )}
             </span>
+            {!isHome && hasLegacySeed && pageStructure.length === 0 && (
+              <button
+                type="button"
+                disabled={importingLegacy}
+                onClick={() => void handleImportLegacyContent()}
+                className="inline-flex h-6 shrink-0 items-center gap-1 rounded-md bg-slate-900 px-2 text-[9px] font-black text-white transition hover:bg-orange-600 disabled:opacity-50"
+              >
+                <Sparkles size={10} />
+                {importingLegacy ? 'Importing…' : 'Import Legacy → CMS Gadgets'}
+              </button>
+            )}
+            {!isHome && activePageCategory.id === 'visual' && pageStructure.length > 0 && (
+              <label className="inline-flex h-6 shrink-0 cursor-pointer items-center gap-1.5 rounded-md border border-slate-200 bg-white px-2 text-[9px] font-black text-slate-700">
+                <input
+                  type="checkbox"
+                  checked={replaceLegacy}
+                  onChange={async event => {
+                    await sectionService.setPageReplaceLegacyBody(activePageId, event.target.checked);
+                    send(event.target.checked ? 'Switched to Full CMS Mode (replaces legacy body).' : 'Restored built-in page body alongside CMS sections.', 'info');
+                  }}
+                  className="h-3 w-3 accent-orange-600"
+                />
+                Full CMS Mode
+              </label>
+            )}
           </div>
         );
       })()}
@@ -534,6 +699,7 @@ export const PageSectionManager: React.FC<Props> = ({ notify }) => {
             <PageGadgetCard
               slot={item}
               sectionNumber={index + 1}
+              showPlacementControl={activePageId !== Page.HOME}
               expanded={expandedSlotId === item.id}
               onToggle={() => setExpandedSlotId(current => current === item.id ? null : item.id)}
               getInstances={getHomeGadgetInstances}

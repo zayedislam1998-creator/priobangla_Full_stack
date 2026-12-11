@@ -75,3 +75,55 @@ test('all homepage gadget renderers and editors wire live mobile layout controls
     assert.match(text, /mobile|Mobile/, `${rel} must support mobile layout controls`);
   }
 });
+
+import {
+  createContentGadgetConfig,
+  formatContentGadgetCode,
+  LEGACY_PAGE_SEEDS,
+  normalizeContentGadgetConfig,
+} from '../domain/contentGadgets.ts';
+
+test('content gadgets normalize text sections, page banners, cards, and legacy page seeds', () => {
+  assert.equal(formatContentGadgetCode('text-section', 1), 'T-CONTENT-001');
+  assert.equal(formatContentGadgetCode('page-banner', 3), 'P-BANNER-003');
+
+  const created = createContentGadgetConfig('text-section', 2, { title: 'About Us' });
+  assert.equal(created.instanceCode, 'T-CONTENT-002');
+  assert.equal(created.mobile.columns, 2);
+
+  const normalized = normalizeContentGadgetConfig({
+    kind: 'page-banner',
+    theme: 'invalid-theme',
+    columns: 99,
+    mobile: { mode: 'slider', columns: 2, rows: 1 },
+    cards: [{ title: 'Card 1', text: 'Details' }],
+  }, 4);
+  assert.equal(normalized.kind, 'page-banner');
+  assert.equal(normalized.theme, 'dark');
+  assert.equal(normalized.columns, 2);
+  assert.deepEqual(normalized.mobile, { mode: 'slider', columns: 2, rows: 1 });
+  assert.equal(normalized.cards.length, 1);
+
+  for (const key of ['about', 'about-priobangla', 'our-awards', 'our-partners', 'faqs', 'imld-2026', 'book-publications']) {
+    assert.ok(LEGACY_PAGE_SEEDS[key], `Expected legacy seed for ${key}`);
+  }
+});
+
+test('content-gadget is wired end-to-end with live sync, delete protection, and sub-page 2-col mobile grids', async () => {
+  const localCms = await readFile(new URL('../server/local-cms.ts', import.meta.url), 'utf8');
+  const cmsApi = await readFile(new URL('../services/cmsApi.ts', import.meta.url), 'utf8');
+  const catalog = await readFile(new URL('../services/homeGadgetCatalog.ts', import.meta.url), 'utf8');
+  const manager = await readFile(new URL('../components/manager/PageSectionManager.tsx', import.meta.url), 'utf8');
+
+  assert.match(localCms, /'content-gadget'/);
+  assert.match(cmsApi, /'content-gadget': 'prio-content-gadgets-changed'/);
+  assert.match(catalog, /id: 'text-content'/);
+  assert.match(catalog, /id: 'page-banner'/);
+  assert.match(manager, /handleImportLegacyContent/);
+  assert.match(manager, /Full CMS Mode/);
+
+  for (const pageFile of ['components/ProjectsPage.tsx', 'components/EventsPage.tsx', 'components/GalleryPage.tsx']) {
+    const src = await readFile(new URL(`../${pageFile}`, import.meta.url), 'utf8');
+    assert.match(src, /grid-cols-2/, `${pageFile} should render 2-column mobile cards`);
+  }
+});

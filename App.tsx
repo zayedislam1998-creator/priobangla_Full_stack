@@ -120,6 +120,9 @@ const App: React.FC<{ initialDashboard?: boolean }> = ({ initialDashboard = fals
   const [authorizationReady, setAuthorizationReady] = useState(false);
   const signedInDuringRestore = useRef(false);
   const [showChatbot, setShowChatbot] = useState(false);
+  const [, setSectionLayoutTick] = useState(0);
+
+  useEffect(() => sectionService.subscribe(() => setSectionLayoutTick(v => v + 1)), []);
 
   useEffect(() => {
     const syncRoute = () => {
@@ -295,6 +298,13 @@ const App: React.FC<{ initialDashboard?: boolean }> = ({ initialDashboard = fals
     Page.LOGIN,
   ].includes(currentPage) && !projectSlug && !articleSlug;
 
+  const activePageConfig = showPageBuilderPrelude ? sectionService.getPageConfig(currentPage) : undefined;
+  const replaceLegacyBody = Boolean(
+    showPageBuilderPrelude
+    && activePageConfig?.replaceLegacyBody
+    && sectionService.getPageBuilderSections(currentPage).some(section => section.visible && !section.builderDraft),
+  );
+
   const isDetailView = Boolean(projectSlug || articleSlug);
 
   return (
@@ -323,7 +333,12 @@ const App: React.FC<{ initialDashboard?: boolean }> = ({ initialDashboard = fals
                 <PageBuilderPrelude page={currentPage} />
               </Suspense>
             )}
-            {renderPage()}
+            {replaceLegacyBody ? null : <>{renderPage()}</>}
+            {showPageBuilderPrelude && !replaceLegacyBody && (
+              <Suspense fallback={null}>
+                <PageBuilderPrelude page={currentPage} position="below" />
+              </Suspense>
+            )}
             </VisualPage>
           )}
         </Suspense>

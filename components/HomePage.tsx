@@ -18,12 +18,16 @@ import { HomePostGrid } from './post/PostGridGadget';
 import { HomeActionProject } from './project/ActionProjectGadget';
 import type { ProjectGadgetConfig } from '../domain/projectGadgets';
 import { projectGadgetService } from '../services/projectGadgetService';
+import type { ContentGadgetConfig } from '../domain/contentGadgets';
+import { contentGadgetService } from '../services/contentGadgetService';
+import { HomeContentGadget } from './content/ContentGadgetRenderer';
 
 
 export const HomePage: React.FC<{ onNavigate: (p: Page) => void }> = ({ onNavigate }) => {
     const [, setSectionVersion] = useState(0);
     const [homepageDisplays, setHomepageDisplays] = useState<GalleryDisplayRecord[]>([]);
     const [projectConfigs, setProjectConfigs] = useState<ProjectGadgetConfig[]>([]);
+    const [contentConfigs, setContentConfigs] = useState<ContentGadgetConfig[]>([]);
     // Live page sections for video galleries and future managed sections.
     const [homepageSections, setHomepageSections] = useState<PageSection[]>(
         () => pageSectionService.readCache('home')
@@ -66,6 +70,14 @@ export const HomePage: React.FC<{ onNavigate: (p: Page) => void }> = ({ onNaviga
         return projectGadgetService.subscribePublished(
             items => setProjectConfigs(items.filter(item => item.status === 'active')),
             err => console.error('Failed to subscribe project visualizers', err),
+        );
+    }, []);
+
+    // Live published Text & Banner Gadgets
+    useEffect(() => {
+        return contentGadgetService.subscribePublished(
+            items => setContentConfigs(items.filter(item => item.status === 'active')),
+            err => console.error('Failed to subscribe content gadgets', err),
         );
     }, []);
 
@@ -178,6 +190,20 @@ export const HomePage: React.FC<{ onNavigate: (p: Page) => void }> = ({ onNaviga
                     case 'HomePostGrid':
                         component = <HomePostGrid instanceId={section.gadgetInstanceId} />;
                         break;
+                    case 'HomeTextSection': {
+                        const resolved = section.gadgetInstanceId
+                            ? contentConfigs.find(item => item.id === section.gadgetInstanceId)
+                            : contentConfigs.find(item => item.kind === 'text-section');
+                        component = <HomeContentGadget kind="text-section" config={resolved ?? null} instanceId={section.gadgetInstanceId} onNavigate={onNavigate} />;
+                        break;
+                    }
+                    case 'HomePageBanner': {
+                        const resolved = section.gadgetInstanceId
+                            ? contentConfigs.find(item => item.id === section.gadgetInstanceId)
+                            : contentConfigs.find(item => item.kind === 'page-banner');
+                        component = <HomeContentGadget kind="page-banner" config={resolved ?? null} instanceId={section.gadgetInstanceId} onNavigate={onNavigate} />;
+                        break;
+                    }
                     case 'HomeVideoGallery':
                         {
                           const selectedVideoSection = videoSectionFor(selectedDisplay);

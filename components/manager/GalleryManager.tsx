@@ -8,6 +8,7 @@ import { galleryRepository } from '../../services/galleryRepository';
 import { mediaService, type MediaFile, type MediaFolder } from '../../services/mediaService';
 import { SocialMagicBuilder } from './SocialMagicBuilder';
 import { PostGadgetManager } from './PostGadgetManager';
+import { ContentGadgetManager } from './ContentGadgetManager';
 import {
   getDisplayInstanceCode,
   nextDisplayInstanceCode,
@@ -46,7 +47,7 @@ export const GalleryManager: React.FC<Props> = ({ notify }) => {
   // Forms
   const [displayName, setDisplayName] = useState('');
   const [displayTab, setDisplayTab] = useState<DisplayKind>('slider');
-  const [builderPanel, setBuilderPanel] = useState<'components' | 'render' | 'social_magic' | 'posts'>('components');
+  const [builderPanel, setBuilderPanel] = useState<'components' | 'render' | 'social_magic' | 'posts' | 'content'>('components');
   const [displayAlbums, setDisplayAlbums] = useState<string[]>([]);
   const [displayFiles, setDisplayFiles] = useState<string[]>([]);
   const [displayUrls, setDisplayUrls] = useState<string[]>([]);
@@ -485,8 +486,9 @@ export const GalleryManager: React.FC<Props> = ({ notify }) => {
           <button title="Placement & Render Settings" onClick={() => setBuilderPanel('render')} className={`shrink-0 rounded-lg px-3 py-1.5 text-[11px] font-black ${builderPanel === 'render' ? 'bg-slate-900 text-white' : 'text-slate-600 hover:bg-white'}`}>Placement</button>
           <button onClick={() => setBuilderPanel('social_magic')} className={`shrink-0 rounded-lg px-3 py-1.5 text-[11px] font-black ${builderPanel === 'social_magic' ? 'bg-slate-900 text-white' : 'text-slate-600 hover:bg-white'}`}>Social Magic <span className="ml-1 text-[8px] opacity-60">S-MAGIC</span></button>
           <button onClick={() => setBuilderPanel('posts')} className={`shrink-0 rounded-lg px-3 py-1.5 text-[11px] font-black ${builderPanel === 'posts' ? 'bg-slate-900 text-white' : 'text-slate-600 hover:bg-white'}`}>Post Gadgets <span className="ml-1 text-[8px] opacity-60">P-GRID</span></button>
+          <button onClick={() => setBuilderPanel('content')} className={`shrink-0 rounded-lg px-3 py-1.5 text-[11px] font-black ${builderPanel === 'content' ? 'bg-slate-900 text-white' : 'text-slate-600 hover:bg-white'}`}>Text &amp; Banners <span className="ml-1 text-[8px] opacity-60">T-CONTENT</span></button>
         </div>
-        {builderPanel === 'render' ? <RenderSettings displays={displays} onOpen={kind => { kind === 'social_magic' ? setBuilderPanel('social_magic') : setBuilderPanel('components'); setDisplayTab(kind); setShowDisplayForm(false); }} /> : builderPanel === 'social_magic' ? <SocialMagicBuilder notify={send} displays={displays} onRefresh={loadDisplays} /> : builderPanel === 'posts' ? <PostGadgetManager notify={send} /> : <>
+        {builderPanel === 'render' ? <RenderSettings displays={displays} onOpen={kind => { kind === 'social_magic' ? setBuilderPanel('social_magic') : setBuilderPanel('components'); setDisplayTab(kind); setShowDisplayForm(false); }} /> : builderPanel === 'social_magic' ? <SocialMagicBuilder notify={send} displays={displays} onRefresh={loadDisplays} /> : builderPanel === 'posts' ? <PostGadgetManager notify={send} /> : builderPanel === 'content' ? <ContentGadgetManager notify={send} /> : <>
         {/* Display-system top tabs */}
         <DisplayKindTabs displayTab={displayTab} onSelectTab={tab => { setDisplayTab(tab); setDisplayPlacement(defaultPlacement[tab]); setShowDisplayForm(false); setEditingDisplayId(null); }} />
 

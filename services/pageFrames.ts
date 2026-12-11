@@ -31,6 +31,8 @@ export function pageFrames(sections: PageSection[], displays: readonly GalleryDi
       source = project.id;
     } else if (gadget.componentName === 'HomePostGrid') {
       source = instance || 'post-grid-default';
+    } else if (gadget.componentName === 'HomeTextSection' || gadget.componentName === 'HomePageBanner') {
+      source = instance || section.id;
     } else if (gadget.componentName === 'HomeTeamGallery') {
       source = instance || '';
     }

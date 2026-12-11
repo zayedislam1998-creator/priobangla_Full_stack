@@ -38,21 +38,21 @@ export const AboutContent: React.FC<{ variant?: AboutVariant }> = ({ variant = '
     const copy = variantCopy[variant];
 
     return (
-        <div className="bg-white p-6 md:p-8 rounded-3xl shadow-soft border border-slate-100 text-center max-w-4xl mx-auto">
-            <h2 className="text-4xl font-black text-slate-900 mb-4 italic uppercase tracking-tighter leading-none">
+        <div className="bg-white p-4 sm:p-6 md:p-8 rounded-2xl sm:rounded-3xl shadow-soft border border-slate-100 text-center max-w-4xl mx-auto">
+            <h2 className="text-2xl sm:text-4xl font-black text-slate-900 mb-3 sm:mb-4 italic uppercase tracking-tighter leading-none">
                 {variant === 'overview' ? getTxt('mission_title', 'Mission & Vision') : copy.title}
             </h2>
-            <p className="text-2xl text-slate-600 leading-relaxed font-light mb-6 italic tracking-tight">
+            <p className="text-base sm:text-2xl text-slate-600 leading-relaxed font-light mb-5 sm:mb-6 italic tracking-tight">
                 {variant === 'overview' ? getTxt('mission_desc', 'Prio Bangla is a tax-exempt 501(c)3 non-profit organization based in Arlington, Virginia.') : copy.subtitle}
             </p>
-            <div className="grid md:grid-cols-2 gap-4 md:gap-6 text-left">
-                <div className="p-6 bg-slate-50 rounded-2xl">
-                    <h4 className="font-black text-slate-800 text-xl mb-3 tracking-tight">{variant === 'overview' ? getTxt('value1_title', 'Authentic Value') : copy.cards[0].title}</h4>
-                    <p className="text-slate-500 font-medium leading-relaxed">{variant === 'overview' ? getTxt('value1_desc', 'We maintain the highest standards of cultural authenticity.') : copy.cards[0].text}</p>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-6 text-left">
+                <div className="p-4 sm:p-6 bg-slate-50 rounded-2xl">
+                    <h4 className="font-black text-slate-800 text-base sm:text-xl mb-2 sm:mb-3 tracking-tight">{variant === 'overview' ? getTxt('value1_title', 'Authentic Value') : copy.cards[0].title}</h4>
+                    <p className="text-xs sm:text-base text-slate-500 font-medium leading-relaxed">{variant === 'overview' ? getTxt('value1_desc', 'We maintain the highest standards of cultural authenticity.') : copy.cards[0].text}</p>
                 </div>
-                <div className="p-6 bg-slate-50 rounded-2xl">
-                    <h4 className="font-black text-slate-800 text-xl mb-3 tracking-tight">{variant === 'overview' ? getTxt('value2_title', 'Equity for All') : copy.cards[1].title}</h4>
-                    <p className="text-slate-500 font-medium leading-relaxed">{variant === 'overview' ? getTxt('value2_desc', 'Promoting arts equity across all communities.') : copy.cards[1].text}</p>
+                <div className="p-4 sm:p-6 bg-slate-50 rounded-2xl">
+                    <h4 className="font-black text-slate-800 text-base sm:text-xl mb-2 sm:mb-3 tracking-tight">{variant === 'overview' ? getTxt('value2_title', 'Equity for All') : copy.cards[1].title}</h4>
+                    <p className="text-xs sm:text-base text-slate-500 font-medium leading-relaxed">{variant === 'overview' ? getTxt('value2_desc', 'Promoting arts equity across all communities.') : copy.cards[1].text}</p>
                 </div>
             </div>
         </div>

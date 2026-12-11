@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { ChevronDown, ChevronUp, Copy } from 'lucide-react';
 import { normalizeSectionLayout } from '../../../services/sectionService';
 import { getHomeGadget, type HomeGadgetCategory } from '../../../services/homeGadgetCatalog';
-import type { SectionDeviceVisibility, SectionLayout, SectionLayoutMode } from '../../../types';
+import type { SectionDeviceVisibility, SectionLayout, SectionLayoutMode, SectionPagePlacement } from '../../../types';
 import { HOME_GADGET_GROUPS, type GadgetInstanceOption, type HomeGadgetHealth, type HomeStructureItem } from './homeStructure';
 
 const CompactNumberControl: React.FC<{
@@ -34,6 +34,7 @@ const CompactNumberControl: React.FC<{
 export const PageGadgetCard: React.FC<{
   slot: HomeStructureItem;
   sectionNumber: number;
+  showPlacementControl?: boolean;
   expanded: boolean;
   onToggle: () => void;
   getInstances: (slot: HomeStructureItem) => GadgetInstanceOption[];
@@ -45,6 +46,7 @@ export const PageGadgetCard: React.FC<{
 }> = ({
   slot,
   sectionNumber,
+  showPlacementControl = false,
   expanded,
   onToggle,
   getInstances,
@@ -104,6 +106,9 @@ export const PageGadgetCard: React.FC<{
         )}
         {draft.layout.deviceVisibility === 'mobile' && (
           <span className="shrink-0 rounded bg-purple-50 px-1.5 py-0.5 text-[8px] font-black uppercase text-purple-700">Mobile Only</span>
+        )}
+        {showPlacementControl && draft.layout.pagePlacement === 'below' && (
+          <span className="shrink-0 rounded bg-amber-50 px-1.5 py-0.5 text-[8px] font-black uppercase text-amber-700">Below</span>
         )}
         <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${health.state === 'ready' ? 'bg-emerald-500' : health.state === 'missing' ? 'bg-rose-400' : 'bg-slate-300'}`} title={health.label} />
       </button>
@@ -228,6 +233,18 @@ export const PageGadgetCard: React.FC<{
                 <option value="desktop">PC only</option>
                 <option value="mobile">Mobile only</option>
               </select>
+              {showPlacementControl && (
+                <select
+                  aria-label="Section page placement"
+                  value={draft.layout.pagePlacement || 'above'}
+                  onChange={event => updateLayout({ pagePlacement: event.currentTarget.value as SectionPagePlacement })}
+                  className="h-7 rounded border border-slate-200 bg-white px-1.5 text-[9px] font-black text-slate-700"
+                  title="Place section above or below built-in page content"
+                >
+                  <option value="above">Above body</option>
+                  <option value="below">Below body</option>
+                </select>
+              )}
               <label className="flex h-7 items-center rounded border border-slate-200 bg-white px-1.5 text-[8px] font-black uppercase text-slate-400">
                 Min H
                 <input value={draft.layout.minHeight} onChange={event => updateLayout({ minHeight: event.currentTarget.value })} className="ml-1 h-5 w-14 rounded border border-slate-200 px-1 text-[9px] font-black normal-case text-slate-700" />

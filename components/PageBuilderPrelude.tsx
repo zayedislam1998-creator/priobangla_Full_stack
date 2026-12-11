@@ -21,6 +21,9 @@ import { HomeActionProject } from './project/ActionProjectGadget';
 import { displayForSection, pageFrames } from '../services/pageFrames';
 import { projectGadgetService } from '../services/projectGadgetService';
 import type { ProjectGadgetConfig } from '../domain/projectGadgets';
+import { contentGadgetService } from '../services/contentGadgetService';
+import type { ContentGadgetConfig } from '../domain/contentGadgets';
+import { HomeContentGadget } from './content/ContentGadgetRenderer';
 
 const videoSectionForDisplay = (display: GalleryDisplayRecord): GalleryPageSection => {
   const behavior = display.behavior ?? {};
@@ -52,7 +55,8 @@ const PageBuilderGadget: React.FC<{
   section: PageSection;
   displays: readonly GalleryDisplayRecord[];
   projects: ProjectGadgetConfig[];
-}> = ({ section, displays, projects }) => {
+  contents: ContentGadgetConfig[];
+}> = ({ section, displays, projects, contents }) => {
   const { onNavigate } = useNavigation();
   const selectedDisplay = displayForSection(section, displays);
 
@@ -95,17 +99,37 @@ const PageBuilderGadget: React.FC<{
       return <FacebookCommunitySection />;
     case 'HomePostGrid':
       return <HomePostGrid instanceId={section.gadgetInstanceId} />;
+    case 'HomeTextSection': {
+      const resolved = section.gadgetInstanceId
+        ? contents.find(item => item.id === section.gadgetInstanceId)
+        : contents.find(item => item.kind === 'text-section');
+      return <HomeContentGadget kind="text-section" config={resolved ?? null} instanceId={section.gadgetInstanceId} onNavigate={onNavigate} />;
+    }
+    case 'HomePageBanner': {
+      const resolved = section.gadgetInstanceId
+        ? contents.find(item => item.id === section.gadgetInstanceId)
+        : contents.find(item => item.kind === 'page-banner');
+      return <HomeContentGadget kind="page-banner" config={resolved ?? null} instanceId={section.gadgetInstanceId} onNavigate={onNavigate} />;
+    }
     default:
       return null;
   }
 };
 
-export const PageBuilderPrelude: React.FC<{ page: Page }> = ({ page }) => {
+export const PageBuilderPrelude: React.FC<{ page: Page; position?: 'above' | 'below' | 'all' }> = ({ page, position = 'above' }) => {
   const [version, setVersion] = useState(0);
   const [displays, setDisplays] = useState<GalleryDisplayRecord[]>([]);
-  const sections = useMemo(
+  const allSections = useMemo(
     () => sectionService.getPageBuilderSections(page),
     [page, version],
+  );
+  const pageConfig = sectionService.getPageConfig(page);
+  const effectivePosition = pageConfig?.replaceLegacyBody ? 'all' : position;
+  const sections = useMemo(
+    () => effectivePosition === 'all'
+      ? allSections
+      : allSections.filter(section => (section.layout?.pagePlacement || 'above') === effectivePosition),
+    [allSections, effectivePosition],
   );
   const needsDisplays = sections.some(section => {
     const gadget = getHomeGadget(section.gadgetId) ?? getHomeGadgetByComponent(section.componentName);
@@ -132,14 +156,21 @@ export const PageBuilderPrelude: React.FC<{ page: Page }> = ({ page }) => {
     return projectGadgetService.subscribePublished(items => setProjects(items.filter(p => p.status === 'active')));
   }, [needsProjects]);
 
+  const [contents, setContents] = useState<ContentGadgetConfig[]>([]);
+  const needsContents = sections.some(s => s.visible && (s.componentName === 'HomeTextSection' || s.componentName === 'HomePageBanner'));
+  useEffect(() => {
+    if (!needsContents) return;
+    return contentGadgetService.subscribePublished(items => setContents(items.filter(c => c.status === 'active')));
+  }, [needsContents]);
+
   const frames = pageFrames(sections, displays, projects);
   if (!frames.length) return null;
 
   return (
-    <div data-page-builder-prelude={page}>
+    <div data-page-builder-prelude={page} data-prelude-position={effectivePosition}>
       {frames.map(section => (
         <SectionRenderer key={section.id} section={section}>
-          <PageBuilderGadget section={section} displays={displays} projects={projects} />
+          <PageBuilderGadget section={section} displays={displays} projects={projects} contents={contents} />
         </SectionRenderer>
       ))}
     </div>

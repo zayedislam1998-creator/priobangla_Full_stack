@@ -178,7 +178,7 @@ export const PageBanner: React.FC<PageBannerProps> = ({
   icon
 }) => {
   return (
-    <div className="w-full min-h-[160px] md:min-h-[200px] py-10 relative overflow-hidden bg-slate-900 flex items-center justify-center text-center px-4 group">
+    <div className="w-full min-h-[120px] sm:min-h-[160px] md:min-h-[200px] py-6 sm:py-10 relative overflow-hidden bg-slate-900 flex items-center justify-center text-center px-4 group">
       <div className="absolute inset-0">
         <img 
           src={bgImage} 

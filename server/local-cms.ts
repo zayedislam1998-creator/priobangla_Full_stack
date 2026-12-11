@@ -6,7 +6,7 @@ import { Prisma as Db } from './generated/prisma/client.ts';
 import { body, json, MediaError } from './media-http.ts';
 import { requireLocalPermission, sameLocalOrigin } from './local-auth.ts';
 
-const kinds = new Set(['site', 'layout', 'sections', 'display', 'post-gadget', 'project-gadget']);
+const kinds = new Set(['site', 'layout', 'sections', 'display', 'post-gadget', 'project-gadget', 'content-gadget']);
 const uuid = '[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}';
 const fileUrlPattern = new RegExp('/api/library/files/(' + uuid + ')/content', 'gi');
 const assetId = new RegExp('^' + uuid + '$', 'i');
@@ -125,7 +125,7 @@ export async function handleCms(req: Request): Promise<Response> {
     if (req.method === 'DELETE' && name) {
       if (kind === 'layout' && name === 'main') throw new MediaError(409, 'The page layout cannot be deleted.');
       await db.$transaction(async tx => {
-        if (['display', 'project-gadget', 'post-gadget'].includes(kind)) {
+        if (['display', 'project-gadget', 'post-gadget', 'content-gadget'].includes(kind)) {
           const links = await tx.cmsEntry.findMany({
             where: { kind: { in: ['layout', 'visual', 'visual-template'] } },
             select: { kind: true, draft: true, published: true },

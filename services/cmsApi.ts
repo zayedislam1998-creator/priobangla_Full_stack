@@ -1,6 +1,6 @@
 import { localRequest } from './libraryApi';
 
-export type CmsKind = 'site' | 'layout' | 'sections' | 'display' | 'post-gadget' | 'project-gadget';
+export type CmsKind = 'site' | 'layout' | 'sections' | 'display' | 'post-gadget' | 'project-gadget' | 'content-gadget';
 type Publication = 'publish' | 'draft' | 'unpublish';
 const route = (kind: CmsKind, id?: string, manage?: boolean) => '/api/cms/' + kind + (id ? '/' + encodeURIComponent(id) : '') + (manage ? '?manage=1' : '');
 
@@ -13,6 +13,7 @@ const kindSyncEvent: Record<CmsKind, string> = {
   display: 'prio-displays-changed',
   'post-gadget': 'prio-post-gadgets-changed',
   'project-gadget': 'prio-project-gadgets-changed',
+  'content-gadget': 'prio-content-gadgets-changed',
 };
 
 let syncChannel: BroadcastChannel | null = null;

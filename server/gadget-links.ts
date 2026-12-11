@@ -29,11 +29,14 @@ export function usesGadget(entries: Entry[], kind: string, id: string, active?: 
           const gadget = getHomeGadget(section.gadgetId) ?? getHomeGadgetByComponent(section.componentName);
           if (!gadget) continue;
           if (kind === 'display' ? !gadget.displayKind :
+              kind === 'content-gadget' ? (gadget.id !== 'text-content' && gadget.id !== 'page-banner') :
               gadget.id !== (kind === 'project-gadget' ? 'action-project' : 'post-grid')) continue;
           if (section.gadgetInstanceId) {
             if (section.gadgetInstanceId === id) return true;
           } else if (kind === 'display' ? active && active.kind === gadget.displayKind && active.placement === gadget.placement
-            : kind === 'project-gadget' ? firstProject === id : id === 'post-grid-default') return true;
+            : kind === 'project-gadget' ? firstProject === id
+            : kind === 'content-gadget' ? false
+            : id === 'post-grid-default') return true;
         }
       } else {
         // Includes visual drafts, current and previous layouts, templates and nested slots.
