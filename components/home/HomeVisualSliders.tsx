@@ -8,6 +8,7 @@ import type { GalleryDisplayRecord, ResolvedDisplaySource } from '../../domain/m
 import { mobileGridColsClass, mobileItemBudget, normalizeMobileLayout } from '../../domain/mobileLayout';
 import { useIsMobileViewport } from '../../hooks/useIsMobileViewport';
 import { useDisplayAutoplay } from '../gallery/DisplayRuntime';
+import { getInnerMediaMotionProps, getSliderContainerVariants, normalizeSliderMotionEffect } from '../gallery/sliderMotion';
 import { MobileSwipeCarousel } from '../ui/MobileSwipeCarousel';
 
 const HOME_PHOTO_LIMIT = 24;
@@ -307,11 +308,20 @@ export const HomeSmartSlider: React.FC<{ display?: GalleryDisplayRecord | null }
 export const HomeWideSlider: React.FC<{ display?: GalleryDisplayRecord | null; fluid?: boolean }> = ({ display, fluid = false }) => {
     const [slider, setSlider] = useState<any>(() => display ? { ...display, photos: [], designStyle: String(display.behavior?.designStyle || 'classic'), transitionEffect: display.behavior?.transitionEffect || 'slide', speed: display.behavior?.speed || 5000, widthMode: display.behavior?.widthMode === 'custom' ? 'custom' : 'full', width: Number(display.behavior?.width) || 870, height: Number(display.behavior?.height) || 260, focalPoint: display.behavior?.focalPoint || 'center' } : null);
     const [currentIndex, setCurrentIndex] = useState(0);
+    const [direction, setDirection] = useState<1 | -1>(1);
     const [naturalRatios, setNaturalRatios] = useState<Record<string, number>>({});
     const [isHovered, setIsHovered] = useState(false);
     const touchStartX = useRef<number | null>(null);
     const sliderRef = useRef<HTMLDivElement>(null);
     const autoplayActive = useDisplayAutoplay(display, sliderRef);
+
+    const goToSlide = (nextIdx: number, dir?: 1 | -1) => {
+        if (!slider || slider.photos.length <= 1) return;
+        const total = slider.photos.length;
+        const wrapped = ((nextIdx % total) + total) % total;
+        setDirection(dir ?? (wrapped >= currentIndex ? 1 : -1));
+        setCurrentIndex(wrapped);
+    };
 
     const load = async () => {
         try {
@@ -349,10 +359,26 @@ export const HomeWideSlider: React.FC<{ display?: GalleryDisplayRecord | null; f
     useEffect(() => {
         if (!slider || slider.photos.length <= 1 || !autoplayActive || isHovered) return;
         const interval = setInterval(() => {
+            setDirection(1);
             setCurrentIndex(prev => (prev + 1) % slider.photos.length);
         }, slider.speed);
         return () => clearInterval(interval);
     }, [slider, autoplayActive, isHovered]);
+
+    // Preload adjacent slide images so Framer Motion transitions start from decoded frames without flash
+    useEffect(() => {
+        if (!slider || slider.photos.length <= 1 || typeof window === 'undefined') return;
+        const total = slider.photos.length;
+        [
+            slider.photos[(currentIndex + 1) % total],
+            slider.photos[(currentIndex - 1 + total) % total],
+        ].forEach(url => {
+            if (url) {
+                const img = new window.Image();
+                img.src = url;
+            }
+        });
+    }, [slider, currentIndex]);
 
     if (!slider || slider.photos.length === 0) return <div ref={sliderRef} className="contents" aria-hidden="true" />;
 
@@ -416,27 +442,10 @@ export const HomeWideSlider: React.FC<{ display?: GalleryDisplayRecord | null; f
                 ? 'border-amber-200 bg-amber-50/95 text-slate-900 hover:bg-orange-600 hover:border-orange-600 hover:text-white'
                 : 'border-slate-200 bg-white/95 text-slate-700 hover:text-orange-600';
 
-    const effect = String(slider.transitionEffect || 'slide');
+    const effect = normalizeSliderMotionEffect(slider.transitionEffect);
     const isCardsTransition = effect === 'cards';
-    const isSlideTransition = effect === 'slide';
-    const isKenBurns = effect === 'ken-burns';
     const isCurtain = effect === 'curtain';
-    const slideInitial = isCardsTransition
-        ? { opacity: 0, x: '14%', scale: 0.88, rotateY: -12, zIndex: 2 }
-        : isSlideTransition
-            ? { opacity: 0, x: '6%', scale: isCinematic ? 1.03 : 1, zIndex: 2 }
-            : isCurtain
-                ? { opacity: 1, clipPath: 'inset(0 100% 0 0)', zIndex: 2 }
-                : isKenBurns
-                    ? { opacity: 0, scale: 1.08, zIndex: 2 }
-                    : { opacity: 0, scale: isCinematic ? 1.04 : 1, zIndex: 2 };
-    const slideExit = isCardsTransition
-        ? { opacity: 0, x: '-10%', scale: 0.9, rotateY: 10, zIndex: 1 }
-        : isSlideTransition
-            ? { opacity: 0, x: '-6%', scale: 1, zIndex: 1 }
-            : isCurtain
-                ? { opacity: 0.45, clipPath: 'inset(0 0% 0 0)', zIndex: 1 }
-                : { opacity: 0, scale: 1, zIndex: 1 };
+    const slideVariants = getSliderContainerVariants(effect);
 
     const totalSlides = slider.photos.length;
     const prevPhoto = totalSlides > 1 ? slider.photos[(currentIndex - 1 + totalSlides) % totalSlides] : '';
@@ -468,7 +477,7 @@ export const HomeWideSlider: React.FC<{ display?: GalleryDisplayRecord | null; f
                             <button
                                 type="button"
                                 aria-label="Show previous slide"
-                                onClick={() => setCurrentIndex(idx => (idx - 1 + totalSlides) % totalSlides)}
+                                onClick={() => goToSlide(currentIndex - 1, -1)}
                                 className="hidden md:block relative h-[76%] w-full overflow-hidden rounded-2xl border border-slate-200/80 bg-slate-900 opacity-75 shadow-lg transition-all duration-300 hover:opacity-100 hover:scale-[1.03]"
                                 style={{ aspectRatio: '16 / 11', transform: 'perspective(900px) rotateY(12deg) scale(0.95)' }}
                             >
@@ -488,10 +497,10 @@ export const HomeWideSlider: React.FC<{ display?: GalleryDisplayRecord | null; f
                                 const deltaX = (event.changedTouches[0]?.clientX ?? touchStartX.current) - touchStartX.current;
                                 touchStartX.current = null;
                                 if (Math.abs(deltaX) < 40) return;
-                                setCurrentIndex(index => (index + (deltaX < 0 ? 1 : -1) + slider.photos.length) % slider.photos.length);
+                                goToSlide(currentIndex + (deltaX < 0 ? 1 : -1), deltaX < 0 ? 1 : -1);
                             }}
                         >
-                            <AnimatePresence initial={false} mode="sync">
+                            <AnimatePresence initial={false} custom={direction} mode="sync">
                                 {(() => {
                                     const photo = slider.photos[currentIndex] ?? slider.photos[0];
                                     const fpUrlRaw = (slider.behavior?.focalPointsByUrl as Record<string, string> | undefined)?.[photo];
@@ -534,22 +543,9 @@ export const HomeWideSlider: React.FC<{ display?: GalleryDisplayRecord | null; f
                                             transform: scale !== 1 ? `scale(${scale})` : undefined,
                                           };
 
-                                    return (
-                                        <motion.div
-                                            key={currentIndex}
-                                            initial={slideInitial}
-                                            animate={{
-                                                opacity: 1,
-                                                x: 0,
-                                                scale: 1,
-                                                rotateY: 0,
-                                                zIndex: 2,
-                                                ...(isCurtain ? { clipPath: 'inset(0 0% 0 0)' } : {}),
-                                            }}
-                                            exit={slideExit}
-                                            transition={{ duration: isKenBurns ? Math.min(4.5, Math.max(1.4, Number(slider.speed || 5000) / 1200)) : isCinematic ? 0.9 : isCardsTransition ? 0.75 : 0.7, ease: [0.22, 1, 0.36, 1] }}
-                                            className="absolute inset-0 h-full w-full overflow-hidden"
-                                        >
+                                    const innerMotion = getInnerMediaMotionProps(effect, currentIndex, Number(slider.speed || 5000), useContainFit);
+                                    const mediaLayer = (
+                                        <>
                                             {useContainFit && (
                                                 <img
                                                     src={photo}
@@ -574,6 +570,43 @@ export const HomeWideSlider: React.FC<{ display?: GalleryDisplayRecord | null; f
                                                 }}
                                                 alt={slider.name || 'Slider image'}
                                             />
+                                        </>
+                                    );
+
+                                    return (
+                                        <motion.div
+                                            key={`${effect}:${currentIndex}`}
+                                            custom={direction}
+                                            variants={slideVariants}
+                                            initial="enter"
+                                            animate="center"
+                                            exit="exit"
+                                            style={{ willChange: 'transform, opacity' }}
+                                            className="absolute inset-0 h-full w-full overflow-hidden"
+                                        >
+                                            {innerMotion ? (
+                                                <motion.div
+                                                    initial={innerMotion.initial}
+                                                    animate={innerMotion.animate}
+                                                    transition={innerMotion.transition}
+                                                    style={{ willChange: 'transform' }}
+                                                    className="h-full w-full"
+                                                >
+                                                    {mediaLayer}
+                                                </motion.div>
+                                            ) : (
+                                                mediaLayer
+                                            )}
+                                            {isCurtain && (
+                                                <motion.div
+                                                    key={`curtain-seam-${currentIndex}`}
+                                                    initial={{ opacity: 0.65, x: direction >= 0 ? '96%' : '-96%' }}
+                                                    animate={{ opacity: 0, x: direction >= 0 ? '-12%' : '12%' }}
+                                                    transition={{ duration: 0.92, ease: [0.77, 0, 0.175, 1] }}
+                                                    aria-hidden="true"
+                                                    className="pointer-events-none absolute inset-y-0 left-0 z-[3] w-10 bg-gradient-to-r from-transparent via-white/35 to-transparent"
+                                                />
+                                            )}
                                             {(isCinematic || isFloating3D) && (
                                                 <div className="pointer-events-none absolute inset-0 z-[2] bg-gradient-to-t from-slate-950/55 via-transparent to-slate-950/20" />
                                             )}
@@ -610,10 +643,10 @@ export const HomeWideSlider: React.FC<{ display?: GalleryDisplayRecord | null; f
 
                             {slider.photos.length > 1 && (
                                 <>
-                                    <button type="button" onClick={() => setCurrentIndex(index => (index - 1 + slider.photos.length) % slider.photos.length)} aria-label="Previous wide slide" className={`absolute left-3 top-1/2 z-10 flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-full border opacity-0 shadow-lg transition-all group-hover:opacity-100 hover:scale-105 ${arrowClass}`}>
+                                    <button type="button" onClick={() => goToSlide(currentIndex - 1, -1)} aria-label="Previous wide slide" className={`absolute left-3 top-1/2 z-10 flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-full border opacity-0 shadow-lg transition-all group-hover:opacity-100 hover:scale-105 ${arrowClass}`}>
                                         <ChevronLeft size={19} />
                                     </button>
-                                    <button type="button" onClick={() => setCurrentIndex(index => (index + 1) % slider.photos.length)} aria-label="Next wide slide" className={`absolute right-3 top-1/2 z-10 flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-full border opacity-0 shadow-lg transition-all group-hover:opacity-100 hover:scale-105 ${arrowClass}`}>
+                                    <button type="button" onClick={() => goToSlide(currentIndex + 1, 1)} aria-label="Next wide slide" className={`absolute right-3 top-1/2 z-10 flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-full border opacity-0 shadow-lg transition-all group-hover:opacity-100 hover:scale-105 ${arrowClass}`}>
                                         <ChevronRight size={19} />
                                     </button>
                                 </>
@@ -624,7 +657,7 @@ export const HomeWideSlider: React.FC<{ display?: GalleryDisplayRecord | null; f
                             <button
                                 type="button"
                                 aria-label="Show next slide"
-                                onClick={() => setCurrentIndex(idx => (idx + 1) % totalSlides)}
+                                onClick={() => goToSlide(currentIndex + 1, 1)}
                                 className="hidden md:block relative h-[76%] w-full overflow-hidden rounded-2xl border border-slate-200/80 bg-slate-900 opacity-75 shadow-lg transition-all duration-300 hover:opacity-100 hover:scale-[1.03]"
                                 style={{ aspectRatio: '16 / 11', transform: 'perspective(900px) rotateY(-12deg) scale(0.95)' }}
                             >
@@ -641,7 +674,7 @@ export const HomeWideSlider: React.FC<{ display?: GalleryDisplayRecord | null; f
                     {slider.photos.map((_: string, idx: number) => (
                         <button
                             key={idx}
-                            onClick={() => setCurrentIndex(idx)}
+                            onClick={() => goToSlide(idx)}
                             className={`h-2 rounded-full transition-all duration-300 ${
                                 idx === currentIndex
                                     ? isCinematic || isFloating3D ? 'w-8 bg-orange-500 shadow-glow' : 'w-7 bg-orange-500'

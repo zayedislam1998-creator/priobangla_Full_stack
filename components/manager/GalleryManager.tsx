@@ -613,9 +613,10 @@ export const GalleryManager: React.FC<Props> = ({ notify }) => {
                           <label className="text-[11px] font-bold text-slate-600">
                             Transition
                             <select value={bannerStyle} onChange={e => setBannerStyle(e.target.value)} className="ml-2 rounded-lg border border-slate-200 bg-white px-2 py-1 text-xs font-semibold">
-                              <option value="classic">Classic slide</option>
+                              <option value="classic">Smooth slide</option>
                               <option value="fade">Elegant fade</option>
-                              <option value="parallax">Ken Burns parallax</option>
+                              <option value="cards">3D Card stack</option>
+                              <option value="parallax">Ken Burns zoom</option>
                               <option value="curtain">Curtain reveal</option>
                             </select>
                           </label>

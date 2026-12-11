@@ -195,8 +195,10 @@ test('Design Phase A fixes disconnected Video Playlist, Social Magic, Tab Galler
   assert.match(displayRenderer, /bg-slate-900 rounded-full/);
 
   const sliders = await readFile(new URL('../components/home/HomeVisualSliders.tsx', import.meta.url), 'utf8');
+  const sliderMotion = await readFile(new URL('../components/gallery/sliderMotion.ts', import.meta.url), 'utf8');
   assert.match(sliders, /cinematic-progress-/);
-  assert.match(sliders, /rotateY: -12/);
+  assert.match(sliders, /getSliderContainerVariants/);
+  assert.match(sliderMotion, /rotateY: dir >= 0 \? -28 : 28/);
 });
 
 test('Design Phase B adds 3D shapes, layered shadows, Split Collage Banner, and visual ThemePresetPicker', async () => {
@@ -235,7 +237,7 @@ test('Design Phase B adds 3D shapes, layered shadows, Split Collage Banner, and 
   assert.match(displayRenderer, /split-collage-banner/);
   assert.match(displayRenderer, /layered-ribbon/);
   assert.match(displayRenderer, /3d-elevated-card/);
-  assert.match(displayRenderer, /curtainVariants/);
+  assert.match(displayRenderer, /getSliderContainerVariants/);
 });
 
 test('Design Phase C adds PhotoCollageGrid collages and 3D Cinema/Social themes', async () => {
@@ -301,4 +303,30 @@ test('UI Phase 1 delivers compact dropdown Wide Slider prototype and working wid
   assert.match(pickerModal, /Fill &amp; Crop/);
   assert.match(pickerModal, /smartFit/);
   assert.match(pickerModal, /Math\.max\(1,/);
+});
+
+test('Wide Slider and Banner Gallery use shared Framer Motion physics for all 5 transition styles', async () => {
+  const motionEngine = await readFile(new URL('../components/gallery/sliderMotion.ts', import.meta.url), 'utf8');
+  for (const key of ["'slide'", "'fade'", "'cards'", "'ken-burns'", "'curtain'"]) {
+    assert.match(motionEngine, new RegExp(key));
+  }
+  assert.match(motionEngine, /getSliderContainerVariants/);
+  assert.match(motionEngine, /getInnerMediaMotionProps/);
+  assert.match(motionEngine, /transformPerspective: 1200/);
+  assert.match(motionEngine, /type: 'spring'/);
+  assert.match(motionEngine, /ease: 'linear'/);
+
+  const sliders = await readFile(new URL('../components/home/HomeVisualSliders.tsx', import.meta.url), 'utf8');
+  assert.match(sliders, /getSliderContainerVariants/);
+  assert.match(sliders, /getInnerMediaMotionProps/);
+  assert.match(sliders, /custom=\{direction\}/);
+  assert.match(sliders, /curtain-seam-/);
+
+  const renderer = await readFile(new URL('../components/gallery/DisplayRenderer.tsx', import.meta.url), 'utf8');
+  assert.match(renderer, /getSliderContainerVariants/);
+  assert.match(renderer, /getInnerMediaMotionProps/);
+  assert.match(renderer, /banner-seam-/);
+
+  const manager = await readFile(new URL('../components/manager/GalleryManager.tsx', import.meta.url), 'utf8');
+  assert.match(manager, /<option value="cards">3D Card stack<\/option>/);
 });

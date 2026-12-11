@@ -7,6 +7,7 @@ import { mediaRepository } from '../../services/mediaRepository';
 import { displayMediaUrls } from '../../services/mediaVariants';
 import { ChevronLeft, ChevronRight, X, Maximize2, ZoomIn, Images, Film, Play, Facebook, ExternalLink } from 'lucide-react';
 import { useDisplayAutoplay } from './DisplayRuntime';
+import { getInnerMediaMotionProps, getSliderContainerVariants, normalizeSliderMotionEffect } from './sliderMotion';
 import { mobileGridColsClass, mobileItemBudget, normalizeMobileLayout, type MobileLayoutConfig } from '../../domain/mobileLayout';
 import { useIsMobileViewport } from '../../hooks/useIsMobileViewport';
 import { MobileSwipeCarousel } from '../ui/MobileSwipeCarousel';
@@ -168,6 +169,17 @@ const BannerDisplay: React.FC<{ display: GalleryDisplayRecord; sources: Source[]
     return () => clearInterval(t);
   }, [items.length, paused, speed, lightboxIdx, autoplayActive]);
 
+  useEffect(() => {
+    if (items.length < 2 || typeof window === 'undefined') return;
+    [items[(current + 1) % items.length], items[(current - 1 + items.length) % items.length]].forEach(entry => {
+      const url = entry?.displayUrl || entry?.url;
+      if (url) {
+        const img = new window.Image();
+        img.src = url;
+      }
+    });
+  }, [items, current]);
+
   const go = (dir: 1 | -1) => {
     setDirection(dir);
     setCurrent(p => (p + dir + items.length) % items.length);
@@ -182,42 +194,14 @@ const BannerDisplay: React.FC<{ display: GalleryDisplayRecord; sources: Source[]
     display.behavior?.height === 'compact' ? 'h-36 md:h-48' :
                                              'h-56 md:h-80'; // cinematic / default
 
-  const isFade = style === 'fade';
-  const isParallax = style === 'parallax';
-  const isCurtain = style === 'curtain';
+  const effect = normalizeSliderMotionEffect(style);
+  const isCards = effect === 'cards';
+  const isCurtain = effect === 'curtain';
+  const activeVariants = getSliderContainerVariants(effect);
   const isElevated3D = bannerTheme === '3d-elevated-card';
   const isLayeredRibbon = bannerTheme === 'layered-ribbon';
   const isGlassStage = bannerTheme === 'glass-stage';
   const isSplitCollage = bannerTheme === 'split-collage-banner' && items.length > 1;
-
-  const slideVariants = {
-    enter: (d: number) => ({ x: d > 0 ? '100%' : '-100%', opacity: 1 }),
-    center: { x: 0, opacity: 1, zIndex: 1 },
-    exit: (d: number) => ({ x: d > 0 ? '-100%' : '100%', opacity: 1, zIndex: 0 }),
-  };
-  const fadeVariants = {
-    enter: { opacity: 0 },
-    center: { opacity: 1, zIndex: 1 },
-    exit: { opacity: 0, zIndex: 0 },
-  };
-  const parallaxVariants = {
-    enter: { opacity: 0, scale: 1.09 },
-    center: { opacity: 1, scale: 1, zIndex: 1 },
-    exit: { opacity: 0, scale: 0.97, zIndex: 0 },
-  };
-  const curtainVariants = {
-    enter: { opacity: 1, clipPath: 'inset(0 100% 0 0)', zIndex: 2 },
-    center: { opacity: 1, clipPath: 'inset(0 0% 0 0)', zIndex: 2 },
-    exit: { opacity: 0.4, clipPath: 'inset(0 0% 0 0)', zIndex: 1 },
-  };
-
-  const activeVariants = isCurtain
-    ? curtainVariants
-    : isParallax
-      ? parallaxVariants
-      : isFade
-        ? fadeVariants
-        : slideVariants;
 
   const wrapperClass = isGlassStage
     ? 'rounded-[22px] sm:rounded-[28px] border border-orange-200/70 bg-gradient-to-br from-orange-50/90 via-white/95 to-cyan-50/85 p-1.5 sm:p-2.5 shadow-[0_22px_50px_-18px_rgba(15,23,42,0.24)] backdrop-blur-md'
@@ -249,6 +233,7 @@ const BannerDisplay: React.FC<{ display: GalleryDisplayRecord; sources: Source[]
           <section
             ref={sectionRef}
             className={`relative ${heightClass} w-full overflow-hidden ${stageSurfaceClass} group`}
+            style={{ perspective: isCards ? 1200 : undefined }}
             aria-label={display.name}
             onMouseEnter={() => setPaused(true)}
             onMouseLeave={() => setPaused(false)}
@@ -300,21 +285,9 @@ const BannerDisplay: React.FC<{ display: GalleryDisplayRecord; sources: Source[]
                     }
                   : { objectPosition, transform: scale !== 1 ? `scale(${scale})` : undefined };
 
-                return (
-                  <motion.div
-                    key={current}
-                    custom={direction}
-                    variants={activeVariants}
-                    initial="enter"
-                    animate="center"
-                    exit="exit"
-                    transition={{
-                      duration: isParallax ? Math.min(3.5, Math.max(1.2, speed / 1400)) : isFade ? 0.7 : 0.75,
-                      ease: [0.22, 1, 0.36, 1],
-                    }}
-                    className="absolute inset-0 cursor-pointer overflow-hidden"
-                    onClick={() => setLightboxIdx(current)}
-                  >
+                const innerMotion = getInnerMediaMotionProps(effect, current, speed, isSmartFit);
+                const mediaNode = (
+                  <>
                     {isSmartFit && (
                       <div className="absolute inset-0 overflow-hidden pointer-events-none z-0">
                         <img src={item.thumbnailUrl || item.url} className="w-full h-full object-cover blur-3xl opacity-60 scale-110" alt="" />
@@ -330,6 +303,44 @@ const BannerDisplay: React.FC<{ display: GalleryDisplayRecord; sources: Source[]
                       decoding="async"
                       onError={(e) => { (e.target as HTMLImageElement).style.display = 'none'; }}
                     />
+                  </>
+                );
+
+                return (
+                  <motion.div
+                    key={`${effect}:${current}`}
+                    custom={direction}
+                    variants={activeVariants}
+                    initial="enter"
+                    animate="center"
+                    exit="exit"
+                    style={{ willChange: 'transform, opacity' }}
+                    className="absolute inset-0 cursor-pointer overflow-hidden"
+                    onClick={() => setLightboxIdx(current)}
+                  >
+                    {innerMotion ? (
+                      <motion.div
+                        initial={innerMotion.initial}
+                        animate={innerMotion.animate}
+                        transition={innerMotion.transition}
+                        style={{ willChange: 'transform' }}
+                        className="h-full w-full"
+                      >
+                        {mediaNode}
+                      </motion.div>
+                    ) : (
+                      mediaNode
+                    )}
+                    {isCurtain && (
+                      <motion.div
+                        key={`banner-seam-${current}`}
+                        initial={{ opacity: 0.65, x: direction >= 0 ? '96%' : '-96%' }}
+                        animate={{ opacity: 0, x: direction >= 0 ? '-12%' : '12%' }}
+                        transition={{ duration: 0.92, ease: [0.77, 0, 0.175, 1] }}
+                        aria-hidden="true"
+                        className="pointer-events-none absolute inset-y-0 left-0 z-[3] w-10 bg-gradient-to-r from-transparent via-white/35 to-transparent"
+                      />
+                    )}
                   </motion.div>
                 );
               })()}
