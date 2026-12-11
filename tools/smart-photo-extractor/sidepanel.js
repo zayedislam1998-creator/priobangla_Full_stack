@@ -3,8 +3,13 @@ import { evaluateItems } from './filter-engine.js';
 const STORAGE_KEYS = {
   dashboardUrl: 'spe_dashboard_url',
   preset: 'spe_preset',
+  aspectFilter: 'spe_aspect',
   hideUi: 'spe_hide_ui',
+  hideCrops: 'spe_hide_crops',
   dedupe: 'spe_dedupe',
+  autoHd: 'spe_auto_hd',
+  zeroDataPreview: 'spe_zero_data_preview',
+  allowLightbox: 'spe_allow_lightbox',
 };
 
 const appState = {
@@ -12,16 +17,24 @@ const appState = {
   activePageUrl: '',
   rawItems: [],
   evaluatedItems: [],
-  activeViewTab: 'real', // 'real' | 'all'
+  activeViewTab: 'real', // 'real' | 'pending' | 'all'
   displayMode: 'grid', // 'grid' | 'urls'
   preset: 'balanced',
+  aspectFilter: 'all',
   hideUiAndAvatars: true,
+  hideGridCrops: true,
   deduplicate: true,
+  autoResolveHd: true,
+  zeroDataPreview: true,
+  allowLightbox: false,
   searchQuery: '',
   selectedUrls: new Set(),
   deselectedRealUrls: new Set(),
   forceIncludedUrls: new Set(),
   scrolling: false,
+  resolvingHd: false,
+  autoResolvePending: false,
+  lastHdNotice: '',
   dashboardUrl: '',
 };
 
@@ -29,23 +42,33 @@ const el = {
   pageHost: document.getElementById('page-host'),
   btnSettings: document.getElementById('btn-settings'),
   settingsDrawer: document.getElementById('settings-drawer'),
+  toggleZeroData: document.getElementById('toggle-zero-data'),
+  toggleAllowLightbox: document.getElementById('toggle-allow-lightbox'),
   dashboardUrlInput: document.getElementById('dashboard-url'),
   btnSaveSettings: document.getElementById('btn-save-settings'),
   btnCloseSettings: document.getElementById('btn-close-settings'),
   btnScan: document.getElementById('btn-scan'),
   btnScroll: document.getElementById('btn-scroll'),
   scrollLabel: document.getElementById('scroll-label'),
+  btnResolveHd: document.getElementById('btn-resolve-hd'),
+  hdLabel: document.getElementById('hd-label'),
+  btnRetryHd: document.getElementById('btn-retry-hd'),
   btnClear: document.getElementById('btn-clear'),
   statusBanner: document.getElementById('status-banner'),
   statusText: document.getElementById('status-text'),
   tabReal: document.getElementById('tab-real'),
+  tabPending: document.getElementById('tab-pending'),
   tabAll: document.getElementById('tab-all'),
   countReal: document.getElementById('count-real'),
+  countPending: document.getElementById('count-pending'),
   countAll: document.getElementById('count-all'),
   presetSelect: document.getElementById('preset-select'),
+  aspectSelect: document.getElementById('aspect-select'),
   searchInput: document.getElementById('search-input'),
   toggleHideUi: document.getElementById('toggle-hide-ui'),
+  toggleHideCrops: document.getElementById('toggle-hide-crops'),
   toggleDedupe: document.getElementById('toggle-dedupe'),
+  toggleAutoHd: document.getElementById('toggle-auto-hd'),
   selectAll: document.getElementById('select-all'),
   selectedSummary: document.getElementById('selected-summary'),
   viewGrid: document.getElementById('view-grid'),
@@ -57,6 +80,7 @@ const el = {
   btnSendDashboard: document.getElementById('btn-send-dashboard'),
   btnCopy: document.getElementById('btn-copy'),
   btnExportTxt: document.getElementById('btn-export-txt'),
+  btnExportJson: document.getElementById('btn-export-json'),
 };
 
 function setStatus(message, tone = 'info', pulsing = false) {
@@ -70,6 +94,53 @@ function setStatus(message, tone = 'info', pulsing = false) {
   if (pulsing) el.statusBanner.classList.add('pulsing');
   el.statusText.textContent = message;
   el.statusBanner.classList.remove('hidden');
+}
+
+function getUnresolvedAlbumCount(includeFailed = false) {
+  return appState.rawItems.filter(
+    item =>
+      !item.isPageCover &&
+      !item.isCircular &&
+      !item.inAvatarContext &&
+      !item.hdResolved &&
+      (item.photoPageUrl || item.fbid || item.upgradeCandidateUrl) &&
+      (includeFailed || !item.hdFailed),
+  ).length;
+}
+
+function getFailedAlbumCount() {
+  return appState.rawItems.filter(
+    item => !item.hdResolved && item.hdFailed,
+  ).length;
+}
+
+function updateHdButton() {
+  const pending = getUnresolvedAlbumCount(false);
+  const failed = getFailedAlbumCount();
+
+  if (appState.resolvingHd) {
+    el.btnResolveHd.classList.remove('hidden', 'btn-emerald');
+    el.btnResolveHd.classList.add('btn-danger');
+    el.hdLabel.textContent = 'Stop HD';
+    el.btnRetryHd.classList.add('hidden');
+    return;
+  }
+
+  el.btnResolveHd.classList.remove('btn-danger');
+  el.btnResolveHd.classList.add('btn-emerald');
+  if (pending > 0) {
+    el.btnResolveHd.classList.remove('hidden');
+    el.hdLabel.textContent = `Resolve HD (${pending})`;
+  } else {
+    el.btnResolveHd.classList.add('hidden');
+  }
+
+  if (failed > 0) {
+    el.btnRetryHd.classList.remove('hidden');
+    el.btnRetryHd.textContent = `Retry (${failed})`;
+  } else {
+    el.btnRetryHd.classList.add('hidden');
+  }
 }
 
 function updateScrollButton(isScrolling) {
@@ -96,13 +167,22 @@ function isScriptableTab(tab) {
 }
 
 async function ensureScannerInjected(tabId) {
+  try {
+    await chrome.scripting.executeScript({
+      target: { tabId },
+      world: 'MAIN',
+      files: ['main-world-hook.js'],
+    });
+  } catch {
+    // Some restricted pages may disallow MAIN world injection; isolated scanner still runs.
+  }
   await chrome.scripting.executeScript({
     target: { tabId },
     files: ['page-scanner.js'],
   });
 }
 
-async function runScannerAction(actionName) {
+async function runScannerAction(actionName, actionArg = null) {
   const tab = await getActiveTab();
   if (!isScriptableTab(tab)) {
     setStatus('Open a regular http:// or https:// page first.', 'error');
@@ -114,12 +194,12 @@ async function runScannerAction(actionName) {
   await ensureScannerInjected(tab.id);
   const results = await chrome.scripting.executeScript({
     target: { tabId: tab.id },
-    func: async (method) => {
+    func: async (method, arg) => {
       const api = window.__smartPhotoExtractor;
       if (!api || typeof api[method] !== 'function') return null;
-      return await api[method]();
+      return arg === null || arg === undefined ? await api[method]() : await api[method](arg);
     },
-    args: [actionName],
+    args: [actionName, actionArg ?? null],
   });
   return results?.[0]?.result ?? null;
 }
@@ -137,25 +217,31 @@ function getVisibleItems() {
   if (appState.activeViewTab === 'real') {
     return appState.evaluatedItems.filter(item => item.isReal);
   }
+  if (appState.activeViewTab === 'pending') {
+    return appState.evaluatedItems.filter(item => item.isPendingHd);
+  }
   return appState.evaluatedItems;
 }
 
+function getSelectedOrderedItems() {
+  return appState.evaluatedItems.filter(item => appState.selectedUrls.has(item.url));
+}
+
 function getSelectedOrderedUrls() {
-  return appState.evaluatedItems
-    .filter(item => appState.selectedUrls.has(item.url))
-    .map(item => item.url);
+  return getSelectedOrderedItems().map(item => item.url);
 }
 
 function recomputeEvaluation() {
   appState.evaluatedItems = evaluateItems(appState.rawItems, {
     preset: appState.preset,
+    aspectFilter: appState.aspectFilter,
     hideUiAndAvatars: appState.hideUiAndAvatars,
+    hideGridCrops: appState.hideGridCrops,
     deduplicate: appState.deduplicate,
     searchQuery: appState.searchQuery,
     forceIncludedUrls: appState.forceIncludedUrls,
   });
 
-  // Sync default selection: every real photo is selected unless user explicitly unchecked it
   const nextSelected = new Set();
   for (const item of appState.evaluatedItems) {
     if (item.isReal && !appState.deselectedRealUrls.has(item.url)) {
@@ -180,12 +266,17 @@ function shortenUrlLabel(item) {
 
 function render() {
   const realCount = appState.evaluatedItems.filter(item => item.isReal).length;
+  const pendingCount = appState.evaluatedItems.filter(item => item.isPendingHd).length;
   const allCount = appState.evaluatedItems.length;
+
   el.countReal.textContent = String(realCount);
+  el.countPending.textContent = String(pendingCount);
   el.countAll.textContent = String(allCount);
 
   el.tabReal.classList.toggle('active', appState.activeViewTab === 'real');
   el.tabReal.setAttribute('aria-selected', String(appState.activeViewTab === 'real'));
+  el.tabPending.classList.toggle('active', appState.activeViewTab === 'pending');
+  el.tabPending.setAttribute('aria-selected', String(appState.activeViewTab === 'pending'));
   el.tabAll.classList.toggle('active', appState.activeViewTab === 'all');
   el.tabAll.setAttribute('aria-selected', String(appState.activeViewTab === 'all'));
 
@@ -201,6 +292,7 @@ function render() {
   el.btnSendDashboard.disabled = !hasSelected;
   el.btnCopy.disabled = !hasSelected;
   el.btnExportTxt.disabled = !hasSelected;
+  el.btnExportJson.disabled = !hasSelected;
 
   el.viewGrid.classList.toggle('active', appState.displayMode === 'grid');
   el.viewUrls.classList.toggle('active', appState.displayMode === 'urls');
@@ -254,30 +346,36 @@ function render() {
 
     checkbox.addEventListener('click', (event) => event.stopPropagation());
     checkbox.addEventListener('change', (event) => toggleItemSelection(event.target.checked));
-
     thumbWrap.addEventListener('click', () => toggleItemSelection(!isChecked));
-
-    const img = document.createElement('img');
-    img.className = 'thumb-img';
-    img.src = item.url;
-    img.alt = item.alt || 'Detected photo';
-    img.loading = 'lazy';
-    img.referrerPolicy = 'no-referrer';
-    img.addEventListener('error', () => {
-      img.remove();
-      const fallback = document.createElement('div');
-      fallback.className = 'thumb-fallback';
-      fallback.textContent = 'Preview blocked';
-      thumbWrap.appendChild(fallback);
-    });
-
     thumbWrap.appendChild(checkbox);
-    thumbWrap.appendChild(img);
+
+    const previewSrc = item.thumbUrl || (!appState.zeroDataPreview ? item.url : '');
+    if (previewSrc) {
+      const img = document.createElement('img');
+      img.className = 'thumb-img';
+      img.src = previewSrc;
+      img.alt = item.alt || 'Detected photo';
+      img.loading = 'lazy';
+      img.referrerPolicy = 'no-referrer';
+      img.addEventListener('error', () => {
+        img.remove();
+        const fallback = document.createElement('div');
+        fallback.className = 'thumb-fallback';
+        fallback.textContent = 'Cached preview unavailable';
+        thumbWrap.appendChild(fallback);
+      });
+      thumbWrap.appendChild(img);
+    } else {
+      const placeholder = document.createElement('div');
+      placeholder.className = 'thumb-placeholder';
+      placeholder.textContent = item.hdResolved ? 'HD URL Ready (0 MB preview)' : 'URL Ready (0 MB preview)';
+      thumbWrap.appendChild(placeholder);
+    }
 
     if (item.effectiveWidth > 0 && item.effectiveHeight > 0) {
       const dim = document.createElement('span');
-      dim.className = 'dim-badge';
-      dim.textContent = `${item.effectiveWidth}×${item.effectiveHeight}`;
+      dim.className = `dim-badge${item.hdResolved ? ' hd' : ''}`;
+      dim.textContent = `${item.effectiveWidth}x${item.effectiveHeight}${item.hdResolved ? ' HD' : ''}`;
       thumbWrap.appendChild(dim);
     }
 
@@ -286,7 +384,7 @@ function render() {
     openLink.href = item.url;
     openLink.target = '_blank';
     openLink.rel = 'noopener noreferrer';
-    openLink.title = 'Open original image URL';
+    openLink.title = 'Open image URL in new tab';
     openLink.textContent = '↗';
     openLink.addEventListener('click', (event) => event.stopPropagation());
     thumbWrap.appendChild(openLink);
@@ -300,13 +398,23 @@ function render() {
     title.title = item.url;
     meta.appendChild(title);
 
-    if (appState.activeViewTab === 'all' || item.forced) {
+    if (appState.activeViewTab !== 'real' || item.forced || item.isPendingHd) {
       const reasonRow = document.createElement('div');
       reasonRow.className = 'reason-row';
       if (item.isReal) {
         const pill = document.createElement('span');
         pill.className = 'pill pill-real';
-        pill.textContent = item.forced ? 'Included manually' : 'Real Photo';
+        pill.textContent = item.forced ? 'Included manually' : 'Real HD';
+        reasonRow.appendChild(pill);
+      } else if (item.hdFailed) {
+        const pill = document.createElement('span');
+        pill.className = 'pill pill-failed';
+        pill.textContent = 'HD metadata unavailable';
+        reasonRow.appendChild(pill);
+      } else if (item.isPendingHd) {
+        const pill = document.createElement('span');
+        pill.className = 'pill pill-pending';
+        pill.textContent = 'Pending HD';
         reasonRow.appendChild(pill);
       } else {
         for (const reason of item.reasons.slice(0, 2)) {
@@ -333,41 +441,73 @@ function applyRawScanResult(payload, isDone = true) {
     appState.activePageUrl = payload.pageUrl;
     updateHostSubtitle(payload.pageUrl);
   }
+  if (typeof payload.hdNotice === 'string' && payload.hdNotice) {
+    appState.lastHdNotice = payload.hdNotice;
+  }
+
   appState.rawItems = Array.isArray(payload.items) ? payload.items : [];
   recomputeEvaluation();
   render();
 
   const realCount = appState.evaluatedItems.filter(item => item.isReal).length;
   const rawCount = appState.rawItems.length;
+  const pendingHd = getUnresolvedAlbumCount(false);
+  const failedHd = getFailedAlbumCount();
+
+  appState.resolvingHd = Boolean(payload.resolvingHd);
+  updateScrollButton(Boolean(payload.scrolling));
+  updateHdButton();
 
   if (payload.scrolling) {
-    updateScrollButton(true);
-    setStatus(`Auto-scrolling… ${rawCount} detected · ${realCount} real photos`, 'info', true);
-  } else {
-    updateScrollButton(false);
-    if (isDone) {
-      if (rawCount === 0) {
-        setStatus('No image URLs detected on this view yet.', 'info', false);
-      } else {
-        setStatus(`Found ${realCount} real photo${realCount === 1 ? '' : 's'} (filtered from ${rawCount} total).`, 'success', false);
-      }
+    setStatus(`Auto-scrolling… ${rawCount} detected · ${realCount} HD ready`, 'info', true);
+    return;
+  }
+
+  if (payload.resolvingHd) {
+    const progress = payload.hdTotal ? ` (${payload.hdDone ?? 0}/${payload.hdTotal})` : '';
+    setStatus(`Resolving HD URLs${progress} (zero image downloads)… ${realCount} ready`, 'info', true);
+    return;
+  }
+
+  if (isDone) {
+    if (appState.autoResolvePending && appState.autoResolveHd && pendingHd > 0) {
+      appState.autoResolvePending = false;
+      void handleResolveHd(false);
+      return;
+    }
+    appState.autoResolvePending = false;
+    if (rawCount === 0) {
+      setStatus('No image URLs detected on this view yet.', 'info', false);
+    } else if (failedHd > 0 && realCount === 0 && appState.lastHdNotice) {
+      setStatus(appState.lastHdNotice, 'info', false);
+    } else if (pendingHd > 0 && realCount === 0) {
+      setStatus(`Detected ${pendingHd} album thumbnails. Click Resolve HD to extract Full-HD URLs.`, 'info', false);
+    } else if (failedHd > 0) {
+      setStatus(`Ready: ${realCount} HD URLs · ${failedHd} could not resolve (check Pending tab or click Retry).`, 'success', false);
+    } else {
+      setStatus(`Ready: ${realCount} Full-HD photo URL${realCount === 1 ? '' : 's'} (filtered from ${rawCount} total).`, 'success', false);
     }
   }
 }
 
 async function handleScanNow() {
+  appState.lastHdNotice = '';
   setStatus('Scanning active page…', 'info', true);
+  appState.autoResolvePending = true;
   try {
     const result = await runScannerAction('scanNow');
     if (result) applyRawScanResult(result, true);
   } catch (error) {
+    appState.autoResolvePending = false;
     setStatus(error?.message || 'Unable to scan this page.', 'error');
   }
 }
 
 async function handleToggleAutoScroll() {
+  appState.lastHdNotice = '';
   try {
     if (appState.scrolling) {
+      appState.autoResolvePending = true;
       const result = await runScannerAction('stopAutoScroll');
       updateScrollButton(false);
       if (result) {
@@ -377,12 +517,40 @@ async function handleToggleAutoScroll() {
       return;
     }
 
-    setStatus('Auto-scrolling page and collecting photos…', 'info', true);
+    appState.autoResolvePending = true;
+    setStatus('Auto-scrolling page and collecting photo links…', 'info', true);
     updateScrollButton(true);
     await runScannerAction('startAutoScroll');
   } catch (error) {
+    appState.autoResolvePending = false;
     updateScrollButton(false);
     setStatus(error?.message || 'Unable to auto-scroll this page.', 'error');
+  }
+}
+
+async function handleResolveHd(retryFailed = false) {
+  appState.autoResolvePending = false;
+  appState.lastHdNotice = '';
+  try {
+    if (appState.resolvingHd && !retryFailed) {
+      await runScannerAction('stopAutoScroll');
+      appState.resolvingHd = false;
+      updateHdButton();
+      return;
+    }
+    const pending = getUnresolvedAlbumCount(retryFailed);
+    if (!pending) return;
+    appState.resolvingHd = true;
+    updateHdButton();
+    setStatus(`Resolving Full-HD URLs for ${pending} items (zero image downloads)…`, 'info', true);
+    await runScannerAction('resolveFullHd', {
+      allowLightbox: appState.allowLightbox,
+      retryFailed,
+    });
+  } catch (error) {
+    appState.resolvingHd = false;
+    updateHdButton();
+    setStatus(error?.message || 'Unable to resolve Full-HD URLs.', 'error');
   }
 }
 
@@ -392,7 +560,11 @@ async function handleClear() {
   appState.selectedUrls.clear();
   appState.deselectedRealUrls.clear();
   appState.forceIncludedUrls.clear();
+  appState.autoResolvePending = false;
+  appState.resolvingHd = false;
+  appState.lastHdNotice = '';
   updateScrollButton(false);
+  updateHdButton();
   setStatus('');
   render();
 
@@ -420,7 +592,7 @@ async function handleCopyUrls() {
   if (!urls.length) return;
   try {
     await copyUrlsToClipboard(urls);
-    setStatus(`Copied ${urls.length} photo URL${urls.length === 1 ? '' : 's'} to clipboard.`, 'success');
+    setStatus(`Copied ${urls.length} HD photo URL${urls.length === 1 ? '' : 's'} to clipboard.`, 'success');
   } catch {
     setStatus('Clipboard write failed. Switch to URLs view and copy manually.', 'error');
   }
@@ -437,6 +609,27 @@ function handleExportTxt() {
   anchor.click();
   setTimeout(() => URL.revokeObjectURL(objectUrl), 1500);
   setStatus(`Exported ${urls.length} URLs as .txt list.`, 'success');
+}
+
+function handleExportJson() {
+  const items = getSelectedOrderedItems();
+  if (!items.length) return;
+  const payload = items.map(item => ({
+    url: item.url,
+    width: item.effectiveWidth || 0,
+    height: item.effectiveHeight || 0,
+    alt: item.alt || '',
+    hdResolved: Boolean(item.hdResolved),
+    sourceType: item.sourceType || 'img',
+  }));
+  const blob = new Blob([JSON.stringify(payload, null, 2) + '\n'], { type: 'application/json;charset=utf-8' });
+  const objectUrl = URL.createObjectURL(blob);
+  const anchor = document.createElement('a');
+  anchor.href = objectUrl;
+  anchor.download = `photo-urls-${Date.now()}.json`;
+  anchor.click();
+  setTimeout(() => URL.revokeObjectURL(objectUrl), 1500);
+  setStatus(`Exported ${items.length} URLs with metadata as .json.`, 'success');
 }
 
 async function findDashboardTab() {
@@ -508,7 +701,6 @@ async function injectUrlsIntoDashboard(tabId, urlsText) {
           (btn.textContent || '').toLowerCase().includes(text.toLowerCase()),
         );
 
-      // Ensure Smart File Manager is visible if user is on another dashboard section
       let textarea = document.getElementById('import-links');
       if (!textarea) {
         let remoteBtn = findButtonByText('Remote Import');
@@ -592,41 +784,58 @@ async function handleSendToDashboard() {
 
     const res = await injectUrlsIntoDashboard(targetTab.id, payloadText);
     if (res.ok) {
-      setStatus(`Sent ${urls.length} photo URLs to Smart File Manager.`, 'success');
+      setStatus(`Pasted ${urls.length} photo URLs into Smart File Manager.`, 'success');
     } else {
       setStatus(
-        `${res.reason} URLs were copied to clipboard—paste them manually into Remote Import.`,
+        `${res.reason} URLs were copied to clipboard—paste them manually.`,
         'info',
       );
     }
   } catch (error) {
-    setStatus(error?.message || 'Unable to send URLs to Dashboard (copied to clipboard).', 'error');
+    setStatus(error?.message || 'Unable to paste URLs to Dashboard (copied to clipboard).', 'error');
   }
 }
 
 async function restoreSettings() {
   try {
-    const stored = await chrome.storage.local.get([
-      STORAGE_KEYS.dashboardUrl,
-      STORAGE_KEYS.preset,
-      STORAGE_KEYS.hideUi,
-      STORAGE_KEYS.dedupe,
-    ]);
+    const stored = await chrome.storage.local.get(Object.values(STORAGE_KEYS));
     if (typeof stored[STORAGE_KEYS.dashboardUrl] === 'string') {
       appState.dashboardUrl = stored[STORAGE_KEYS.dashboardUrl];
       el.dashboardUrlInput.value = appState.dashboardUrl;
     }
     if (typeof stored[STORAGE_KEYS.preset] === 'string') {
-      appState.preset = stored[STORAGE_KEYS.preset];
+      const allowed = ['balanced', 'hd', 'uhd', 'any'];
+      appState.preset = allowed.includes(stored[STORAGE_KEYS.preset]) ? stored[STORAGE_KEYS.preset] : 'balanced';
       el.presetSelect.value = appState.preset;
+    }
+    if (typeof stored[STORAGE_KEYS.aspectFilter] === 'string') {
+      const allowed = ['all', 'landscape', 'portrait', 'square'];
+      appState.aspectFilter = allowed.includes(stored[STORAGE_KEYS.aspectFilter]) ? stored[STORAGE_KEYS.aspectFilter] : 'all';
+      el.aspectSelect.value = appState.aspectFilter;
     }
     if (typeof stored[STORAGE_KEYS.hideUi] === 'boolean') {
       appState.hideUiAndAvatars = stored[STORAGE_KEYS.hideUi];
       el.toggleHideUi.checked = appState.hideUiAndAvatars;
     }
+    if (typeof stored[STORAGE_KEYS.hideCrops] === 'boolean') {
+      appState.hideGridCrops = stored[STORAGE_KEYS.hideCrops];
+      el.toggleHideCrops.checked = appState.hideGridCrops;
+    }
     if (typeof stored[STORAGE_KEYS.dedupe] === 'boolean') {
       appState.deduplicate = stored[STORAGE_KEYS.dedupe];
       el.toggleDedupe.checked = appState.deduplicate;
+    }
+    if (typeof stored[STORAGE_KEYS.autoHd] === 'boolean') {
+      appState.autoResolveHd = stored[STORAGE_KEYS.autoHd];
+      el.toggleAutoHd.checked = appState.autoResolveHd;
+    }
+    if (typeof stored[STORAGE_KEYS.zeroDataPreview] === 'boolean') {
+      appState.zeroDataPreview = stored[STORAGE_KEYS.zeroDataPreview];
+      el.toggleZeroData.checked = appState.zeroDataPreview;
+    }
+    if (typeof stored[STORAGE_KEYS.allowLightbox] === 'boolean') {
+      appState.allowLightbox = stored[STORAGE_KEYS.allowLightbox];
+      el.toggleAllowLightbox.checked = appState.allowLightbox;
     }
   } catch {
     // Ignore storage read issues.
@@ -640,6 +849,17 @@ function wireEvents() {
 
   el.btnCloseSettings.addEventListener('click', () => {
     el.settingsDrawer.classList.add('hidden');
+  });
+
+  el.toggleZeroData.addEventListener('change', async (event) => {
+    appState.zeroDataPreview = event.target.checked;
+    await chrome.storage.local.set({ [STORAGE_KEYS.zeroDataPreview]: appState.zeroDataPreview }).catch(() => {});
+    render();
+  });
+
+  el.toggleAllowLightbox.addEventListener('change', async (event) => {
+    appState.allowLightbox = event.target.checked;
+    await chrome.storage.local.set({ [STORAGE_KEYS.allowLightbox]: appState.allowLightbox }).catch(() => {});
   });
 
   el.btnSaveSettings.addEventListener('click', async () => {
@@ -659,15 +879,22 @@ function wireEvents() {
     appState.dashboardUrl = raw;
     await chrome.storage.local.set({ [STORAGE_KEYS.dashboardUrl]: raw });
     el.settingsDrawer.classList.add('hidden');
-    setStatus(raw ? 'Dashboard target URL saved.' : 'Dashboard target URL cleared.', 'success');
+    setStatus('Settings saved.', 'success');
   });
 
   el.btnScan.addEventListener('click', handleScanNow);
   el.btnScroll.addEventListener('click', handleToggleAutoScroll);
+  el.btnResolveHd.addEventListener('click', () => handleResolveHd(false));
+  el.btnRetryHd.addEventListener('click', () => handleResolveHd(true));
   el.btnClear.addEventListener('click', handleClear);
 
   el.tabReal.addEventListener('click', () => {
     appState.activeViewTab = 'real';
+    render();
+  });
+
+  el.tabPending.addEventListener('click', () => {
+    appState.activeViewTab = 'pending';
     render();
   });
 
@@ -683,9 +910,23 @@ function wireEvents() {
     render();
   });
 
+  el.aspectSelect.addEventListener('change', async (event) => {
+    appState.aspectFilter = event.target.value;
+    await chrome.storage.local.set({ [STORAGE_KEYS.aspectFilter]: appState.aspectFilter }).catch(() => {});
+    recomputeEvaluation();
+    render();
+  });
+
   el.toggleHideUi.addEventListener('change', async (event) => {
     appState.hideUiAndAvatars = event.target.checked;
     await chrome.storage.local.set({ [STORAGE_KEYS.hideUi]: appState.hideUiAndAvatars }).catch(() => {});
+    recomputeEvaluation();
+    render();
+  });
+
+  el.toggleHideCrops.addEventListener('change', async (event) => {
+    appState.hideGridCrops = event.target.checked;
+    await chrome.storage.local.set({ [STORAGE_KEYS.hideCrops]: appState.hideGridCrops }).catch(() => {});
     recomputeEvaluation();
     render();
   });
@@ -695,6 +936,11 @@ function wireEvents() {
     await chrome.storage.local.set({ [STORAGE_KEYS.dedupe]: appState.deduplicate }).catch(() => {});
     recomputeEvaluation();
     render();
+  });
+
+  el.toggleAutoHd.addEventListener('change', async (event) => {
+    appState.autoResolveHd = event.target.checked;
+    await chrome.storage.local.set({ [STORAGE_KEYS.autoHd]: appState.autoResolveHd }).catch(() => {});
   });
 
   el.searchInput.addEventListener('input', (event) => {
@@ -732,6 +978,7 @@ function wireEvents() {
   el.btnSendDashboard.addEventListener('click', handleSendToDashboard);
   el.btnCopy.addEventListener('click', handleCopyUrls);
   el.btnExportTxt.addEventListener('click', handleExportTxt);
+  el.btnExportJson.addEventListener('click', handleExportJson);
 
   chrome.runtime.onMessage.addListener((message, sender) => {
     if (message?.type !== 'SPE_SCAN_UPDATE') return;

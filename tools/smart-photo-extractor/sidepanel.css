@@ -136,6 +136,10 @@ body {
   border-radius: 4px;
 }
 
+.settings-spacer {
+  margin-top: 10px;
+}
+
 .settings-actions {
   display: flex;
   gap: 6px;
@@ -143,12 +147,25 @@ body {
 }
 
 .toolbar {
-  display: grid;
-  grid-template-columns: 1fr 1fr auto;
-  gap: 8px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
   padding: 10px 14px;
   background: var(--surface);
   border-bottom: 1px solid var(--border);
+}
+
+.toolbar > .btn {
+  flex: 1 1 auto;
+}
+
+.btn-emerald {
+  background: var(--emerald);
+  color: #ffffff;
+}
+
+.btn-emerald:hover:not(:disabled) {
+  background: #047857;
 }
 
 .btn {
@@ -278,6 +295,10 @@ body {
   background: #f1f5f9;
 }
 
+.tabs-3 {
+  grid-template-columns: 1fr 1fr 0.85fr;
+}
+
 .tab {
   display: inline-flex;
   align-items: center;
@@ -322,6 +343,10 @@ body {
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: 6px;
+}
+
+.filter-grid-3 {
+  grid-template-columns: 1fr 0.9fr 1fr;
 }
 
 .select-input,
@@ -526,6 +551,10 @@ body {
   backdrop-filter: blur(4px);
 }
 
+.dim-badge.hd {
+  background: rgba(5, 150, 105, 0.92);
+}
+
 .open-link {
   position: absolute;
   bottom: 6px;
@@ -586,6 +615,32 @@ body {
   color: var(--amber);
 }
 
+.pill-pending {
+  background: #eff6ff;
+  color: #1d4ed8;
+}
+
+.pill-failed {
+  background: var(--rose-soft);
+  color: var(--rose);
+}
+
+.thumb-placeholder {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  width: 100%;
+  height: 100%;
+  padding: 8px;
+  text-align: center;
+  background: linear-gradient(135deg, #f8fafc 0%, #e2e8f0 100%);
+  color: #475569;
+  font-size: 10.5px;
+  font-weight: 700;
+}
+
 .url-list-wrap {
   height: 100%;
   display: flex;
@@ -621,6 +676,21 @@ body {
   width: 100%;
   padding: 10px 12px;
   font-size: 12.5px;
+}
+
+.footer-primary {
+  display: grid;
+  grid-template-columns: 1fr auto auto;
+  gap: 6px;
+}
+
+.footer-secondary-single {
+  display: flex;
+  justify-content: center;
+}
+
+.footer-secondary-single > .btn {
+  width: 100%;
 }
 
 .footer-secondary {

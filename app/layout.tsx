@@ -27,7 +27,7 @@ export default function RootLayout({ children }: Readonly<{ children: ReactNode 
       <head>
         <meta
           httpEquiv="Content-Security-Policy"
-          content={`default-src 'self'; ${scriptSrc}; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'self'; frame-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'`}
+          content={`default-src 'self'; ${scriptSrc}; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'self'; frame-src 'self' blob: https://www.facebook.com; object-src 'none'; base-uri 'self'; form-action 'self'`}
         />
         <meta httpEquiv="x-dns-prefetch-control" content="off" />
       </head>

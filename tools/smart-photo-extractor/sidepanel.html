@@ -16,7 +16,7 @@
           <p id="page-host" class="brand-subtitle">Ready to scan active tab</p>
         </div>
       </div>
-      <button id="btn-settings" type="button" class="icon-btn" title="Dashboard target settings" aria-label="Dashboard target settings">
+      <button id="btn-settings" type="button" class="icon-btn" title="Extractor settings" aria-label="Extractor settings">
         <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
           <circle cx="12" cy="12" r="3" />
           <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" />
@@ -26,14 +26,28 @@
 
     <section id="settings-drawer" class="settings-drawer hidden">
       <div class="settings-row">
-        <label for="dashboard-url" class="settings-label">Dashboard URL (optional fallback)</label>
+        <label class="checkbox-label strong">
+          <input id="toggle-zero-data" type="checkbox" checked />
+          <span>Zero-data previews (use cached thumbnails only)</span>
+        </label>
+        <p class="settings-hint">Prevents the side panel from downloading uncached external image files.</p>
+      </div>
+      <div class="settings-row settings-spacer">
+        <label class="checkbox-label strong">
+          <input id="toggle-allow-lightbox" type="checkbox" />
+          <span>Allow Facebook Lightbox fallback (loads images in tab)</span>
+        </label>
+        <p class="settings-hint">Keep unchecked for pure URL collection. Enable only when GraphQL/SSR metadata is unavailable.</p>
+      </div>
+      <div class="settings-row settings-spacer">
+        <label for="dashboard-url" class="settings-label">Dashboard URL (optional)</label>
         <input
           id="dashboard-url"
           type="url"
           class="text-input"
           placeholder="https://your-site.com/dashboard"
         />
-        <p class="settings-hint">Leave blank to auto-detect any open <code>/dashboard</code> tab. Saving a URL lets you open Smart File Manager automatically if it is not open yet.</p>
+        <p class="settings-hint">Optional fallback URL if you want to paste collected URLs into Smart File Manager.</p>
       </div>
       <div class="settings-actions">
         <button id="btn-save-settings" type="button" class="btn btn-primary btn-xs">Save Settings</button>
@@ -56,6 +70,12 @@
         </svg>
         <span id="scroll-label">Auto-Scroll</span>
       </button>
+      <button id="btn-resolve-hd" type="button" class="btn btn-emerald hidden" title="Resolve full-resolution URLs via lightweight metadata queries (no image downloads)">
+        <span id="hd-label">Resolve HD</span>
+      </button>
+      <button id="btn-retry-hd" type="button" class="btn btn-outline hidden" title="Retry failed HD URL resolutions">
+        Retry
+      </button>
       <button id="btn-clear" type="button" class="btn btn-ghost" title="Clear collected results">Clear</button>
     </section>
 
@@ -65,28 +85,38 @@
     </div>
 
     <section class="controls">
-      <div class="tabs" role="tablist">
+      <div class="tabs tabs-3" role="tablist">
         <button id="tab-real" type="button" class="tab active" role="tab" aria-selected="true">
-          Real Photos <span id="count-real" class="badge">0</span>
+          Real HD <span id="count-real" class="badge">0</span>
+        </button>
+        <button id="tab-pending" type="button" class="tab" role="tab" aria-selected="false">
+          Pending <span id="count-pending" class="badge">0</span>
         </button>
         <button id="tab-all" type="button" class="tab" role="tab" aria-selected="false">
-          All Detected <span id="count-all" class="badge">0</span>
+          All <span id="count-all" class="badge">0</span>
         </button>
       </div>
 
-      <div class="filter-grid">
+      <div class="filter-grid filter-grid-3">
         <select id="preset-select" class="select-input" aria-label="Minimum photo size preset">
-          <option value="balanced">Balanced (250px+)</option>
-          <option value="album">Album Grid (350px+)</option>
-          <option value="hd">HD Only (720px+)</option>
+          <option value="balanced">Standard (450px+)</option>
+          <option value="hd">Full HD (720px+)</option>
+          <option value="uhd">Large HD (1000px+)</option>
           <option value="any">Any Size</option>
+        </select>
+
+        <select id="aspect-select" class="select-input" aria-label="Aspect ratio filter">
+          <option value="all">All Ratios</option>
+          <option value="landscape">Landscape</option>
+          <option value="portrait">Portrait</option>
+          <option value="square">Square</option>
         </select>
 
         <input
           id="search-input"
           type="search"
           class="text-input"
-          placeholder="Filter URL or caption..."
+          placeholder="Filter URL..."
           aria-label="Filter URL or caption"
         />
       </div>
@@ -94,11 +124,19 @@
       <div class="toggles-row">
         <label class="checkbox-label">
           <input id="toggle-hide-ui" type="checkbox" checked />
-          <span>Hide avatars &amp; UI</span>
+          <span>Hide avatars &amp; covers</span>
+        </label>
+        <label class="checkbox-label">
+          <input id="toggle-hide-crops" type="checkbox" checked />
+          <span>Exclude grid crops</span>
         </label>
         <label class="checkbox-label">
           <input id="toggle-dedupe" type="checkbox" checked />
           <span>Deduplicate</span>
+        </label>
+        <label class="checkbox-label">
+          <input id="toggle-auto-hd" type="checkbox" checked />
+          <span>Auto-resolve HD URLs</span>
         </label>
       </div>
     </section>
@@ -124,8 +162,8 @@
             <path d="m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21" />
           </svg>
         </div>
-        <h2>Open any album or gallery</h2>
-        <p>Click <strong>Scan Page</strong> for visible photos, or <strong>Auto-Scroll</strong> to collect an entire Facebook album automatically.</p>
+        <h2>Pure HD URL Collector</h2>
+        <p>Click <strong>Scan Page</strong> or <strong>Auto-Scroll</strong> to collect clean Full-HD photo links with zero file downloads.</p>
       </div>
 
       <div id="photo-grid" class="photo-grid hidden"></div>
@@ -136,16 +174,17 @@
     </main>
 
     <footer class="footer">
-      <button id="btn-send-dashboard" type="button" class="btn btn-primary btn-send" disabled>
-        <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-          <path d="M22 2 11 13" />
-          <path d="m22 2-7 20-4-9-9-4Z" />
-        </svg>
-        Send to Smart File Manager
-      </button>
-      <div class="footer-secondary">
-        <button id="btn-copy" type="button" class="btn btn-outline" disabled>Copy URLs</button>
-        <button id="btn-export-txt" type="button" class="btn btn-ghost" title="Save URL list as .txt" disabled>.TXT</button>
+      <div class="footer-primary">
+        <button id="btn-copy" type="button" class="btn btn-primary btn-send" disabled>
+          Copy Selected HD URLs
+        </button>
+        <button id="btn-export-txt" type="button" class="btn btn-dark" title="Save URL list as .txt" disabled>.TXT</button>
+        <button id="btn-export-json" type="button" class="btn btn-outline" title="Save URL metadata as .json" disabled>.JSON</button>
+      </div>
+      <div class="footer-secondary-single">
+        <button id="btn-send-dashboard" type="button" class="btn btn-ghost btn-xs" disabled>
+          Paste into Smart File Manager (/dashboard)
+        </button>
       </div>
     </footer>
   </div>
