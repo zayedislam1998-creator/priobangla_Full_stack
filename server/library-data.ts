@@ -6,6 +6,7 @@ import type { MediaAsset, MediaVariant as StoredVariant, MediaFolder, Prisma } f
 import type { MediaFileRecord, MediaFolderRecord, MediaLibraryStats } from '../domain/media';
 import { cleanFilename, getMediaPolicy } from './media-storage.ts';
 import { MediaError, optionalId, text } from './media-http.ts';
+import { bumpRevisions } from './sync-bus.ts';
 
 export const publicAsset = (): Prisma.MediaAssetWhereInput => ({
   OR: [
@@ -23,17 +24,19 @@ export const publicAsset = (): Prisma.MediaAssetWhereInput => ({
 export const visibleAsset = (): Prisma.MediaAssetWhereInput => ({ state: 'READY', ...publicAsset() });
 
 export function fileRecord(asset: MediaAsset & { variants: StoredVariant[] }): MediaFileRecord {
-  const url = '/api/library/files/' + asset.id + '/content';
+  const rev = asset.contentRevision || 1;
+  const baseUrl = '/api/library/files/' + asset.id + '/content';
+  const url = `${baseUrl}?v=${rev}`;
   const variants = Object.fromEntries(asset.variants.map(variant => [variant.name, {
-    url: url + '?variant=' + variant.name,
+    url: `${baseUrl}?variant=${variant.name}&v=${rev}`,
     width: variant.width ?? 0,
     height: variant.height ?? 0,
     bytes: Number(variant.byteSize),
-    format: 'webp',
+    format: variant.contentType === 'image/avif' ? 'avif' : variant.contentType === 'image/jpeg' ? 'jpeg' : 'webp',
   }]));
   const largest = [...asset.variants].sort((a, b) => (b.width ?? 0) - (a.width ?? 0))[0];
-  const width = largest?.width ?? undefined;
-  const height = largest?.height ?? undefined;
+  const width = asset.width ?? largest?.width ?? undefined;
+  const height = asset.height ?? largest?.height ?? undefined;
   return {
     id: asset.id,
     folderId: asset.folderId ?? '',
@@ -132,7 +135,10 @@ export async function updateAsset(assetId: string, patch: Record<string, unknown
       }
       Object.assign(data, destination);
     }
-    return tx.mediaAsset.update({ where: { id: assetId }, data, include: { variants: true } });
+    const updated = await tx.mediaAsset.update({ where: { id: assetId }, data, include: { variants: true } });
+    const touchesPublic = patch.isPublic !== undefined || patch.action === 'trash' || patch.action === 'restore' || patch.alt !== undefined || patch.name !== undefined || asset.isPublic;
+    await bumpRevisions(tx, ['files', ...(touchesPublic ? ['public_media'] : [])]);
+    return updated;
   });
 }
 
@@ -162,6 +168,7 @@ async function removeAsset(assetId: string, requireTrash: boolean) {
     if ((await assetImpact(tx, assetId)).total) throw new MediaError(409, 'This file is still referenced.');
     deletedKey = asset.storageKey;
     await tx.mediaAsset.delete({ where: { id: assetId } });
+    await bumpRevisions(tx, ['files', ...(asset.isPublic ? ['public_media'] : [])]);
   });
 
   const legacyRoot = legacyMediaRoot();

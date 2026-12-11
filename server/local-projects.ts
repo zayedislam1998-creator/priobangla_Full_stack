@@ -6,6 +6,7 @@ import { requireLocalPermission, sameLocalOrigin } from './local-auth.ts';
 import { body, id, json, MediaError, optionalId, page, pageSize, text } from './media-http.ts';
 import { fileRecord } from './library-data.ts';
 import { albumRecord } from './album-data.ts';
+import { bumpRevisions } from './sync-bus.ts';
 
 function includeProject(editor: boolean) {
   return {
@@ -102,6 +103,7 @@ async function saveProject(projectId: string | null, input: Record<string, unkno
     if (imageIds.length) await tx.projectImage.createMany({ data: imageIds.map((assetId, position) => ({ projectId: project.id, assetId, position })) });
     if (albumIds.length) await tx.projectAlbum.createMany({ data: albumIds.map((albumId, position) => ({ projectId: project.id, albumId, position })) });
     await tx.auditEvent.create({ data: { actorId, action: projectId ? 'project.update' : 'project.create', targetType: 'project', targetId: project.id } });
+    await bumpRevisions(tx, ['projects', ...(status === 'PUBLISHED' ? ['public_media'] : [])]);
     return projectRecord(await tx.project.findUniqueOrThrow({ where: { id: project.id }, include: includeProject(true) }));
   });
 }

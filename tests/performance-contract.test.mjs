@@ -70,10 +70,11 @@ test('gallery media uses responsive variants and progressive visual budgets', as
   for (const source of [repository, home, renderer]) assert.doesNotMatch(source, /w800|w1200/);
 });
 
-test('communication polling is limited to visible selected threads and is not browser-local', async () => {
+test('communication updates use commit-driven push sync without polling intervals or browser-local storage', async () => {
   const app = await read('App.tsx');
   const userDashboard = await read('components/UserDashboard.tsx');
   const communication = await read('services/communicationService.ts');
+  const syncClientSource = await read('services/syncClient.ts');
   const inbox = await read('components/manager/InboxManagerApi.tsx');
   assert.doesNotMatch(app, /requestIdleCallback\(preload/);
   assert.match(app, /onDashboardIntent/);
@@ -83,8 +84,10 @@ test('communication polling is limited to visible selected threads and is not br
   assert.match(inbox, /if \(!selected\) return/);
   assert.match(inbox, /communicationService\.subscribeToTicket\(selected\.id/);
   assert.match(communication, /document\.visibilityState !== 'visible'/);
-  assert.match(communication, /window\.setInterval\(refresh, 5000\)/);
-  assert.doesNotMatch(communication, /localStorage|sessionStorage|subscribeToCalls|initiateCall|endCall/);
+  assert.match(communication, /subscribeByPush/);
+  assert.match(syncClientSource, /\/api\/sync\/stream/);
+  assert.doesNotMatch(syncClientSource, /setInterval|EventSource/);
+  assert.doesNotMatch(communication, /setInterval|localStorage|sessionStorage|subscribeToCalls|initiateCall|endCall/);
 });
 
 test('runtime performance probe is cache-independent and records core metrics', async () => {

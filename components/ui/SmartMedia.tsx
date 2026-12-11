@@ -12,7 +12,7 @@ interface Props extends Omit<React.ImgHTMLAttributes<HTMLImageElement>, 'src' | 
   fit?: 'cover' | 'contain';
 }
 
-const MAX_CONCURRENT = 12;
+const MAX_CONCURRENT = 16;
 let activeLoads = 0;
 interface LoadJob {
   cancelled: boolean;
@@ -130,7 +130,7 @@ export const SmartMedia: React.FC<Props> = ({ src, variants, width, height, size
           if (!entries.some(entry => entry.isIntersecting)) return;
           observer?.disconnect();
           requestImage();
-        }, { rootMargin: '320px 0px' });
+        }, { rootMargin: '600px 0px' });
         observer.observe(element);
       }
     }
@@ -151,7 +151,7 @@ export const SmartMedia: React.FC<Props> = ({ src, variants, width, height, size
     {requested && <picture>
       {!failed && byFormat.avif?.length ? <source type="image/avif" srcSet={srcSet(byFormat.avif)} sizes={sizes}/> : null}
       {!failed && byFormat.webp?.length ? <source type="image/webp" srcSet={srcSet(byFormat.webp)} sizes={sizes}/> : null}
-      <img key={resourceKey} {...imgProps} src={failed ? src : selected} srcSet={!failed && fallbackVariants.length ? srcSet(fallbackVariants) : undefined} sizes={sizes} width={width} height={height} alt={alt} loading="eager" fetchPriority={priority ? 'high' : 'auto'} decoding="async" className={`h-full w-full ${fit === 'cover' ? 'object-cover' : 'object-contain'} transition-opacity duration-300 ${decoded ? 'opacity-100' : 'opacity-0'}`} onLoad={event => { setDecodedKey(resourceKey); settleCurrentLoad(resourceKey); onLoad?.(event); }} onError={event => {
+      <img key={resourceKey} {...imgProps} src={failed ? src : selected} srcSet={!failed && fallbackVariants.length ? srcSet(fallbackVariants) : undefined} sizes={sizes} width={width} height={height} alt={alt} loading="eager" fetchPriority={priority ? 'high' : 'auto'} decoding="async" className={`h-full w-full ${fit === 'cover' ? 'object-cover' : 'object-contain'} transition-opacity duration-150 ${priority || decoded ? 'opacity-100' : 'opacity-0'}`} onLoad={event => { setDecodedKey(resourceKey); settleCurrentLoad(resourceKey); onLoad?.(event); }} onError={event => {
         if (selected !== src && fallbackAttemptedKey.current !== resourceKey) {
           fallbackAttemptedKey.current = resourceKey;
           setFailedKey(resourceKey);

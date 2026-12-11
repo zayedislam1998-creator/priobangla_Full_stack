@@ -4,6 +4,7 @@ import { AnimatePresence, motion } from 'framer-motion';
 import { galleryRepository } from '../../services/galleryRepository';
 import { mediaRepository } from '../../services/mediaRepository';
 import { mediaVariantUrl, type MediaVariantUsage } from '../../services/mediaVariants';
+import { syncClient } from '../../services/syncClient';
 import type { GalleryDisplayRecord, ResolvedDisplaySource } from '../../domain/media';
 import { mobileGridColsClass, mobileItemBudget, normalizeMobileLayout } from '../../domain/mobileLayout';
 import { useIsMobileViewport } from '../../hooks/useIsMobileViewport';
@@ -14,13 +15,23 @@ import { MobileSwipeCarousel } from '../ui/MobileSwipeCarousel';
 
 const HOME_PHOTO_LIMIT = 24;
 const uniquePhotoUrls = (urls: string[]) => [...new Set(urls.filter(url => url.startsWith('/api/library/') || /^https?:\/\//i.test(url)))].slice(0, HOME_PHOTO_LIMIT);
+const lookupFocalByUrl = (map: Record<string, string> | undefined, url: string) =>
+  map?.[url] ?? map?.[url.replace(/\?.*$/, '')];
 
 /** Resolve a bounded, context-appropriate photo list without pulling an album's full history. */
-const resolveDisplayPhotos = async (display: GalleryDisplayRecord, usage: Extract<MediaVariantUsage, 'card' | 'display'>): Promise<string[]> => {
+const resolveDisplayPhotos = async (
+    display: GalleryDisplayRecord,
+    usage: Extract<MediaVariantUsage, 'card' | 'display'>,
+    forceHydrateMedia = false,
+): Promise<string[]> => {
     const sources = display.behavior?.resolvedSources as ResolvedDisplaySource[] | undefined;
     if (Array.isArray(sources)) {
-        const needsVariantHydration = Number(display.behavior?.manifestVersion || 1) < 2
-            || sources.some(source => source.items.some(item => item.fileId && !(usage === 'display' ? item.displayUrl : item.cardUrl)));
+        const needsVariantHydration = forceHydrateMedia
+            || Number(display.behavior?.manifestVersion || 1) < 2
+            || sources.some(source => source.items.some(item => {
+                const candidate = usage === 'display' ? item.displayUrl : item.cardUrl;
+                return Boolean(item.fileId && (!candidate || !candidate.includes('?v=')));
+            }));
         const fileIds = needsVariantHydration
             ? Array.from(new Set(sources.flatMap(source => source.items.flatMap(item => item.fileId ? [item.fileId] : []))))
             : [];
@@ -70,14 +81,14 @@ export const HomeSmartSlider: React.FC<{ display?: GalleryDisplayRecord | null }
     const sliderRef = useRef<HTMLDivElement>(null);
     const autoplayActive = useDisplayAutoplay(display, sliderRef);
 
-    const load = async () => {
+    const load = async (forceHydrateMedia = false) => {
         try {
             const activeSlider = display === undefined
                 ? (await galleryRepository.listActiveDisplays()).find(d => (d.placement === 'home_showcase' || d.kind === 'slider') && d.status === 'active')
                 : display;
             
             if (activeSlider) {
-                const resolvedPhotos = await resolveDisplayPhotos(activeSlider, 'card');
+                const resolvedPhotos = await resolveDisplayPhotos(activeSlider, 'card', forceHydrateMedia);
 
                 setSliderAlbum({
                     ...activeSlider,
@@ -94,7 +105,8 @@ export const HomeSmartSlider: React.FC<{ display?: GalleryDisplayRecord | null }
     };
 
     useEffect(() => {
-        load();
+        void load(false);
+        return syncClient.subscribeScope(['public_media', 'cms:display'], () => load(true));
     }, [display]);
 
     useEffect(() => {
@@ -235,7 +247,7 @@ export const HomeSmartSlider: React.FC<{ display?: GalleryDisplayRecord | null }
                 break;
         }
 
-        const fpUrlRaw = (sliderAlbum.behavior?.focalPointsByUrl as Record<string, string> | undefined)?.[photo];
+        const fpUrlRaw = lookupFocalByUrl(sliderAlbum.behavior?.focalPointsByUrl as Record<string, string> | undefined, photo);
         let scale = 1;
         let objectPosition = 'center 35%';
         if (fpUrlRaw) {
@@ -329,14 +341,14 @@ export const HomeWideSlider: React.FC<{ display?: GalleryDisplayRecord | null; f
         setCurrentIndex(wrapped);
     };
 
-    const load = async () => {
+    const load = async (forceHydrateMedia = false) => {
         try {
             const activeWide = display === undefined
                 ? (await galleryRepository.listActiveDisplays()).find(d => (d.placement === 'home_hero' || d.kind === 'wide_slider') && d.status === 'active')
                 : display;
             
             if (activeWide) {
-                const resolvedPhotos = await resolveDisplayPhotos(activeWide, 'display');
+                const resolvedPhotos = await resolveDisplayPhotos(activeWide, 'display', forceHydrateMedia);
 
                 setSlider({
                     ...activeWide,
@@ -349,7 +361,7 @@ export const HomeWideSlider: React.FC<{ display?: GalleryDisplayRecord | null; f
                     height: Math.max(120, Number(activeWide.behavior?.height) || 500),
                     focalPoint: activeWide.behavior?.focalPoint || 'center'
                 });
-                setCurrentIndex(0);
+                if (!forceHydrateMedia) setCurrentIndex(0);
             } else {
                 setSlider(null);
             }
@@ -359,7 +371,8 @@ export const HomeWideSlider: React.FC<{ display?: GalleryDisplayRecord | null; f
     };
 
     useEffect(() => {
-        load();
+        void load(false);
+        return syncClient.subscribeScope(['public_media', 'cms:display'], () => load(true));
     }, [display]);
 
     useEffect(() => {
@@ -526,7 +539,7 @@ export const HomeWideSlider: React.FC<{ display?: GalleryDisplayRecord | null; f
                             <AnimatePresence initial={false} custom={direction} mode="sync">
                                 {(() => {
                                     const photo = slider.photos[currentIndex] ?? slider.photos[0];
-                                    const fpUrlRaw = (slider.behavior?.focalPointsByUrl as Record<string, string> | undefined)?.[photo];
+                                    const fpUrlRaw = lookupFocalByUrl(slider.behavior?.focalPointsByUrl as Record<string, string> | undefined, photo);
                                     let scale = 1;
                                     let objectPosition = slider.focalPoint || 'center 35%';
                                     const hasExplicitSmart = Boolean(fpUrlRaw && fpUrlRaw.includes('|smart'));

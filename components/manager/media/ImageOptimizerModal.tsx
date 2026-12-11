@@ -1,6 +1,13 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { CheckCircle2, Sparkles, Trash2, X } from 'lucide-react';
-import type { OptimizeApplyResult, OptimizeFormat, OptimizeMode, OptimizeOptions, OptimizePreviewItem } from '../../../domain/media';
+import type {
+  OptimizeApplyResult,
+  OptimizeFormat,
+  OptimizeMode,
+  OptimizeOptions,
+  OptimizePreviewItem,
+  ResizeFitMode,
+} from '../../../domain/media';
 import { mediaService, type MediaFile } from '../../../services/mediaService';
 import { formatBytes } from './formatBytes';
 
@@ -12,35 +19,72 @@ interface Props {
 }
 
 type PresetId = 'light' | 'balanced' | 'compact' | 'custom';
+type ResizePresetKey =
+  | 'original'
+  | 'long-2560'
+  | 'long-2048'
+  | 'long-1920'
+  | 'long-1440'
+  | 'long-1280'
+  | 'site-banner'
+  | 'site-hero'
+  | 'site-og'
+  | 'site-card'
+  | 'site-square'
+  | 'site-poster'
+  | 'custom';
+
 const analysisBatchSize = 4;
 
-const presets: Array<{ id: PresetId; label: string; detail: string; options: OptimizeOptions }> = [
+const presets: Array<{ id: PresetId; label: string; detail: string; resizeKey: ResizePresetKey; options: OptimizeOptions }> = [
   {
     id: 'light',
     label: 'Light',
     detail: '92% quality · Original dimensions · Minimal loss',
-    options: { quality: 92, maxWidth: 0, format: 'keep', stripMetadata: true },
+    resizeKey: 'original',
+    options: { quality: 92, maxWidth: 0, maxLongEdge: 0, format: 'keep', stripMetadata: true },
   },
   {
     id: 'balanced',
     label: 'Balanced (Recommended)',
-    detail: '82% MozJPEG/PNG · Max 2048px · Great savings',
-    options: { quality: 82, maxWidth: 2048, format: 'keep', stripMetadata: true },
+    detail: '82% MozJPEG/PNG · 2048px long-edge · Great savings',
+    resizeKey: 'long-2048',
+    options: { quality: 82, maxWidth: 0, maxLongEdge: 2048, format: 'keep', stripMetadata: true },
   },
   {
     id: 'compact',
     label: 'Web Compact',
-    detail: '68% quality · Max 1440px · Fastest page load',
-    options: { quality: 68, maxWidth: 1440, format: 'keep', stripMetadata: true },
+    detail: '68% quality · 1440px long-edge · Fastest page load',
+    resizeKey: 'long-1440',
+    options: { quality: 68, maxWidth: 0, maxLongEdge: 1440, format: 'keep', stripMetadata: true },
   },
+];
+
+const resizePresets: Array<{ key: ResizePresetKey; label: string; maxLongEdge?: number; w?: number; h?: number; fit?: ResizeFitMode }> = [
+  { key: 'original', label: 'Keep original dimensions', maxLongEdge: 0 },
+  { key: 'long-2560', label: '2560 px long-edge (2.5K)', maxLongEdge: 2560 },
+  { key: 'long-2048', label: '2048 px long-edge', maxLongEdge: 2048 },
+  { key: 'long-1920', label: '1920 px long-edge (Full HD)', maxLongEdge: 1920 },
+  { key: 'long-1440', label: '1440 px long-edge', maxLongEdge: 1440 },
+  { key: 'long-1280', label: '1280 px long-edge', maxLongEdge: 1280 },
+  { key: 'site-banner', label: 'Wide Banner (1792 × 500)', w: 1792, h: 500, fit: 'cover' },
+  { key: 'site-hero', label: 'Hero 16:9 (1920 × 1080)', w: 1920, h: 1080, fit: 'cover' },
+  { key: 'site-og', label: 'Social / OG (1200 × 630)', w: 1200, h: 630, fit: 'cover' },
+  { key: 'site-card', label: 'Card 4:3 (1200 × 900)', w: 1200, h: 900, fit: 'cover' },
+  { key: 'site-square', label: 'Square 1:1 (1080 × 1080)', w: 1080, h: 1080, fit: 'cover' },
+  { key: 'site-poster', label: 'Poster 3:4 (1200 × 1600)', w: 1200, h: 1600, fit: 'inside' },
+  { key: 'custom', label: 'Custom Width × Height…' },
 ];
 
 export const ImageOptimizerModal: React.FC<Props> = ({ files, defaultQuality = 82, onClose, onComplete }) => {
   const photos = useMemo(() => files.filter(file => file.type === 'photo'), [files]);
   const [preset, setPreset] = useState<PresetId>('balanced');
+  const [resizePreset, setResizePreset] = useState<ResizePresetKey>('long-2048');
   const [options, setOptions] = useState<OptimizeOptions>({
     quality: defaultQuality,
-    maxWidth: 2048,
+    maxWidth: 0,
+    maxLongEdge: 2048,
+    fit: 'inside',
     format: 'keep',
     stripMetadata: true,
   });
@@ -54,7 +98,17 @@ export const ImageOptimizerModal: React.FC<Props> = ({ files, defaultQuality = 8
   const previewRequest = useRef<AbortController | null>(null);
 
   const ids = useMemo(() => photos.map(photo => photo.id), [photos]);
-  const candidates = previews.filter(item => !item.error && item.savedBytes > 0).map(item => item.id);
+  const hasExplicitTransform = Boolean(
+    (options.maxLongEdge && options.maxLongEdge > 0)
+    || options.maxWidth > 0
+    || (options.targetWidth && options.targetWidth > 0)
+    || (options.targetHeight && options.targetHeight > 0)
+    || (options.targetSizeKb && options.targetSizeKb > 0)
+    || options.format !== 'keep',
+  );
+  const candidates = previews
+    .filter(item => !item.error && (item.savedBytes > 0 || hasExplicitTransform))
+    .map(item => item.id);
 
   const runPreview = async (nextOptions = options) => {
     if (!ids.length) return;
@@ -97,12 +151,52 @@ export const ImageOptimizerModal: React.FC<Props> = ({ files, defaultQuality = 8
     setOptions(current => ({ ...current, ...changes }));
   };
 
+  const handleResizePresetChange = (key: ResizePresetKey) => {
+    setResizePreset(key);
+    const spec = resizePresets.find(item => item.key === key);
+    if (!spec || key === 'custom') {
+      changeOptions({
+        maxLongEdge: 0,
+        maxWidth: 0,
+        targetWidth: options.targetWidth || 1200,
+        targetHeight: options.targetHeight || 0,
+        fit: options.fit ?? 'inside',
+      });
+      return;
+    }
+    if (spec.w || spec.h) {
+      changeOptions({
+        maxLongEdge: 0,
+        maxWidth: 0,
+        targetWidth: spec.w ?? 0,
+        targetHeight: spec.h ?? 0,
+        fit: spec.fit ?? 'cover',
+      });
+      return;
+    }
+    changeOptions({
+      maxLongEdge: spec.maxLongEdge ?? 0,
+      maxWidth: 0,
+      targetWidth: 0,
+      targetHeight: 0,
+    });
+  };
+
   const choosePreset = (id: PresetId) => {
     setPreset(id);
     const found = presets.find(item => item.id === id);
     if (found) {
-      setOptions(found.options);
-      void runPreview(found.options);
+      setResizePreset(found.resizeKey);
+      const next = {
+        ...found.options,
+        ...(id === 'balanced' && { quality: defaultQuality }),
+        targetWidth: 0,
+        targetHeight: 0,
+        targetSizeKb: 0,
+        fit: 'inside' as ResizeFitMode,
+      };
+      setOptions(next);
+      void runPreview(next);
     }
   };
 
@@ -119,10 +213,22 @@ export const ImageOptimizerModal: React.FC<Props> = ({ files, defaultQuality = 8
     setApplying(true);
     setError('');
     const applied: OptimizeApplyResult[] = [];
+    const draftMap = new Map(previews.filter(item => item.draftId).map(item => [item.id, item.draftId!]));
     try {
       for (let offset = 0; offset < candidates.length; offset += analysisBatchSize) {
         const batch = candidates.slice(offset, offset + analysisBatchSize);
-        const response = await mediaService.optimizeFiles(batch, options, mode, mode === 'copy' && deleteOriginals);
+        const batchDraftIds: Record<string, string> = {};
+        for (const id of batch) {
+          const draftId = draftMap.get(id);
+          if (draftId) batchDraftIds[id] = draftId;
+        }
+        const response = await mediaService.optimizeFiles(
+          batch,
+          options,
+          mode,
+          mode === 'copy' && deleteOriginals,
+          Object.keys(batchDraftIds).length ? batchDraftIds : undefined,
+        );
         applied.push(...response.results);
       }
     } catch (cause) {
@@ -130,10 +236,12 @@ export const ImageOptimizerModal: React.FC<Props> = ({ files, defaultQuality = 8
     } finally {
       if (applied.length) setResults(applied);
       const saved = applied.filter(item => !item.error);
-      if (saved.length) onComplete(`Optimized ${saved.length} image(s), saved ${formatBytes(saved.reduce((sum, item) => sum + item.savedBytes, 0))}.`);
+      if (saved.length) onComplete(`Optimized ${saved.length} image(s), saved ${formatBytes(saved.reduce((sum, item) => sum + Math.max(0, item.savedBytes), 0))}.`);
       setApplying(false);
     }
   };
+
+  const showCustomDimensions = resizePreset === 'custom' || Boolean((options.targetWidth && options.targetWidth > 0) || (options.targetHeight && options.targetHeight > 0));
 
   return (
     <div className="fixed inset-0 z-[120] grid place-items-center bg-slate-950/60 p-4 backdrop-blur-sm">
@@ -144,9 +252,9 @@ export const ImageOptimizerModal: React.FC<Props> = ({ files, defaultQuality = 8
               <Sparkles size={20} />
             </span>
             <div>
-              <h2 className="text-lg font-black text-slate-900">Smart Image Optimizer</h2>
+              <h2 className="text-lg font-black text-slate-900">Smart Image Optimizer &amp; Resizer</h2>
               <p className="text-xs text-slate-500">
-                {photos.length} image(s) · Review potential savings before saving changes.
+                {photos.length} image(s) · Single-encode preview staging · Click Preview savings after changing options.
               </p>
             </div>
           </div>
@@ -181,64 +289,124 @@ export const ImageOptimizerModal: React.FC<Props> = ({ files, defaultQuality = 8
                 ))}
               </div>
 
-              <fieldset disabled={applying} className="grid gap-3 rounded-2xl border border-slate-200 bg-slate-50 p-4 sm:grid-cols-4">
-                <label className="text-xs font-bold text-slate-700">
-                  Quality ({options.quality}%)
-                  <input
-                    type="range"
-                    min={10}
-                    max={100}
-                    value={options.quality}
-                    onChange={event => changeOptions({ quality: Number(event.target.value) })}
-                    className="mt-2 w-full accent-orange-600"
-                  />
-                </label>
+              <fieldset disabled={applying} className="space-y-3 rounded-2xl border border-slate-200 bg-slate-50 p-4">
+                <div className="grid gap-3 sm:grid-cols-4">
+                  <label className="text-xs font-bold text-slate-700">
+                    Quality ({options.quality}%)
+                    <input
+                      type="range"
+                      min={10}
+                      max={100}
+                      value={options.quality}
+                      onChange={event => changeOptions({ quality: Number(event.target.value) })}
+                      className="mt-2 w-full accent-orange-600"
+                    />
+                  </label>
 
-                <label className="text-xs font-bold text-slate-700">
-                  Max Width
-                  <select
-                    value={options.maxWidth}
-                    onChange={event => changeOptions({ maxWidth: Number(event.target.value) })}
-                    className="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-bold"
-                  >
-                    <option value={0}>Keep original</option>
-                    <option value={2560}>2560 px (2.5K)</option>
-                    <option value={2048}>2048 px</option>
-                    <option value={1920}>1920 px (Full HD)</option>
-                    <option value={1440}>1440 px</option>
-                    <option value={1280}>1280 px</option>
-                  </select>
-                </label>
+                  <label className="text-xs font-bold text-slate-700">
+                    Resize / Preset
+                    <select
+                      value={resizePreset}
+                      onChange={event => handleResizePresetChange(event.target.value as ResizePresetKey)}
+                      className="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-bold"
+                    >
+                      {resizePresets.map(item => (
+                        <option key={item.key} value={item.key}>{item.label}</option>
+                      ))}
+                    </select>
+                  </label>
 
-                <label className="text-xs font-bold text-slate-700">
-                  Output Format
-                  <select
-                    value={options.format}
-                    onChange={event => changeOptions({ format: event.target.value as OptimizeFormat })}
-                    className="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-bold"
-                  >
-                    <option value="keep">Keep original (JPEG / PNG)</option>
-                    <option value="jpeg">JPEG (MozJPEG)</option>
-                    <option value="png">PNG (Palette)</option>
-                    <option value="webp">WebP</option>
-                    <option value="avif">AVIF</option>
-                  </select>
-                </label>
+                  <label className="text-xs font-bold text-slate-700">
+                    Output Format
+                    <select
+                      value={options.format}
+                      onChange={event => changeOptions({ format: event.target.value as OptimizeFormat })}
+                      className="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-bold"
+                    >
+                      <option value="keep">Keep original (JPEG / PNG)</option>
+                      <option value="auto">Smart Auto (Best WebP/AVIF)</option>
+                      <option value="jpeg">JPEG (MozJPEG)</option>
+                      <option value="png">PNG (Palette)</option>
+                      <option value="webp">WebP</option>
+                      <option value="avif">AVIF</option>
+                    </select>
+                  </label>
 
-                <div className="flex flex-col justify-between gap-2">
+                  <label className="text-xs font-bold text-slate-700">
+                    Target Max Size (KB)
+                    <input
+                      type="number"
+                      min={0}
+                      max={50000}
+                      placeholder="0 = Quality slider"
+                      value={options.targetSizeKb || ''}
+                      onChange={event => changeOptions({ targetSizeKb: Math.max(0, Math.round(Number(event.target.value) || 0)) })}
+                      className="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-bold"
+                    />
+                  </label>
+                </div>
+
+                {showCustomDimensions && (
+                  <div className="grid gap-3 border-t border-slate-200/80 pt-3 sm:grid-cols-3">
+                    <label className="text-xs font-bold text-slate-700">
+                      Target Width (px)
+                      <input
+                        type="number"
+                        min={0}
+                        max={12000}
+                        placeholder="Auto"
+                        value={options.targetWidth || ''}
+                        onChange={event => {
+                          setResizePreset('custom');
+                          changeOptions({ targetWidth: Math.max(0, Math.round(Number(event.target.value) || 0)), maxLongEdge: 0, maxWidth: 0 });
+                        }}
+                        className="mt-1 w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-bold"
+                      />
+                    </label>
+                    <label className="text-xs font-bold text-slate-700">
+                      Target Height (px)
+                      <input
+                        type="number"
+                        min={0}
+                        max={12000}
+                        placeholder="Auto"
+                        value={options.targetHeight || ''}
+                        onChange={event => {
+                          setResizePreset('custom');
+                          changeOptions({ targetHeight: Math.max(0, Math.round(Number(event.target.value) || 0)), maxLongEdge: 0, maxWidth: 0 });
+                        }}
+                        className="mt-1 w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-bold"
+                      />
+                    </label>
+                    <label className="text-xs font-bold text-slate-700">
+                      Resize Fit Mode
+                      <select
+                        value={options.fit ?? 'inside'}
+                        onChange={event => changeOptions({ fit: event.target.value as ResizeFitMode })}
+                        className="mt-1 w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-bold"
+                      >
+                        <option value="inside">Fit inside (No crop)</option>
+                        <option value="cover">Smart crop (Cover · Attention)</option>
+                        <option value="contain">Contain (Keep full frame)</option>
+                      </select>
+                    </label>
+                  </div>
+                )}
+
+                <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
                   <label className="flex items-center gap-2 text-xs font-bold text-slate-700">
                     <input
                       type="checkbox"
                       checked={options.stripMetadata !== false}
                       onChange={event => changeOptions({ stripMetadata: event.target.checked })}
                     />
-                    Strip camera EXIF
+                    Strip camera EXIF metadata
                   </label>
                   <button
                     type="button"
                     disabled={previewing || applying}
                     onClick={() => void runPreview(options)}
-                    className="rounded-xl bg-slate-900 px-3 py-2 text-xs font-black text-white hover:bg-slate-800 disabled:opacity-50"
+                    className="rounded-xl bg-slate-900 px-4 py-2 text-xs font-black text-white hover:bg-slate-800 disabled:opacity-50"
                   >
                     {previewing ? 'Analyzing…' : 'Preview savings'}
                   </button>
@@ -252,7 +420,7 @@ export const ImageOptimizerModal: React.FC<Props> = ({ files, defaultQuality = 8
                     <input type="radio" name="opt-mode" checked={mode === 'replace'} onChange={() => setMode('replace')} className="mt-1" />
                     <div>
                       <p className="text-xs font-black text-slate-900">Replace Original (Delete heavy original permanently)</p>
-                      <p className="mt-0.5 text-[11px] text-slate-500">Deletes the old heavy file and keeps only this optimized file in-place so URLs stay intact.</p>
+                      <p className="mt-0.5 text-[11px] text-slate-500">Deletes the old heavy file and updates URLs cleanly across the site.</p>
                     </div>
                   </label>
                   <label className={`flex cursor-pointer items-start gap-2.5 rounded-xl border p-3 ${mode === 'copy' ? 'border-orange-500 bg-orange-50/70' : 'border-slate-200'}`}>
@@ -314,6 +482,7 @@ export const ImageOptimizerModal: React.FC<Props> = ({ files, defaultQuality = 8
                           <p className="truncate font-bold text-slate-800">{item.name}</p>
                           <p className="text-[11px] text-slate-400">
                             {item.currentWidth}×{item.currentHeight} → {item.width}×{item.height} · {item.targetMime.replace('image/', '').toUpperCase()}
+                            {item.effectiveQuality ? ` · Q${item.effectiveQuality}` : ''}
                           </p>
                         </div>
                         {item.error ? (
@@ -322,7 +491,7 @@ export const ImageOptimizerModal: React.FC<Props> = ({ files, defaultQuality = 8
                           <div className="text-right">
                             <span className="font-bold text-slate-700">{formatBytes(item.currentBytes)} → {formatBytes(item.optimizedBytes)}</span>
                             <span className={`ml-2 rounded-full px-2 py-0.5 text-[10px] font-black ${item.savedBytes > 0 ? 'bg-emerald-100 text-emerald-800' : 'bg-slate-100 text-slate-600'}`}>
-                              {item.savedBytes > 0 ? `-${item.savedPercent}%` : 'No savings with these settings'}
+                              {item.savedBytes > 0 ? `-${item.savedPercent}%` : hasExplicitTransform ? 'Resized/Converted' : 'No savings'}
                             </span>
                           </div>
                         )}
@@ -347,7 +516,7 @@ export const ImageOptimizerModal: React.FC<Props> = ({ files, defaultQuality = 8
               className="inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-orange-600 to-rose-600 px-5 py-2 text-xs font-black text-white shadow-sm hover:opacity-95 disabled:opacity-50"
             >
               <Sparkles size={14} />
-              {applying ? 'Optimizing…' : mode === 'replace' ? `Optimize & replace (${candidates.length})` : `Save optimized copies (${candidates.length})`}
+              {applying ? 'Applying…' : mode === 'replace' ? `Optimize & replace (${candidates.length})` : `Save optimized copies (${candidates.length})`}
             </button>
           )}
         </footer>

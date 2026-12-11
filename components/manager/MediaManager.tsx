@@ -29,7 +29,9 @@ import { PhotoEditorModal } from './media/PhotoEditorModal';
 import { SmartUploadQueue, type QueueTransfer } from './media/SmartUploadQueue';
 
 export interface MediaManagerPickerProps {
-  kind?: 'photo' | 'video';
+  kind?: 'photo' | 'video' | 'other';
+  multiple?: boolean;
+  requireSelection?: boolean;
   selectedIds?: string[];
   title?: string;
   onApply: (files: MediaFile[]) => void | Promise<void>;
@@ -225,7 +227,10 @@ export const MediaManager = ({ notify, picker }: Props) => {
       async (file, signal, progress) => {
         const uploaded = await mediaService.uploadFile(file, destination, progress, signal);
         if (picker) {
-          setSelectedIds(current => (current.includes(uploaded.id) ? current : [...current, uploaded.id]));
+          setSelectedIds(current => {
+            if (picker.multiple === false) return [uploaded.id];
+            return current.includes(uploaded.id) ? current : [...current, uploaded.id];
+          });
         }
         return 'Uploaded';
       },
@@ -268,7 +273,10 @@ export const MediaManager = ({ notify, picker }: Props) => {
       async (url, signal) => {
         const result = await mediaService.importImage(url, destination, signal, false);
         if (picker && result.file?.id) {
-          setSelectedIds(current => (current.includes(result.file.id) ? current : [...current, result.file.id]));
+          setSelectedIds(current => {
+            if (picker.multiple === false) return [result.file.id];
+            return current.includes(result.file.id) ? current : [...current, result.file.id];
+          });
         }
         return result.duplicate ? 'Already in folder' : 'Imported';
       },
@@ -318,7 +326,12 @@ export const MediaManager = ({ notify, picker }: Props) => {
 
   const toggleCheck = (id: string, event?: React.MouseEvent) => {
     event?.stopPropagation();
-    setSelectedIds(current => (current.includes(id) ? current.filter(item => item !== id) : [...current, id]));
+    setSelectedIds(current => {
+      if (picker?.multiple === false) {
+        return current.includes(id) ? [] : [id];
+      }
+      return current.includes(id) ? current.filter(item => item !== id) : [...current, id];
+    });
   };
 
   const handleDragStart = (event: DragStartEvent) => {
@@ -393,7 +406,7 @@ export const MediaManager = ({ notify, picker }: Props) => {
             <div className="flex items-center gap-2">
               <button
                 type="button"
-                disabled={busy}
+                disabled={busy || (Boolean(picker.requireSelection) && selectedIds.length === 0)}
                 onClick={() => {
                   void action(async () => {
                     const resolved = selectedIds.length ? await mediaService.getFilesByIds(selectedIds) : [];
@@ -406,7 +419,7 @@ export const MediaManager = ({ notify, picker }: Props) => {
                 className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-orange-600 px-3 text-xs font-bold text-white transition hover:bg-orange-500 disabled:opacity-45"
               >
                 <Check size={14} />
-                Use Selected ({selectedIds.length})
+                {picker.multiple === false ? 'Choose File' : `Use Selected (${selectedIds.length})`}
               </button>
               <button
                 type="button"
@@ -567,7 +580,10 @@ export const MediaManager = ({ notify, picker }: Props) => {
                       active={selectedId === file.id}
                       checked={selectedIds.includes(file.id)}
                       trash={trash}
-                      onSelect={() => setSelectedId(file.id)}
+                      onSelect={() => {
+                        setSelectedId(file.id);
+                        if (picker?.multiple === false) setSelectedIds([file.id]);
+                      }}
                       onToggleCheck={event => toggleCheck(file.id, event)}
                       onPreview={() => setPreviewFile(file)}
                       onEdit={() => setEditorFile(file)}

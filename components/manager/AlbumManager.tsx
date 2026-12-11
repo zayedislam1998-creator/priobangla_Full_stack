@@ -24,13 +24,11 @@ export function AlbumManager({ type, notify }: Props) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   useEffect(() => {
-    let timer: number | undefined;
     const stop = watchLibrary(area => {
       if (area === 'folders') return;
-      window.clearTimeout(timer);
-      timer = window.setTimeout(() => setRevision(value => value + 1), 180);
+      setRevision(value => value + 1);
     });
-    return () => { stop(); window.clearTimeout(timer); };
+    return stop;
   }, []);
   const active = albums.find(album => album.id === selected);
   const cover = active?.coverFileId ? '/api/library/files/' + active.coverFileId + '/content' : null;

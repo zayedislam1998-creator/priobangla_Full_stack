@@ -3,6 +3,7 @@ import { getDatabase } from './database.ts';
 import type { Album, AlbumItem, Prisma } from './generated/prisma/client.ts';
 import type { MediaAlbumRecord, AlbumItemRecord } from '../domain/media';
 import { id, optionalId, text, MediaError } from './media-http.ts';
+import { bumpRevisions } from './sync-bus.ts';
 
 export function albumRecord(album: Album & {_count: {items: number}}): MediaAlbumRecord {
   return {
@@ -33,11 +34,17 @@ export async function editAlbum(albumId: string | null, value: Record<string, un
       if (coverId) await lockAsset(tx, coverId, 'IMAGE');
       data.coverId = coverId;
     }
-    if (!old) return tx.album.create({
-      data: { slug: randomUUID(), title: data.title as string, kind, coverId: data.coverId as string | null | undefined, status: data.status as 'PUBLISHED' | 'DRAFT' | 'ARCHIVED' | undefined },
-      include: { _count: { select: { items: true } } },
-    });
-    return tx.album.update({ where: { id: old.id }, data, include: { _count: { select: { items: true } } } });
+    if (!old) {
+      const created = await tx.album.create({
+        data: { slug: randomUUID(), title: data.title as string, kind, coverId: data.coverId as string | null | undefined, status: data.status as 'PUBLISHED' | 'DRAFT' | 'ARCHIVED' | undefined },
+        include: { _count: { select: { items: true } } },
+      });
+      await bumpRevisions(tx, ['albums', ...(created.status === 'PUBLISHED' ? ['public_media'] : [])]);
+      return created;
+    }
+    const updated = await tx.album.update({ where: { id: old.id }, data, include: { _count: { select: { items: true } } } });
+    await bumpRevisions(tx, ['albums', ...(old.status === 'PUBLISHED' || updated.status === 'PUBLISHED' ? ['public_media'] : [])]);
+    return updated;
   });
 }
 
@@ -55,6 +62,7 @@ export async function editAlbumItems(albumId: string, input: Record<string, unkn
   return getDatabase().$transaction(async tx => {
     await lockAlbum(tx, albumId);
     const album = await tx.album.findUniqueOrThrow({ where: { id: albumId } });
+    const albumScopes = ['albums', ...(album.status === 'PUBLISHED' ? ['public_media'] : [])];
     if (input.action === 'add') {
       const assetId = id(input.assetId);
       await lockAsset(tx, assetId, album.kind);
@@ -62,6 +70,7 @@ export async function editAlbumItems(albumId: string, input: Record<string, unkn
       if (existing) return itemRecord(existing);
       const tail = await tx.albumItem.findFirst({ where: { albumId }, orderBy: { position: 'desc' } });
       const item = await tx.albumItem.create({ data: { albumId, assetId, position: (tail?.position ?? -1) + 1, caption: text(input.caption ?? '', 1000, 'caption', false) } });
+      await bumpRevisions(tx, albumScopes);
       return itemRecord(item);
     }
     if (input.action === 'reorder') {
@@ -78,6 +87,7 @@ export async function editAlbumItems(albumId: string, input: Record<string, unkn
         for (const [position, itemId] of ids.entries()) {
           await tx.albumItem.update({ where: { id: itemId }, data: { position } });
         }
+        await bumpRevisions(tx, albumScopes);
       }
       return null;
     }
@@ -96,14 +106,18 @@ export async function editAlbumItems(albumId: string, input: Record<string, unkn
       await tx.albumItem.update({ where: { id: item.id }, data: { position: tail.position + 1 } });
       await tx.albumItem.update({ where: { id: adjacent.id }, data: { position: item.position } });
       await tx.albumItem.update({ where: { id: item.id }, data: { position: adjacent.position } });
+      await bumpRevisions(tx, albumScopes);
       return null;
     }
     if (input.action === 'remove') {
       await tx.albumItem.delete({ where: { id: item.id } });
+      await bumpRevisions(tx, albumScopes);
       return null;
     }
     if (input.action === 'caption') {
-      return itemRecord(await tx.albumItem.update({ where: { id: item.id }, data: { caption: text(input.caption, 1000, 'caption', false) } }));
+      const updated = itemRecord(await tx.albumItem.update({ where: { id: item.id }, data: { caption: text(input.caption, 1000, 'caption', false) } }));
+      await bumpRevisions(tx, albumScopes);
+      return updated;
     }
     throw new MediaError(400, 'Unknown album action.');
   });

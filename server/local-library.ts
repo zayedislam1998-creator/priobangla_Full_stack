@@ -1,6 +1,6 @@
 import { PassThrough, Readable } from 'node:stream';
 import { ZipArchive } from 'archiver';
-import type { ImageEditOptions, OptimizeApplyResult, OptimizeFormat, OptimizeOptions } from '../domain/media';
+import type { ImageEditOptions, OptimizeApplyResult, OptimizeFormat, OptimizeOptions, ResizeFitMode } from '../domain/media';
 import { getDatabase } from './database.ts';
 import type { Prisma } from './generated/prisma/client.ts';
 import { readLocalUser, requireLocalPermission, sameLocalOrigin } from './local-auth.ts';
@@ -34,6 +34,7 @@ import {
 import { syncLibrary } from './media-sync.ts';
 import { folderKey, renameTree, treeWrite } from './media-tree.ts';
 import { openRemoteImage } from './remote-media.ts';
+import { bumpRevisions } from './sync-bus.ts';
 
 const includeAlbumCount = { _count: { select: { items: true } } } as const;
 let importsInProgress = 0;
@@ -59,19 +60,37 @@ function fileOrderBy(sort: string | null): Prisma.MediaAssetOrderByWithRelationI
 function parseOptimizeOptions(input: Record<string, unknown>, defaultQuality = 82): OptimizeOptions {
   const quality = input.quality !== undefined ? Number(input.quality) : defaultQuality;
   const maxWidth = input.maxWidth !== undefined ? Number(input.maxWidth) : 0;
+  const maxLongEdge = input.maxLongEdge !== undefined ? Number(input.maxLongEdge) : 0;
+  const targetWidth = input.targetWidth !== undefined ? Number(input.targetWidth) : 0;
+  const targetHeight = input.targetHeight !== undefined ? Number(input.targetHeight) : 0;
+  const targetSizeKb = input.targetSizeKb !== undefined ? Number(input.targetSizeKb) : 0;
+  const fit = String(input.fit ?? 'inside') as ResizeFitMode;
   const format = String(input.format ?? 'keep') as OptimizeFormat;
   if (!Number.isFinite(quality) || quality < 10 || quality > 100) {
     throw new MediaError(400, 'Quality must be between 10 and 100.');
   }
-  if (!Number.isFinite(maxWidth) || maxWidth < 0 || maxWidth > 12000) {
-    throw new MediaError(400, 'Max width must be 0 (original) or up to 12000 px.');
+  for (const [label, val] of [['Max width', maxWidth], ['Max long edge', maxLongEdge], ['Target width', targetWidth], ['Target height', targetHeight]] as const) {
+    if (!Number.isFinite(val) || val < 0 || val > 12000) {
+      throw new MediaError(400, `${label} must be 0 or up to 12000 px.`);
+    }
   }
-  if (!['keep', 'jpeg', 'png', 'webp', 'avif'].includes(format)) {
+  if (!Number.isFinite(targetSizeKb) || targetSizeKb < 0 || targetSizeKb > 50_000) {
+    throw new MediaError(400, 'Target size (KB) must be 0 or up to 50000 KB.');
+  }
+  if (!['inside', 'cover', 'contain'].includes(fit)) {
+    throw new MediaError(400, 'Choose a valid resize fit mode.');
+  }
+  if (!['keep', 'auto', 'jpeg', 'png', 'webp', 'avif'].includes(format)) {
     throw new MediaError(400, 'Choose a valid output format.');
   }
   return {
     quality: Math.round(quality),
     maxWidth: Math.round(maxWidth),
+    ...(maxLongEdge > 0 && { maxLongEdge: Math.round(maxLongEdge) }),
+    ...(targetWidth > 0 && { targetWidth: Math.round(targetWidth) }),
+    ...(targetHeight > 0 && { targetHeight: Math.round(targetHeight) }),
+    fit,
+    ...(targetSizeKb > 0 && { targetSizeKb: Math.round(targetSizeKb) }),
     format,
     stripMetadata: input.stripMetadata !== false,
   };
@@ -150,7 +169,7 @@ async function files(req: Request, url: URL, segments: string[], adminId?: strin
         const asset = byId.get(fileId);
         if (!asset) continue;
         try {
-          items.push(await previewOptimizeAsset(asset, options));
+          items.push(await previewOptimizeAsset(asset, options, adminId));
         } catch (error) {
           items.push({
             id: asset.id,
@@ -179,6 +198,9 @@ async function files(req: Request, url: URL, segments: string[], adminId?: strin
       const options = parseOptimizeOptions(input, policy.defaultOptimizeQuality);
       const mode = input.mode === 'copy' ? 'copy' : 'replace';
       const deleteOriginals = mode === 'copy' && input.deleteOriginals === true;
+      const draftIds = input.draftIds && typeof input.draftIds === 'object' && !Array.isArray(input.draftIds)
+        ? input.draftIds as Record<string, unknown>
+        : undefined;
       const assets = await db.mediaAsset.findMany({ where: { id: { in: ids }, state: 'READY', kind: 'IMAGE' } });
       const byId = new Map(assets.map(item => [item.id, item]));
       const results: OptimizeApplyResult[] = [];
@@ -186,8 +208,9 @@ async function files(req: Request, url: URL, segments: string[], adminId?: strin
         const asset = byId.get(fileId);
         if (!asset) continue;
         const previousBytes = Number(asset.byteSize);
+        const draftId = typeof draftIds?.[fileId] === 'string' ? String(draftIds[fileId]) : undefined;
         try {
-          const updated = await applyOptimizeAsset(asset, adminId, options, mode);
+          const updated = await applyOptimizeAsset(asset, adminId, options, mode, draftId);
           let deletedOriginal = false;
           if (deleteOriginals) {
             try {
@@ -307,6 +330,7 @@ async function files(req: Request, url: URL, segments: string[], adminId?: strin
         contentType: rendition.contentType,
         byteSize: rendition.byteSize,
         checksum: variant ? null : asset.checksum,
+        contentRevision: asset.contentRevision,
         updatedAt: asset.updatedAt,
       },
       filename,
@@ -352,13 +376,17 @@ async function files(req: Request, url: URL, segments: string[], adminId?: strin
       || (input.contrast !== undefined && Number(input.contrast) !== 1)
       || (input.saturation !== undefined && Number(input.saturation) !== 1);
     const hasFormat = typeof input.format === 'string' && input.format !== 'keep';
+    const hasQualityOrStrip = input.quality !== undefined || input.stripMetadata === false;
 
-    if (!hasCrop && !hasResize && !hasRotate && !hasFlip && !hasSquare && !hasColor && !hasFormat) {
-      throw new MediaError(400, 'Apply at least one edit (crop, resize, rotate, flip, color, or format).');
+    if (!hasCrop && !hasResize && !hasRotate && !hasFlip && !hasSquare && !hasColor && !hasFormat && !hasQualityOrStrip) {
+      throw new MediaError(400, 'Apply at least one edit (crop, resize, rotate, flip, color, quality, or format).');
     }
 
     const cropObj = hasCrop ? input.crop as Record<string, unknown> : undefined;
     const resizeObj = hasResize ? input.resize as Record<string, unknown> : undefined;
+    const resizeFit = resizeObj && ['inside', 'cover', 'contain'].includes(String(resizeObj.fit))
+      ? String(resizeObj.fit) as ResizeFitMode
+      : 'inside';
     const options: ImageEditOptions = {
       ...(cropObj && {
         crop: {
@@ -372,6 +400,7 @@ async function files(req: Request, url: URL, segments: string[], adminId?: strin
         resize: {
           ...(resizeObj.width ? { width: Number(resizeObj.width) } : {}),
           ...(resizeObj.height ? { height: Number(resizeObj.height) } : {}),
+          fit: resizeFit,
         },
       } : {}),
       rotate: Number(input.rotate ?? 0),
@@ -382,9 +411,10 @@ async function files(req: Request, url: URL, segments: string[], adminId?: strin
       contrast: input.contrast !== undefined ? Number(input.contrast) : 1,
       saturation: input.saturation !== undefined ? Number(input.saturation) : 1,
       quality: input.quality !== undefined ? Number(input.quality) : 90,
-      format: ['keep', 'jpeg', 'png', 'webp'].includes(String(input.format ?? 'keep'))
+      format: ['keep', 'jpeg', 'png', 'webp', 'avif'].includes(String(input.format ?? 'keep'))
         ? String(input.format ?? 'keep') as ImageEditOptions['format']
         : 'keep',
+      stripMetadata: input.stripMetadata !== false,
       mode: input.mode === 'replace' ? 'replace' : 'copy',
     };
 
@@ -482,7 +512,9 @@ async function folders(req: Request, url: URL, rawId?: string): Promise<Response
       if (await tx.mediaFolder.findFirst({ where: { parentId, name: data.name } })) {
         throw new MediaError(409, 'A folder with this name already exists.');
       }
-      return tx.mediaFolder.create({ data: { ...data, parentId } });
+      const created = await tx.mediaFolder.create({ data: { ...data, parentId } });
+      await bumpRevisions(tx, ['folders']);
+      return created;
     });
     return json(201, folderRecord(folder));
   }
@@ -497,6 +529,7 @@ async function folders(req: Request, url: URL, rawId?: string): Promise<Response
       if (parentId !== undefined) await lockFolder(tx, parentId);
       const updated = await tx.mediaFolder.update({ where: { id: folderId }, data: { ...data, parentId } });
       await renameTree(tx, before, await folderKey(tx, folderId));
+      await bumpRevisions(tx, ['folders', 'files']);
       return updated;
     });
     return json(200, folderRecord(folder));
@@ -512,6 +545,7 @@ async function folders(req: Request, url: URL, rawId?: string): Promise<Response
       // Detach trashed records from the folder so deleting an empty folder succeeds cleanly.
       await tx.mediaAsset.updateMany({ where: { folderId, state: 'TRASHED' }, data: { folderId: null } });
       await tx.mediaFolder.delete({ where: { id: folderId } });
+      await bumpRevisions(tx, ['folders']);
     });
     return json(200, null);
   }
@@ -563,8 +597,12 @@ async function albums(req: Request, url: URL, segments: string[], adminId?: stri
   if (req.method === 'PATCH' && !command) return json(200, albumRecord(await editAlbum(albumId, await body(req))));
   if (req.method === 'POST' && command === 'items') return json(200, await editAlbumItems(albumId, await body(req)));
   if (req.method === 'DELETE' && !command) {
-    const result = await db.album.deleteMany({ where: { id: albumId } });
-    if (!result.count) throw new MediaError(404, 'Album was not found.');
+    await db.$transaction(async tx => {
+      const existing = await tx.album.findUnique({ where: { id: albumId }, select: { status: true } });
+      if (!existing) throw new MediaError(404, 'Album was not found.');
+      await tx.album.delete({ where: { id: albumId } });
+      await bumpRevisions(tx, ['albums', ...(existing.status === 'PUBLISHED' ? ['public_media'] : [])]);
+    });
     return json(200, null);
   }
   throw new MediaError(404, 'Album operation was not found.');
@@ -587,6 +625,16 @@ export async function handleLibrary(req: Request): Promise<Response> {
     if (section === 'sync' && !segments.length && req.method === 'POST') {
       if (actor?.role !== 'Administrator') throw new MediaError(403, 'Administrator access required.');
       return json(200, await syncLibrary(staffId));
+    }
+    if (section === 'inventory' && !segments.length && req.method === 'GET') {
+      if (actor?.role !== 'Administrator') throw new MediaError(403, 'Administrator access required.');
+      const db = getDatabase();
+      const [readyTotal, missingBlobs, missingDimensions] = await Promise.all([
+        db.mediaAsset.count({ where: { state: 'READY' } }),
+        db.mediaAsset.count({ where: { state: 'READY', blobChunks: { none: {} } } }),
+        db.mediaAsset.count({ where: { state: 'READY', kind: 'IMAGE', width: null } }),
+      ]);
+      return json(200, { readyTotal, completeBlobs: readyTotal - missingBlobs, missingBlobs, missingDimensions });
     }
     if (section === 'stats' && !segments.length && req.method === 'GET') return json(200, await libraryStats());
     if (section === 'uploads') return await uploads(req, url, segments, staffId);

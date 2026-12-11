@@ -1,30 +1,58 @@
 import { PrismaPg } from '@prisma/adapter-pg';
+import pg from 'pg';
+import { requireDatabaseUrl } from './database-env.ts';
 import { PrismaClient } from './generated/prisma/client.ts';
-import { databaseUrls } from './database-env.ts';
 
-const globalForDb = globalThis as typeof globalThis & { __prioDb?: PrismaClient };
-let client: PrismaClient | undefined = globalForDb.__prioDb;
+const { Pool } = pg;
 
-export function getDatabase() {
-  if (client && typeof (client as unknown as { mediaBlobChunk?: unknown }).mediaBlobChunk !== 'object') {
-    void client.$disconnect().catch(() => {});
-    client = undefined;
+interface DatabaseHandle {
+  client: PrismaClient;
+  pool: pg.Pool;
+  url: string;
+}
+
+const globalForDb = globalThis as typeof globalThis & { __prioDb?: DatabaseHandle };
+let handle: DatabaseHandle | undefined = globalForDb.__prioDb;
+
+function ensureHandle(): DatabaseHandle {
+  const url = requireDatabaseUrl();
+  if (handle && handle.url === url) return handle;
+  if (handle) {
+    void handle.client.$disconnect().catch(() => {});
+    void handle.pool.end().catch(() => {});
+    handle = undefined;
     globalForDb.__prioDb = undefined;
   }
-  if (client) return client;
 
-  const { url } = databaseUrls();
-  if (process.env.NODE_ENV === 'production' && !process.env.DATABASE_URL) {
-    throw new Error('DATABASE_URL must be configured for the production runtime.');
-  }
-  if (!url) throw new Error('PostgreSQL connection is not configured.');
-
-  const adapter = new PrismaPg({
+  const pool = new Pool({
     connectionString: url,
     max: 10,
     connectionTimeoutMillis: 5_000,
   });
-  client = new PrismaClient({ adapter });
-  if (process.env.NODE_ENV !== 'production') globalForDb.__prioDb = client;
-  return client;
+  pool.on('error', err => {
+    console.error('PostgreSQL pool error', err?.name || 'Error');
+  });
+
+  const adapter = new PrismaPg(pool);
+  const client = new PrismaClient({ adapter });
+  handle = { client, pool, url };
+  if (process.env.NODE_ENV !== 'production') globalForDb.__prioDb = handle;
+  return handle;
+}
+
+export function getDatabase(): PrismaClient {
+  return ensureHandle().client;
+}
+
+export function getDatabasePool(): pg.Pool {
+  return ensureHandle().pool;
+}
+
+export async function resetDatabase(): Promise<void> {
+  const active = handle ?? globalForDb.__prioDb;
+  handle = undefined;
+  globalForDb.__prioDb = undefined;
+  if (!active) return;
+  await active.client.$disconnect().catch(() => {});
+  await active.pool.end().catch(() => {});
 }

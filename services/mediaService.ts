@@ -248,11 +248,17 @@ export const mediaService = {
     return localRequest<{ items: OptimizePreviewItem[] }>('/api/library/files/optimize-preview', 'POST', { ids, ...options }, signal);
   },
 
-  async optimizeFiles(ids: string[], options: OptimizeOptions, mode: OptimizeMode, deleteOriginals = false) {
+  async optimizeFiles(
+    ids: string[],
+    options: OptimizeOptions,
+    mode: OptimizeMode,
+    deleteOriginals = false,
+    draftIds?: Record<string, string>,
+  ) {
     const result = await libraryRequest<{ results: OptimizeApplyResult[] }>(
       'files/optimize',
       'POST',
-      { ids, ...options, mode, deleteOriginals },
+      { ids, ...options, mode, deleteOriginals, ...(draftIds && { draftIds }) },
     );
     libraryChanged('files');
     return result;

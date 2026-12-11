@@ -68,6 +68,124 @@ const resolveAspectClass = (
   return 'aspect-square';
 };
 
+const resolveAspectRatioNumber = (
+  designStyle: ProjectGadgetDesignStyle,
+  photoFraming: ProjectGadgetPhotoFraming,
+): number => {
+  if (photoFraming === 'balanced') return 4 / 3;
+  if (photoFraming === 'photo') return 3 / 2;
+  if (photoFraming === 'wide') return 16 / 10;
+  if (photoFraming === 'widescreen') return 16 / 9;
+  if (photoFraming === 'social') return 4 / 5;
+  if (photoFraming === 'poster') return 3 / 4;
+  if (photoFraming === 'square') return 1;
+  if (designStyle === 'flyer-poster-3d') return 3 / 4;
+  return 1;
+};
+
+const ProjectCardMediaWindow: React.FC<{
+  photos: string[];
+  photoIndex: number;
+  title: string;
+  aspectClass: string;
+  targetRatio: number;
+  eager: boolean;
+  darkTone?: boolean;
+  windowClass?: string;
+}> = ({ photos, photoIndex, title, aspectClass, targetRatio, eager, darkTone = false, windowClass = 'rounded-xl' }) => {
+  const [naturalRatios, setNaturalRatios] = useState<Record<string, number>>({});
+  const activePhoto = photos[photoIndex] || photos[0] || '';
+  const naturalRatio = activePhoto ? naturalRatios[activePhoto] : undefined;
+  const ratioMismatch = naturalRatio && targetRatio > 0
+    ? Math.max(naturalRatio / targetRatio, targetRatio / naturalRatio)
+    : 1;
+  // Fill edge-to-edge when image ratio matches box cleanly; preserve zero-cut framing for wider/taller flyers
+  const preserveFullArtwork = ratioMismatch > 1.15;
+
+  return (
+    <div
+      className={`relative ${aspectClass} w-full shrink-0 overflow-hidden ${windowClass} ${
+        darkTone
+          ? 'bg-slate-950 ring-1 ring-white/10'
+          : 'bg-gradient-to-br from-slate-50 via-white to-orange-50/40 ring-1 ring-slate-200/75'
+      }`}
+    >
+      {activePhoto ? (
+        preserveFullArtwork ? (
+          <>
+            <img
+              src={activePhoto}
+              alt=""
+              aria-hidden="true"
+              className={`pointer-events-none absolute inset-0 h-full w-full scale-110 object-cover blur-xl ${
+                darkTone ? 'opacity-25' : 'opacity-15'
+              }`}
+            />
+            <div className="relative z-[1] flex h-full w-full items-center justify-center p-1 sm:p-1.5">
+              <img
+                src={activePhoto}
+                alt={title}
+                loading={eager ? 'eager' : 'lazy'}
+                decoding="async"
+                onLoad={event => {
+                  const w = event.currentTarget.naturalWidth;
+                  const h = event.currentTarget.naturalHeight;
+                  if (w > 0 && h > 0) {
+                    const r = Number((w / h).toFixed(3));
+                    setNaturalRatios(prev => (prev[activePhoto] === r ? prev : { ...prev, [activePhoto]: r }));
+                  }
+                }}
+                className="h-full w-full rounded-lg object-contain drop-shadow-[0_4px_12px_rgba(15,23,42,0.1)] transition-transform duration-500 group-hover:scale-[1.02]"
+              />
+            </div>
+          </>
+        ) : (
+          <img
+            src={activePhoto}
+            alt={title}
+            loading={eager ? 'eager' : 'lazy'}
+            decoding="async"
+            onLoad={event => {
+              const w = event.currentTarget.naturalWidth;
+              const h = event.currentTarget.naturalHeight;
+              if (w > 0 && h > 0) {
+                const r = Number((w / h).toFixed(3));
+                setNaturalRatios(prev => (prev[activePhoto] === r ? prev : { ...prev, [activePhoto]: r }));
+              }
+            }}
+            className="h-full w-full object-cover transition-transform duration-700 group-hover:scale-[1.03]"
+          />
+        )
+      ) : (
+        <div
+          className={`flex h-full w-full items-center justify-center ${
+            darkTone
+              ? 'bg-gradient-to-br from-slate-800 to-slate-950 text-slate-600'
+              : 'bg-gradient-to-br from-slate-100 via-slate-50 to-orange-50/40 text-slate-300'
+          }`}
+        >
+          <Layers size={28} />
+        </div>
+      )}
+
+      {photos.length > 1 && (
+        <div className="pointer-events-none absolute inset-x-0 bottom-1.5 z-[2] flex justify-center">
+          <div className="flex items-center gap-1 rounded-full bg-slate-900/45 px-2 py-0.5 backdrop-blur-sm">
+            {photos.slice(0, 5).map((_, idx) => (
+              <span
+                key={idx}
+                className={`h-1 rounded-full transition-all duration-300 ${
+                  idx === photoIndex % Math.min(5, photos.length) ? 'w-3 bg-white' : 'w-1 bg-white/50'
+                }`}
+              />
+            ))}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+};
+
 const renderStyledSectionHeading = (heading: string) => {
   const words = heading.trim().split(/\s+/).filter(Boolean);
   if (words.length >= 3) {
@@ -132,38 +250,38 @@ const OverlapGalleryCard: React.FC<{
   autoplay: boolean;
   intervalMs: number;
   aspectClass: string;
+  targetRatio: number;
   compactMobile?: boolean;
   onOpen: (link: string, openNewTab?: boolean) => void;
-}> = ({ item, index, autoplay, intervalMs, aspectClass, compactMobile = false, onOpen }) => {
+}> = ({ item, index, autoplay, intervalMs, aspectClass, targetRatio, compactMobile = false, onOpen }) => {
   const photos = item.photos;
   const [photoIndex] = useCardPhotoCycle(photos.length, autoplay, intervalMs, index);
-  const activePhoto = photos[photoIndex] || photos[0] || '';
 
   return (
     <article
       onClick={() => item.link && onOpen(item.link, item.openNewTab)}
-      className={`group relative flex h-full flex-col overflow-hidden rounded-xl sm:rounded-2xl bg-white shadow-[0_8px_24px_-12px_rgba(15,23,42,0.14)] ring-1 ring-slate-200/85 transition-all duration-300 hover:-translate-y-1 hover:shadow-[0_18px_36px_-14px_rgba(15,23,42,0.2)] hover:ring-orange-200/80 ${item.link ? 'cursor-pointer' : ''}`}
+      className={`group relative flex h-full flex-col overflow-hidden rounded-2xl bg-white shadow-[0_12px_28px_-14px_rgba(15,23,42,0.16)] ring-1 ring-slate-200/90 transition-all duration-300 hover:-translate-y-1 hover:shadow-[0_22px_42px_-16px_rgba(234,88,12,0.22)] hover:ring-orange-300/80 ${compactMobile ? 'p-1.5 sm:p-2' : 'p-2'} ${item.link ? 'cursor-pointer' : ''}`}
     >
-      {/* Clean Flush Image Frame (Standard 1:1 / Configurable Ratio, Zero Clutter) */}
-      <div className={`relative ${aspectClass} w-full shrink-0 overflow-hidden bg-slate-50`}>
-        {activePhoto ? (
-          <img
-            src={activePhoto}
-            alt={item.title}
-            loading={index < 4 ? 'eager' : 'lazy'}
-            decoding="async"
-            className="h-full w-full object-cover transition-transform duration-700 group-hover:scale-[1.03]"
-          />
-        ) : (
-          <div className="flex h-full w-full items-center justify-center bg-gradient-to-br from-slate-100 via-slate-50 to-orange-50/40 text-slate-300">
-            <Layers size={30} />
-          </div>
-        )}
-      </div>
+      {/* Framed Zero-Cut Media Window */}
+      <ProjectCardMediaWindow
+        photos={photos}
+        photoIndex={photoIndex}
+        title={item.title}
+        aspectClass={aspectClass}
+        targetRatio={targetRatio}
+        eager={index < 4}
+      />
 
-      {/* Balanced Card Footer & Compact CTA */}
-      <div className={`relative z-10 flex flex-1 flex-col border-t border-slate-100 bg-white ${compactMobile ? 'px-2.5 pb-2.5 pt-2 sm:px-3.5 sm:pb-3.5 sm:pt-3' : 'px-3.5 pb-3.5 pt-3'}`}>
-        <h3 className={`line-clamp-2 font-extrabold leading-snug tracking-tight text-slate-900 transition-colors group-hover:text-orange-600 ${compactMobile ? 'text-[11.5px] sm:text-[14px]' : 'text-[14px]'}`}>
+      {/* Balanced Card Footer & Polished Brand CTA */}
+      <div className={`relative z-10 flex flex-1 flex-col ${compactMobile ? 'px-1 pb-1 pt-2 sm:px-1.5 sm:pb-1.5 sm:pt-2.5' : 'px-1.5 pb-1.5 pt-2.5'}`}>
+        <div className="mb-0.5 flex items-center gap-1.5">
+          <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-orange-500" />
+          <span className="truncate text-[9px] font-extrabold uppercase tracking-wider text-slate-500 sm:text-[9.5px]">
+            {item.category}
+          </span>
+        </div>
+
+        <h3 className={`line-clamp-2 font-black leading-snug tracking-tight text-slate-900 transition-colors group-hover:text-orange-600 ${compactMobile ? 'text-[11.5px] sm:text-[14px]' : 'text-[14px]'}`}>
           {item.title}
         </h3>
 
@@ -181,7 +299,7 @@ const OverlapGalleryCard: React.FC<{
               if (item.link) onOpen(item.link, item.openNewTab);
             }}
             aria-label={`Open ${item.title}`}
-            className={`inline-flex w-full items-center justify-center rounded-full bg-gradient-to-r from-[#FF007A] to-[#FF1F8B] font-bold tracking-wide text-white shadow-[0_6px_16px_-4px_rgba(255,0,122,0.4)] transition-all duration-300 hover:-translate-y-0.5 hover:from-[#E6006E] hover:to-[#FF0A7E] active:translate-y-0 ${compactMobile ? 'gap-1.5 px-2.5 py-1 text-[10px] sm:gap-2 sm:px-4 sm:py-1.5 sm:text-[11.5px]' : 'gap-2 px-4 py-1.5 text-[11.5px]'}`}
+            className={`inline-flex w-full items-center justify-center rounded-xl bg-gradient-to-r from-[#FF007A] via-[#FF1F8B] to-rose-600 font-extrabold tracking-wide text-white shadow-[0_6px_16px_-4px_rgba(255,0,122,0.38)] transition-all duration-300 hover:-translate-y-0.5 hover:from-[#E6006E] hover:to-orange-600 hover:shadow-[0_10px_22px_-4px_rgba(234,88,12,0.45)] active:translate-y-0 ${compactMobile ? 'gap-1.5 px-2.5 py-1.5 text-[10px] sm:gap-2 sm:px-4 sm:py-2 sm:text-[11.5px]' : 'gap-2 px-4 py-2 text-[11.5px]'}`}
           >
             <Eye size={compactMobile ? 12 : 14} className="shrink-0" />
             <span className="truncate">{item.footerLabel}</span>
@@ -203,12 +321,12 @@ const FlyerPoster3DCard: React.FC<{
   autoplay: boolean;
   intervalMs: number;
   aspectClass: string;
+  targetRatio: number;
   compactMobile?: boolean;
   onOpen: (link: string, openNewTab?: boolean) => void;
-}> = ({ item, index, autoplay, intervalMs, aspectClass, compactMobile = false, onOpen }) => {
+}> = ({ item, index, autoplay, intervalMs, aspectClass, targetRatio, compactMobile = false, onOpen }) => {
   const photos = item.photos;
   const [photoIndex] = useCardPhotoCycle(photos.length, autoplay, intervalMs, index);
-  const activePhoto = photos[photoIndex] || photos[0] || '';
 
   return (
     <div className="group relative h-full pb-2 pr-1.5 sm:pb-2.5 sm:pr-2">
@@ -220,28 +338,21 @@ const FlyerPoster3DCard: React.FC<{
 
       <article
         onClick={() => item.link && onOpen(item.link, item.openNewTab)}
-        className={`relative z-10 flex h-full flex-col overflow-hidden rounded-[20px] bg-white ring-1 ring-slate-200/90 shadow-[0_14px_30px_-14px_rgba(15,23,42,0.2)] transition-all duration-300 group-hover:-translate-y-1 group-hover:shadow-[0_24px_46px_-16px_rgba(234,88,12,0.24)] sm:rounded-[24px] ${item.link ? 'cursor-pointer' : ''}`}
+        className={`relative z-10 flex h-full flex-col overflow-hidden rounded-[20px] bg-white ring-1 ring-slate-200/90 shadow-[0_14px_30px_-14px_rgba(15,23,42,0.2)] transition-all duration-300 group-hover:-translate-y-1 group-hover:shadow-[0_24px_46px_-16px_rgba(234,88,12,0.24)] sm:rounded-[24px] ${compactMobile ? 'p-1.5 sm:p-2' : 'p-2'} ${item.link ? 'cursor-pointer' : ''}`}
       >
-        {/* Flush Media Stage */}
-        <div className={`relative ${aspectClass} w-full shrink-0 overflow-hidden bg-slate-100`}>
-          {activePhoto ? (
-            <img
-              src={activePhoto}
-              alt={item.title}
-              loading={index < 4 ? 'eager' : 'lazy'}
-              decoding="async"
-              className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-[1.03]"
-            />
-          ) : (
-            <div className="flex h-full w-full flex-col items-center justify-center gap-2 bg-gradient-to-br from-orange-50 via-white to-slate-100 text-slate-300">
-              <Layers size={32} />
-              <span className="text-[10px] font-bold uppercase tracking-widest text-slate-400">Poster Preview</span>
-            </div>
-          )}
-        </div>
+        {/* Framed Zero-Cut Media Window */}
+        <ProjectCardMediaWindow
+          photos={photos}
+          photoIndex={photoIndex}
+          title={item.title}
+          aspectClass={aspectClass}
+          targetRatio={targetRatio}
+          eager={index < 4}
+          windowClass="rounded-xl sm:rounded-2xl"
+        />
 
         {/* Clean Flush CTA */}
-        <div className={`flex flex-1 flex-col border-t border-slate-100 bg-white ${compactMobile ? 'p-2.5 sm:p-3.5' : 'p-3.5'}`}>
+        <div className={`flex flex-1 flex-col ${compactMobile ? 'px-1 pb-1 pt-2 sm:px-1.5 sm:pb-1.5 sm:pt-2.5' : 'px-1.5 pb-1.5 pt-2.5'}`}>
           <h3 className={`line-clamp-2 font-black leading-snug tracking-tight text-slate-950 transition-colors group-hover:text-orange-600 ${compactMobile ? 'text-[11.5px] sm:text-[14px]' : 'text-[14px]'}`}>
             {item.title}
           </h3>
@@ -285,12 +396,12 @@ const EditorialSpotlightCard: React.FC<{
   autoplay: boolean;
   intervalMs: number;
   aspectClass: string;
+  targetRatio: number;
   compactMobile?: boolean;
   onOpen: (link: string, openNewTab?: boolean) => void;
-}> = ({ item, index, autoplay, intervalMs, aspectClass, compactMobile = false, onOpen }) => {
+}> = ({ item, index, autoplay, intervalMs, aspectClass, targetRatio, compactMobile = false, onOpen }) => {
   const photos = item.photos;
   const [photoIndex] = useCardPhotoCycle(photos.length, autoplay, intervalMs, index);
-  const activePhoto = photos[photoIndex] || photos[0] || '';
 
   return (
     <article
@@ -303,23 +414,18 @@ const EditorialSpotlightCard: React.FC<{
         className="pointer-events-none absolute inset-x-0 top-0 h-[2px] bg-gradient-to-r from-transparent via-orange-500/80 to-transparent opacity-70 transition-opacity duration-300 group-hover:opacity-100"
       />
 
-      {/* Clean Flush Media Viewport */}
-      <div className={compactMobile ? 'p-1.5 pb-0 sm:p-2.5 sm:pb-0' : 'p-2.5 pb-0'}>
-        <div className={`relative ${aspectClass} w-full overflow-hidden rounded-bl-lg rounded-br-[16px] rounded-tl-[16px] rounded-tr-lg bg-slate-950 ring-1 ring-white/10`}>
-          {activePhoto ? (
-            <img
-              src={activePhoto}
-              alt={item.title}
-              loading={index < 4 ? 'eager' : 'lazy'}
-              decoding="async"
-              className="h-full w-full object-cover transition-transform duration-700 group-hover:scale-[1.03]"
-            />
-          ) : (
-            <div className="flex h-full w-full items-center justify-center bg-gradient-to-br from-slate-800 to-slate-950 text-slate-600">
-              <Layers size={28} />
-            </div>
-          )}
-        </div>
+      {/* Framed Zero-Cut Media Viewport */}
+      <div className={compactMobile ? 'p-1.5 pb-0 sm:p-2 sm:pb-0' : 'p-2 pb-0'}>
+        <ProjectCardMediaWindow
+          photos={photos}
+          photoIndex={photoIndex}
+          title={item.title}
+          aspectClass={aspectClass}
+          targetRatio={targetRatio}
+          eager={index < 4}
+          darkTone
+          windowClass="rounded-bl-lg rounded-br-[16px] rounded-tl-[16px] rounded-tr-lg"
+        />
       </div>
 
       {/* Editorial Typography & Frosted Morphing Action Bar */}
@@ -373,6 +479,7 @@ export const ActionProjectGadget: React.FC<{
   const designStyle = normalizeProjectGadgetDesignStyle(config.designStyle);
   const photoFraming = normalizeProjectGadgetPhotoFraming(config.photoFraming);
   const aspectClass = resolveAspectClass(designStyle, photoFraming);
+  const targetRatio = resolveAspectRatioNumber(designStyle, photoFraming);
   const mobileLayout = normalizeMobileLayout(config.mobile, DEFAULT_PROJECT_MOBILE_LAYOUT, [1, 2]);
   const compactMobile = mobileLayout.columns >= 2 || mobileLayout.mode === 'slider';
   const cards = projectGadgetVisibleCards(config);
@@ -502,6 +609,7 @@ export const ActionProjectGadget: React.FC<{
       autoplay,
       intervalMs,
       aspectClass,
+      targetRatio,
       compactMobile,
       onOpen: openLink,
     };

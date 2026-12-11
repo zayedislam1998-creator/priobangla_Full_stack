@@ -10,11 +10,13 @@ import { handleSettings } from './local-settings.ts';
 import { handleContact } from './local-contact.ts';
 import { handleDonations } from './local-donations.ts';
 import { handleHealth } from './local-health.ts';
+import { handleSyncStream } from './sync-bus.ts';
 import { json } from './media-http.ts';
 
 export async function handleLocalApiRequest(request: Request): Promise<Response> {
   const { pathname } = new URL(request.url);
   if (pathname === '/api/health') return handleHealth(request);
+  if (pathname === '/api/sync/stream') return handleSyncStream(request);
   if (/^\/api\/auth(?:\/|$)/.test(pathname)) return handleLocalAuth(request);
   if (/^\/api\/membership(?:\/|$)/.test(pathname)) return handleMembership(request);
   if (/^\/api\/library(?:\/|$)/.test(pathname)) return handleLibrary(request);

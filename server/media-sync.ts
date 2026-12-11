@@ -1,6 +1,7 @@
 import { readdir, rm, stat } from 'node:fs/promises';
 import path from 'node:path';
 import { getDatabase } from './database.ts';
+import { bumpRevisions } from './sync-bus.ts';
 import { folderName, updateAsset } from './library-data.ts';
 import { hydrateLegacyAssetIfPresent } from './media-blobs.ts';
 import { getMediaPolicy, registerDiskFile } from './media-storage.ts';
@@ -94,5 +95,11 @@ export async function syncLibrary(ownerId: string) {
   result.missing = await db.mediaAsset.count({
     where: { state: 'READY', blobChunks: { none: {} } },
   });
+  if (result.organized > 0 || result.imported > 0 || result.folders > 0) {
+    await bumpRevisions(db, [
+      ...(result.organized > 0 || result.imported > 0 ? ['files', 'public_media'] : []),
+      ...(result.folders > 0 ? ['folders'] : []),
+    ]);
+  }
   return result;
 }

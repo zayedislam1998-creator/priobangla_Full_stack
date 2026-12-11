@@ -1,13 +1,35 @@
 import { createInterface } from 'node:readline/promises';
 import { Writable } from 'node:stream';
 import { AdminAlreadyExistsError, administratorRole, createFirstAdmin } from './bootstrap-admin.ts';
-import { databaseUrls } from './database-env.ts';
-import { getDatabase } from './database.ts';
+import { requireDatabaseUrl } from './database-env.ts';
+import { getDatabase, resetDatabase } from './database.ts';
 import { hashPassword } from './passwords.ts';
 
 class AdminInputError extends Error {}
 
 let db: ReturnType<typeof getDatabase> | undefined;
+
+function parseTargetDatabase(url: string) {
+  const target = URL.parse(url);
+  let name = '';
+  try {
+    name = decodeURIComponent(target?.pathname.slice(1) ?? '');
+  } catch {
+    throw new AdminInputError('The database name in the PostgreSQL URL is invalid.');
+  }
+  if (
+    !target ||
+    !['postgresql:', 'postgres:'].includes(target.protocol) ||
+    !target.hostname ||
+    !name ||
+    Buffer.byteLength(name) > 63 ||
+    /[\/\x00-\x1f\x7f]/.test(name) ||
+    Array.from(target.searchParams.keys()).some(key => ['host', 'port', 'database', 'dbname', 'user', 'password'].includes(key.toLowerCase()))
+  ) {
+    throw new AdminInputError('Expected a PostgreSQL URL with an explicit host and database name.');
+  }
+  return { target, name };
+}
 
 async function main() {
   if (!process.stdin.isTTY || !process.stdout.isTTY) {
@@ -37,33 +59,19 @@ async function main() {
   };
 
   try {
-    if (vps) {
-      const url = (await secret('VPS DATABASE_URL (hidden): ')).trim();
-      const target = URL.parse(url);
-      try { confirmedDatabase = decodeURIComponent(target?.pathname.slice(1) ?? ''); }
-      catch { throw new AdminInputError('The database name in the PostgreSQL URL is invalid.'); }
-      if (!target || !['postgresql:', 'postgres:'].includes(target.protocol) ||
-          !target.hostname || !confirmedDatabase || Buffer.byteLength(confirmedDatabase) > 63 || /[\/\x00-\x1f\x7f]/.test(confirmedDatabase) ||
-          Array.from(target.searchParams.keys()).some(key => ['host', 'port', 'database', 'dbname', 'user', 'password'].includes(key.toLowerCase()))) {
-        throw new AdminInputError('Expected a PostgreSQL URL with an explicit host and database name.');
-      }
-      const destination = target.host + target.pathname;
-      if ((await terminal.question(`Target: ${destination}. Type the database name to confirm: `)) !== confirmedDatabase) {
-        throw new AdminInputError('Cancelled. No changes made.');
-      }
-      process.env.DATABASE_URL = url;
-    } else {
-      const { url } = databaseUrls();
-      const target = url ? new URL(url) : null;
-      if (!target || target.hostname !== '127.0.0.1' || target.port !== '5432' || target.pathname !== '/priobangla_dev') {
-        throw new AdminInputError('This command requires the local priobangla_dev database.');
-      }
+    const activeUrl = vps
+      ? (await secret('VPS DATABASE_URL (hidden): ')).trim()
+      : requireDatabaseUrl();
+    const { target, name: dbName } = parseTargetDatabase(activeUrl);
+    confirmedDatabase = dbName;
+    const destination = target.host + target.pathname;
+    if ((await terminal.question(`Target: ${destination}. Type the database name to confirm: `)) !== confirmedDatabase) {
+      throw new AdminInputError('Cancelled. No changes made.');
     }
+    if (vps) process.env.DATABASE_URL = activeUrl;
     db = getDatabase();
-    if (confirmedDatabase) {
-      const [connected] = await db.$queryRaw<{ name: string }[]>`SELECT current_database() AS name`;
-      if (connected?.name !== confirmedDatabase) throw new AdminInputError('Connected database does not match the confirmed name.');
-    }
+    const [connected] = await db.$queryRaw<{ name: string }[]>`SELECT current_database() AS name`;
+    if (connected?.name !== confirmedDatabase) throw new AdminInputError('Connected database does not match the confirmed name.');
     if (await db.accountRole.findFirst({ where: { role: { key: administratorRole } }, select: { accountId: true } })) {
       throw new AdminInputError('An administrator already exists.');
     }
@@ -102,5 +110,5 @@ try {
   console.error(message);
   process.exitCode = 1;
 } finally {
-  await db?.$disconnect();
+  await resetDatabase();
 }

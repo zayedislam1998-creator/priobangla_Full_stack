@@ -5,6 +5,7 @@ import { galleryRepository } from '../../services/galleryRepository';
 import { publicGalleryService, type PublicAlbumItem } from '../../services/publicGalleryService';
 import { mediaRepository } from '../../services/mediaRepository';
 import { displayMediaUrls } from '../../services/mediaVariants';
+import { syncClient } from '../../services/syncClient';
 import { ChevronLeft, ChevronRight, X, Maximize2, ZoomIn, Images, Film, Play, Facebook, ExternalLink } from 'lucide-react';
 import { useDisplayAutoplay } from './DisplayRuntime';
 import { getInnerMediaMotionProps, getSliderContainerVariants, normalizeSliderMotionEffect } from './sliderMotion';
@@ -253,7 +254,8 @@ const BannerDisplay: React.FC<{ display: GalleryDisplayRecord; sources: Source[]
             <AnimatePresence initial={false} custom={direction} mode="sync">
               {(() => {
                 const fp = (display.behavior?.focalPoints as Record<string, { x: number; y: number; scale?: number; smartFit?: boolean }> | undefined)?.[item.fileId || ''];
-                const fpUrl = (display.behavior?.focalPointsByUrl as Record<string, string> | undefined)?.[item.url || ''];
+                const fpByUrlMap = display.behavior?.focalPointsByUrl as Record<string, string> | undefined;
+                const fpUrl = fpByUrlMap?.[item.url || ''] ?? fpByUrlMap?.[(item.url || '').replace(/\?.*$/, '')];
                 const imageUrl = item.displayUrl || item.url;
                 
                 let scale = 1;
@@ -859,7 +861,7 @@ function useDisplaySources(kind: DisplayKind, suppliedDisplay: GalleryDisplayRec
   const [loading, setLoading] = useState(true);
   const mountedRef = useRef(true);
 
-  const fetchSources = useCallback(async (d: GalleryDisplayRecord): Promise<Source[]> => {
+  const fetchSources = useCallback(async (d: GalleryDisplayRecord, forceHydrateMedia = false): Promise<Source[]> => {
     const result: Source[] = [];
     const labelMap = (d.behavior?.sourceLabels as Record<string, string> | undefined) || {};
     const directSourceLabel = typeof d.behavior?.directSourceLabel === 'string' && d.behavior.directSourceLabel.trim()
@@ -867,8 +869,9 @@ function useDisplaySources(kind: DisplayKind, suppliedDisplay: GalleryDisplayRec
       : d.kind === 'video_gallery' ? 'Featured Videos' : 'Featured gallery';
     const manifest = d.behavior?.resolvedSources as ResolvedDisplaySource[] | undefined;
     if (Array.isArray(manifest)) {
-      const needsVariantHydration = Number(d.behavior?.manifestVersion || 1) < 2
-        || manifest.some(source => source.items.some(item => item.fileId && !item.cardUrl));
+      const needsVariantHydration = forceHydrateMedia
+        || Number(d.behavior?.manifestVersion || 1) < 2
+        || manifest.some(source => source.items.some(item => item.fileId && (!item.cardUrl || !item.cardUrl.includes('?v='))));
       const fileIds = needsVariantHydration
         ? Array.from(new Set(manifest.flatMap(source => source.items.flatMap(item => item.fileId ? [item.fileId] : []))))
         : [];
@@ -960,7 +963,7 @@ function useDisplaySources(kind: DisplayKind, suppliedDisplay: GalleryDisplayRec
     mountedRef.current = true;
     setLoading(true);
 
-    const resolveTarget = async (target: GalleryDisplayRecord | null) => {
+    const resolveTarget = async (target: GalleryDisplayRecord | null, forceHydrateMedia = false) => {
       if (!mountedRef.current) return;
       setDisplay(target);
 
@@ -977,7 +980,7 @@ function useDisplaySources(kind: DisplayKind, suppliedDisplay: GalleryDisplayRec
       }
 
       try {
-        const fresh = await fetchSources(target);
+        const fresh = await fetchSources(target, forceHydrateMedia);
         if (!mountedRef.current) return;
         setSources(fresh);
         writeSourceCache(target.id, fresh);
@@ -998,17 +1001,18 @@ function useDisplaySources(kind: DisplayKind, suppliedDisplay: GalleryDisplayRec
         target = all.find(d => d.kind === kind && d.status === 'active') ?? null;
       }
 
-      await resolveTarget(target);
+      await resolveTarget(target, false);
     };
 
     let unsubscribe: (() => void) | undefined;
     if (suppliedDisplay === undefined) {
       unsubscribe = galleryRepository.subscribeActiveDisplays(
-        all => { void resolveTarget(all.find(d => d.kind === kind && d.status === 'active') ?? null); },
+        all => { void resolveTarget(all.find(d => d.kind === kind && d.status === 'active') ?? null, true); },
         err => console.error(`[GalleryDisplayRenderer] Failed to subscribe ${kind}:`, err),
       );
     } else {
-      run();
+      void run();
+      unsubscribe = syncClient.subscribeScope(['public_media'], () => resolveTarget(suppliedDisplay, true));
     }
 
     return () => { mountedRef.current = false; unsubscribe?.(); };

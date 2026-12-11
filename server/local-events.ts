@@ -7,6 +7,7 @@ import { body, id, json, MediaError, optionalId, page, pageSize, text } from './
 import { fileRecord } from './library-data.ts';
 import { albumRecord } from './album-data.ts';
 import { parseEventTime } from './event-time.ts';
+import { bumpRevisions } from './sync-bus.ts';
 
 function includeEvent(editor: boolean) {
   return {
@@ -82,6 +83,7 @@ async function saveEvent(eventId: string | null, input: Record<string, unknown>,
       if (linked.count !== albumIds.length) throw new MediaError(409, 'One or more albums are unavailable or linked to another event.');
     }
     await tx.auditEvent.create({ data: { actorId, action: eventId ? 'event.update' : 'event.create', targetType: 'event', targetId: row.id } });
+    await bumpRevisions(tx, ['events', ...(status === 'PUBLISHED' ? ['public_media'] : [])]);
     return eventRecord(await tx.event.findUniqueOrThrow({ where: { id: row.id }, include: includeEvent(true) }));
   });
 }

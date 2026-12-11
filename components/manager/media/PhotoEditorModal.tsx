@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import Cropper from 'cropperjs';
 import 'cropperjs/dist/cropper.css';
 import { FlipHorizontal, FlipVertical, RotateCcw, RotateCw, Save, Sliders, X } from 'lucide-react';
+import type { ResizeFitMode } from '../../../domain/media';
 import { mediaService, type MediaFile } from '../../../services/mediaService';
 
 interface Props {
@@ -19,6 +20,13 @@ const ratios: Array<{ label: string; value: number }> = [
   { label: '4:5', value: 4 / 5 },
 ];
 
+const quickPresets: Array<{ label: string; w: number; h: number; fit: ResizeFitMode }> = [
+  { label: 'Banner 1792×500', w: 1792, h: 500, fit: 'cover' },
+  { label: 'Hero 1920×1080', w: 1920, h: 1080, fit: 'cover' },
+  { label: 'OG 1200×630', w: 1200, h: 630, fit: 'cover' },
+  { label: 'Square 1080×1080', w: 1080, h: 1080, fit: 'cover' },
+];
+
 export const PhotoEditorModal: React.FC<Props> = ({ file, onClose, onSaved }) => {
   const imageRef = useRef<HTMLImageElement>(null);
   const cropperRef = useRef<Cropper | null>(null);
@@ -27,13 +35,15 @@ export const PhotoEditorModal: React.FC<Props> = ({ file, onClose, onSaved }) =>
   const [flipY, setFlipY] = useState(false);
   const [resizeWidth, setResizeWidth] = useState<string>('');
   const [resizeHeight, setResizeHeight] = useState<string>('');
+  const [resizeFit, setResizeFit] = useState<ResizeFitMode>('inside');
   const [lockAspect, setLockAspect] = useState(true);
   const [cropSize, setCropSize] = useState<{ w: number; h: number }>({ w: file.width ?? 0, h: file.height ?? 0 });
   const [brightness, setBrightness] = useState(100);
   const [contrast, setContrast] = useState(100);
   const [saturation, setSaturation] = useState(100);
   const [quality, setQuality] = useState(90);
-  const [format, setFormat] = useState<'keep' | 'jpeg' | 'png' | 'webp'>('keep');
+  const [format, setFormat] = useState<'keep' | 'jpeg' | 'png' | 'webp' | 'avif'>('keep');
+  const [stripMetadata, setStripMetadata] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
 
@@ -88,11 +98,13 @@ export const PhotoEditorModal: React.FC<Props> = ({ file, onClose, onSaved }) =>
     setFlipY(false);
     setResizeWidth('');
     setResizeHeight('');
+    setResizeFit('inside');
     setBrightness(100);
     setContrast(100);
     setSaturation(100);
     setQuality(90);
     setFormat('keep');
+    setStripMetadata(true);
   };
 
   const handleWidthChange = (value: string) => {
@@ -139,12 +151,13 @@ export const PhotoEditorModal: React.FC<Props> = ({ file, onClose, onSaved }) =>
         ...(totalRotate !== 0 && { rotate: totalRotate }),
         ...(flipX && { flipX: true }),
         ...(flipY && { flipY: true }),
-        ...((rw || rh) && { resize: { ...(rw ? { width: rw } : {}), ...(rh ? { height: rh } : {}) } }),
+        ...((rw || rh) && { resize: { ...(rw ? { width: rw } : {}), ...(rh ? { height: rh } : {}), fit: resizeFit } }),
         brightness: brightness / 100,
         contrast: contrast / 100,
         saturation: saturation / 100,
         quality,
         format,
+        stripMetadata,
         mode,
       });
       onSaved(updated, mode);
@@ -244,6 +257,33 @@ export const PhotoEditorModal: React.FC<Props> = ({ file, onClose, onSaved }) =>
                   className="rounded-lg border border-slate-700 bg-slate-900 px-2.5 py-2 text-xs text-white"
                 />
               </div>
+              <select
+                aria-label="Resize fit mode"
+                value={resizeFit}
+                onChange={e => setResizeFit(e.target.value as ResizeFitMode)}
+                className="w-full rounded-lg border border-slate-700 bg-slate-900 px-2.5 py-1.5 text-xs text-white"
+              >
+                <option value="inside">Fit inside (Preserve ratio)</option>
+                <option value="cover">Smart crop (Cover · Attention)</option>
+                <option value="contain">Contain (Full frame)</option>
+              </select>
+              <div className="flex flex-wrap gap-1">
+                {quickPresets.map(preset => (
+                  <button
+                    key={preset.label}
+                    type="button"
+                    onClick={() => {
+                      setLockAspect(false);
+                      setResizeWidth(String(preset.w));
+                      setResizeHeight(String(preset.h));
+                      setResizeFit(preset.fit);
+                    }}
+                    className="rounded-md bg-slate-800 px-2 py-1 text-[10px] font-bold text-slate-300 hover:bg-slate-700"
+                  >
+                    {preset.label}
+                  </button>
+                ))}
+              </div>
             </div>
 
             <div className="space-y-2.5 border-t border-slate-800 pt-3">
@@ -268,11 +308,12 @@ export const PhotoEditorModal: React.FC<Props> = ({ file, onClose, onSaved }) =>
               <div className="grid grid-cols-2 gap-2">
                 <label className="text-slate-300">
                   Format
-                  <select value={format} onChange={e => setFormat(e.target.value as 'keep' | 'jpeg' | 'png' | 'webp')} className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-900 px-2 py-1.5 text-xs text-white">
+                  <select value={format} onChange={e => setFormat(e.target.value as 'keep' | 'jpeg' | 'png' | 'webp' | 'avif')} className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-900 px-2 py-1.5 text-xs text-white">
                     <option value="keep">Keep original</option>
-                    <option value="jpeg">JPEG</option>
+                    <option value="jpeg">JPEG (MozJPEG)</option>
                     <option value="png">PNG</option>
                     <option value="webp">WebP</option>
+                    <option value="avif">AVIF</option>
                   </select>
                 </label>
                 <label className="text-slate-300">
@@ -280,6 +321,10 @@ export const PhotoEditorModal: React.FC<Props> = ({ file, onClose, onSaved }) =>
                   <input type="range" min={10} max={100} value={quality} onChange={e => setQuality(Number(e.target.value))} className="mt-3 w-full accent-orange-500" />
                 </label>
               </div>
+              <label className="flex items-center gap-2 text-[11px] text-slate-300">
+                <input type="checkbox" checked={stripMetadata} onChange={e => setStripMetadata(e.target.checked)} />
+                Strip camera EXIF metadata
+              </label>
               <button type="button" onClick={resetAll} className="w-full rounded-lg border border-slate-700 py-1.5 font-bold text-slate-300 hover:bg-slate-800">
                 Reset all edits
               </button>

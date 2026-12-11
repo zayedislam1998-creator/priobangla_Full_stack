@@ -267,8 +267,11 @@ model MediaAsset {
   kind          MediaKind
   state         MediaState     @default(PROCESSING)
   isPublic      Boolean        @default(false)
-  byteSize      BigInt
-  checksum      String?        @db.Char(64)
+  byteSize        BigInt
+  width           Int?
+  height          Int?
+  contentRevision Int            @default(1)
+  checksum        String?        @db.Char(64)
   altText       String?
   createdAt     DateTime       @default(now()) @db.Timestamptz(3)
   updatedAt     DateTime       @updatedAt @db.Timestamptz(3)
@@ -288,6 +291,7 @@ model MediaAsset {
   profiles      Profile[]
   teamPhotos    TeamMember[]
   jobs          MediaJob[]
+  optDrafts     MediaOptDraft[]
 
   cmsUses CmsAsset[]
 
@@ -694,4 +698,43 @@ model AuditEvent {
 
   @@index([actorId, occurredAt])
   @@index([targetType, targetId, occurredAt])
+}
+
+model SyncRevision {
+  scope     String   @id @db.VarChar(120)
+  revision  BigInt   @default(0)
+  updatedAt DateTime @updatedAt @db.Timestamptz(3)
+}
+
+model MediaOptDraft {
+  id             String               @id @default(uuid()) @db.Uuid
+  assetId        String               @db.Uuid
+  actorId        String               @db.Uuid
+  sourceChecksum String?              @db.Char(64)
+  optionsHash    String               @db.Char(64)
+  filename       String               @db.VarChar(255)
+  contentType    String               @db.VarChar(127)
+  width          Int
+  height         Int
+  byteSize       BigInt
+  digest         String               @db.Char(64)
+  appliedMode    String?              @db.VarChar(16)
+  resultAssetId  String?              @db.Uuid
+  expiresAt      DateTime             @db.Timestamptz(3)
+  createdAt      DateTime             @default(now()) @db.Timestamptz(3)
+  asset          MediaAsset           @relation(fields: [assetId], references: [id], onDelete: Cascade)
+  chunks         MediaOptDraftChunk[]
+
+  @@index([assetId, actorId, optionsHash])
+  @@index([expiresAt])
+}
+
+model MediaOptDraftChunk {
+  id         String        @id @default(uuid()) @db.Uuid
+  draftId    String        @db.Uuid
+  chunkIndex Int
+  data       Bytes
+  draft      MediaOptDraft @relation(fields: [draftId], references: [id], onDelete: Cascade)
+
+  @@unique([draftId, chunkIndex])
 }

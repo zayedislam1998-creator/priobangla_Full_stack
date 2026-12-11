@@ -35,6 +35,7 @@ dist-ssr
 .junie/
 .knowlegge_prio/
 AGENTS.md
+IMPLEMENTATION_PLAN.md
 tsconfig.tsbuildinfo
 next-env.d.ts
 server/generated/

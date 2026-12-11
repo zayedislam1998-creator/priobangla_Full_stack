@@ -16,12 +16,16 @@ test('Layout header search effect avoids unstable array dependencies and redunda
   assert.doesNotMatch(layout, /\},\s*\[\s*searchQuery\s*,\s*teams\s*\]\s*\)/);
 });
 
-test('media storage stores single chosen file without auto-generating redundant WebP variants and falls back cleanly on content requests', async () => {
+test('media storage keeps single chosen file without auto-generating duplicate WebP variants and streams fast with revisioned URLs', async () => {
   const storage = await readFile(new URL('../server/media-storage.ts', import.meta.url), 'utf8');
   const library = await readFile(new URL('../server/local-library.ts', import.meta.url), 'utf8');
+  const libraryData = await readFile(new URL('../server/library-data.ts', import.meta.url), 'utf8');
   const db = await readFile(new URL('../server/database.ts', import.meta.url), 'utf8');
   assert.match(storage, /validateImageFile/);
-  assert.doesNotMatch(storage, /buildVariants/);
+  assert.match(storage, /sharp\.concurrency/);
+  assert.match(storage, /readChunkBatch/);
+  assert.doesNotMatch(storage, /buildVariants|generateVariantsFromPath/);
   assert.match(library, /const rendition = variant \?\? asset/);
+  assert.match(libraryData, /contentRevision/);
   assert.match(db, /__prioDb/);
 });

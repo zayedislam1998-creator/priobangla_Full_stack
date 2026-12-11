@@ -154,18 +154,25 @@ export interface MediaLibraryStats {
   policy: MediaPolicy;
 }
 
-export type OptimizeFormat = 'keep' | 'jpeg' | 'png' | 'webp' | 'avif';
+export type OptimizeFormat = 'keep' | 'auto' | 'jpeg' | 'png' | 'webp' | 'avif';
 export type OptimizeMode = 'replace' | 'copy';
+export type ResizeFitMode = 'inside' | 'cover' | 'contain';
 
 export interface OptimizeOptions {
   quality: number;
   maxWidth: number;
+  maxLongEdge?: number;
+  targetWidth?: number;
+  targetHeight?: number;
+  fit?: ResizeFitMode;
+  targetSizeKb?: number;
   format: OptimizeFormat;
   stripMetadata?: boolean;
 }
 
 export interface OptimizePreviewItem {
   id: string;
+  draftId?: string;
   name: string;
   currentBytes: number;
   optimizedBytes: number;
@@ -177,6 +184,7 @@ export interface OptimizePreviewItem {
   height: number;
   currentMime: string;
   targetMime: string;
+  effectiveQuality?: number;
   error?: string;
 }
 
@@ -198,11 +206,12 @@ export interface ImageEditOptions {
   square?: boolean;
   flipX?: boolean;
   flipY?: boolean;
-  resize?: { width?: number; height?: number };
+  resize?: { width?: number; height?: number; fit?: ResizeFitMode };
   brightness?: number;
   contrast?: number;
   saturation?: number;
   quality?: number;
-  format?: 'keep' | 'jpeg' | 'png' | 'webp';
+  format?: 'keep' | 'jpeg' | 'png' | 'webp' | 'avif';
+  stripMetadata?: boolean;
   mode?: 'copy' | 'replace';
 }

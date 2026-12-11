@@ -11,6 +11,7 @@ import { getDatabase } from './database.ts';
 import { requireLocalPermission, sameLocalOrigin } from './local-auth.ts';
 import { body, json, MediaError } from './media-http.ts';
 import { Prisma } from './generated/prisma/client.ts';
+import { bumpRevisions } from './sync-bus.ts';
 
 export async function visualRequest(req: Request, url: URL, name: string) {
   const templates = name === 'templates';
@@ -105,6 +106,7 @@ export async function visualRequest(req: Request, url: URL, name: string) {
       const draft = next as Prisma.InputJsonValue;
       await tx.cmsEntry.upsert({ where: { key }, create: { key, kind: 'visual', draft }, update: { draft } });
     }
+    await bumpRevisions(tx, ['cms:visual', ...(action !== 'save' ? ['public_media'] : [])]);
     return next;
   });
   return json(200, result);

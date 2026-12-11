@@ -65,6 +65,91 @@ export async function deleteAssetVariantBlobs(tx: Tx, assetId: string) {
   await tx.mediaBlobChunk.deleteMany({ where: { assetId, variantName: { not: '' } } });
 }
 
+export async function saveFileToDraftChunks(tx: Tx, draftId: string, filePath: string) {
+  const handle = await open(filePath, 'r');
+  try {
+    const buffer = Buffer.allocUnsafe(BLOB_CHUNK_SIZE);
+    let chunkIndex = 0;
+    let batch: Array<{
+      id: string;
+      draftId: string;
+      chunkIndex: number;
+      data: Uint8Array<ArrayBuffer>;
+    }> = [];
+
+    while (true) {
+      const { bytesRead } = await handle.read(buffer, 0, BLOB_CHUNK_SIZE, null);
+      if (bytesRead <= 0) break;
+      batch.push({
+        id: randomUUID(),
+        draftId,
+        chunkIndex: chunkIndex++,
+        data: Uint8Array.from(buffer.subarray(0, bytesRead)),
+      });
+      if (batch.length >= 4) {
+        await tx.mediaOptDraftChunk.createMany({ data: batch });
+        batch = [];
+      }
+    }
+    if (batch.length) {
+      await tx.mediaOptDraftChunk.createMany({ data: batch });
+    }
+  } finally {
+    await handle.close();
+  }
+}
+
+export async function copyDraftChunksToAsset(tx: Tx, draftId: string, assetId: string) {
+  await tx.mediaBlobChunk.deleteMany({ where: { assetId, variantName: '' } });
+  let nextIndex = 0;
+  while (true) {
+    const batch = await tx.mediaOptDraftChunk.findMany({
+      where: { draftId, chunkIndex: { gte: nextIndex } },
+      orderBy: { chunkIndex: 'asc' },
+      take: 4,
+      select: { chunkIndex: true, data: true },
+    });
+    if (!batch.length) break;
+    await tx.mediaBlobChunk.createMany({
+      data: batch.map(row => ({
+        id: randomUUID(),
+        assetId,
+        variantName: '',
+        chunkIndex: row.chunkIndex,
+        data: Uint8Array.from(row.data),
+      })),
+    });
+    if (batch.length < 4) break;
+    nextIndex = batch[batch.length - 1].chunkIndex + 1;
+  }
+}
+
+export async function withDraftTempFile<T>(draftId: string, work: (tempPath: string) => Promise<T>): Promise<T> {
+  const db = getDatabase();
+  const tempPath = path.join(tmpdir(), `priobangla-draft-${randomUUID()}`);
+  async function* iterateDraftChunks() {
+    let nextIndex = 0;
+    while (true) {
+      const batch = await db.mediaOptDraftChunk.findMany({
+        where: { draftId, chunkIndex: { gte: nextIndex } },
+        orderBy: { chunkIndex: 'asc' },
+        take: 4,
+        select: { chunkIndex: true, data: true },
+      });
+      if (!batch.length) break;
+      for (const row of batch) yield Uint8Array.from(row.data);
+      if (batch.length < 4) break;
+      nextIndex = batch[batch.length - 1].chunkIndex + 1;
+    }
+  }
+  try {
+    await pipeline(Readable.from(iterateDraftChunks()), createWriteStream(tempPath, { flags: 'wx' }));
+    return await work(tempPath);
+  } finally {
+    await rm(tempPath, { force: true }).catch(() => {});
+  }
+}
+
 /**
  * Ensures an asset's binary exists in PostgreSQL `MediaBlobChunk`.
  * If missing in PostgreSQL, checks only an existing external legacy directory (such as Hostinger's
@@ -154,12 +239,38 @@ export async function* iterateAssetChunks(assetId: string, variantName = ''): As
   }
 }
 
+export interface BlobChunkRow {
+  chunkIndex: number;
+  data: Uint8Array;
+}
+
+export async function readChunkBatch(
+  assetId: string,
+  firstChunk: number,
+  lastChunk: number,
+  variantName = '',
+  take = 8,
+): Promise<BlobChunkRow[]> {
+  if (lastChunk < firstChunk) return [];
+  const rows = await getDatabase().mediaBlobChunk.findMany({
+    where: {
+      assetId,
+      variantName,
+      chunkIndex: { gte: firstChunk, lte: Math.min(lastChunk, firstChunk + take - 1) },
+    },
+    orderBy: { chunkIndex: 'asc' },
+    select: { chunkIndex: true, data: true },
+  });
+  return rows.map(row => ({ chunkIndex: row.chunkIndex, data: Uint8Array.from(row.data) }));
+}
+
 export function streamAssetFromDb(
   assetId: string,
   totalSize: number,
   start: number,
   end: number,
   variantName = '',
+  initialBatch?: BlobChunkRow[],
 ): ReadableStream<Uint8Array> {
   if (totalSize <= 0 || end < start) {
     return new ReadableStream<Uint8Array>({
@@ -175,17 +286,21 @@ export function streamAssetFromDb(
 
   async function* generateSlices() {
     let cursor = firstChunk;
+    let firstPass = true;
     while (cursor <= lastChunk) {
-      const batch = await db.mediaBlobChunk.findMany({
-        where: {
-          assetId,
-          variantName,
-          chunkIndex: { gte: cursor, lte: lastChunk },
-        },
-        orderBy: { chunkIndex: 'asc' },
-        take: 4,
-        select: { chunkIndex: true, data: true },
-      });
+      const batch = firstPass && initialBatch
+        ? initialBatch
+        : await db.mediaBlobChunk.findMany({
+            where: {
+              assetId,
+              variantName,
+              chunkIndex: { gte: cursor, lte: lastChunk },
+            },
+            orderBy: { chunkIndex: 'asc' },
+            take: 8,
+            select: { chunkIndex: true, data: true },
+          });
+      firstPass = false;
       if (!batch.length) break;
       for (const row of batch) {
         const chunkStartOffset = row.chunkIndex * BLOB_CHUNK_SIZE;
@@ -197,8 +312,9 @@ export function streamAssetFromDb(
           yield Uint8Array.from(row.data.subarray(sliceFrom, sliceTo));
         }
       }
-      if (batch.length < 4) break;
-      cursor = batch[batch.length - 1].chunkIndex + 1;
+      const lastFetchedIndex = batch[batch.length - 1].chunkIndex;
+      if (lastFetchedIndex >= lastChunk || batch.length < 8) break;
+      cursor = lastFetchedIndex + 1;
     }
   }
 

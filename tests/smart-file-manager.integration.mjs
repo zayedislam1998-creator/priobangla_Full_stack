@@ -6,7 +6,6 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { after, before, test } from 'node:test';
-import { loadEnvFile } from 'node:process';
 import sharp from 'sharp';
 import { hostingerMediaDirectory, legacyMediaRoot } from '../server/media-tree.ts';
 
@@ -20,9 +19,6 @@ test('Hostinger media directory is stable across releases and scoped to the inst
   assert.equal(hostingerMediaDirectory('/srv/apps/sample/current'), undefined);
   assert.equal(hostingerMediaDirectory(`${site}/public_html/nodejs`), undefined);
 });
-
-const root = path.resolve(fileURLToPath(new URL('..', import.meta.url)));
-if (existsSync(path.join(root, '.env.local'))) loadEnvFile(path.join(root, '.env.local'));
 
 const { databaseUrls } = await import('../server/database-env.ts');
 const configured = databaseUrls();
@@ -67,7 +63,9 @@ if (!shadowUrl || !/shadow/i.test(shadowName) || shadowUrl === configured.url) {
   before(async () => {
     legacyFixtureDir = await mkdtemp(path.join(tmpdir(), 'priobangla-sfm-'));
     process.env.MEDIA_STORAGE_DIR = legacyFixtureDir;
-    db = (await import('../server/database.ts')).getDatabase();
+    const { getDatabase, resetDatabase } = await import('../server/database.ts');
+    db = getDatabase();
+    void resetDatabase;
     handleLocalApiRequest = (await import('../server/local-api.ts')).handleLocalApiRequest;
 
     let role = await db.role.findUnique({ where: { key: 'administrator' } });
@@ -97,7 +95,8 @@ if (!shadowUrl || !/shadow/i.test(shadowName) || shadowUrl === configured.url) {
       if (adminAccount) {
         await db.account.delete({ where: { id: adminAccount.id } }).catch(() => {});
       }
-      await db?.$disconnect();
+      const { resetDatabase } = await import('../server/database.ts');
+      await resetDatabase();
     } finally {
       if (legacyFixtureDir) await rm(legacyFixtureDir, { recursive: true, force: true }).catch(() => {});
     }
@@ -178,16 +177,18 @@ if (!shadowUrl || !/shadow/i.test(shadowName) || shadowUrl === configured.url) {
     assert.equal(previewRes.status, 200);
     const previewData = await previewRes.json();
     assert.equal(previewData.items.length, 1);
+    assert.ok(previewData.items[0].draftId);
     assert.equal(previewData.items[0].targetMime, 'image/jpeg');
     assert.ok(previewData.items[0].optimizedBytes < largeJpeg.byteLength);
 
-    // Apply optimize in-place (keeps same file ID in PostgreSQL)
+    // Apply optimize in-place using staged preview draft (single Sharp encode)
     const optRes = await handleLocalApiRequest(jsonReq('/api/library/files/optimize', 'POST', {
       ids: [uploaded.id],
       quality: 65,
       maxWidth: 300,
       format: 'keep',
       mode: 'replace',
+      draftIds: { [uploaded.id]: previewData.items[0].draftId },
     }));
     assert.equal(optRes.status, 200);
     const optData = await optRes.json();

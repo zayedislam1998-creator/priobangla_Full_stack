@@ -8,30 +8,20 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
   const [client] = useState(() => new QueryClient({ defaultOptions: { queries: {
     staleTime: Infinity, gcTime: 300_000, refetchInterval: false,
     refetchOnMount: false, refetchOnWindowFocus: false, refetchOnReconnect: false,
-    retry: (count, error) => {
-      const status = (error as Error & {status?:number}).status;
-      return count < 2 && (!status || status >= 500 || status === 429 || status === 408);
-    },
-    retryDelay: attempt => 450 * (attempt + 1),
+    retry: false,
   } } }));
   useEffect(() => {
-    const pending = new Set<LibraryArea>();
-    let timer: number | undefined;
     const stop = watchLibrary(area => {
-      pending.add(area);
-      if (area === 'folders') pending.add('files');
-      if (area === 'files') pending.add('albums');
-      window.clearTimeout(timer);
-      timer = window.setTimeout(() => {
-        for (const key of pending) {
-          const filter = { queryKey: ['library', key] };
-          // A read started before an upload must not overwrite the new result.
-          void client.cancelQueries(filter).then(() => client.invalidateQueries(filter));
-        }
-        pending.clear();
-      }, 120);
+      const keys: LibraryArea[] = [area];
+      if (area === 'folders') keys.push('files');
+      if (area === 'files') keys.push('albums');
+      return Promise.all(keys.map(key => {
+        const filter = { queryKey: ['library', key] };
+        // A read started before an upload must not overwrite the new result.
+        return client.cancelQueries(filter).then(() => client.invalidateQueries(filter));
+      }));
     });
-    return () => { stop(); window.clearTimeout(timer); };
+    return stop;
   }, [client]);
   return <QueryClientProvider client={client}>{children}</QueryClientProvider>;
 }

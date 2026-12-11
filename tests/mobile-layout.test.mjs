@@ -151,6 +151,7 @@ test('Project Visualizer removes classic-action and exposes 3 distinct designs w
   assert.doesNotMatch(renderer, /PosterPreviewModal/);
   assert.match(renderer, /aspect-square/);
   assert.match(renderer, /aspect-\[3\/4\]/);
+  assert.match(renderer, /ProjectCardMediaWindow/);
   assert.match(renderer, /Our Latest Projects/);
   assert.match(manager, /3D Flyer & Poster Stage/);
   assert.match(manager, /3D Glass Editorial Deck/);
@@ -378,20 +379,20 @@ test('UI Phase 2 & 3 roll out compact visual dropdown UI & mobile admin polish a
   assert.match(team, /moveMemberInTab/);
 });
 
-test('cross-origin and multi-admin CMS sync uses /api/cms/sync without SSE streaming', async () => {
-  const localCms = await readFile(new URL('../server/local-cms.ts', import.meta.url), 'utf8');
+test('cross-origin and multi-admin sync uses PostgreSQL LISTEN/NOTIFY push stream without polling', async () => {
+  const syncBus = await readFile(new URL('../server/sync-bus.ts', import.meta.url), 'utf8');
   const cmsApi = await readFile(new URL('../services/cmsApi.ts', import.meta.url), 'utf8');
+  const syncClientSource = await readFile(new URL('../services/syncClient.ts', import.meta.url), 'utf8');
   const postEngine = await readFile(new URL('../services/postEngine.ts', import.meta.url), 'utf8');
   const eventRepository = await readFile(new URL('../services/eventRepository.ts', import.meta.url), 'utf8');
 
-  assert.match(localCms, /cmsSyncSnapshot/);
-  assert.match(localCms, /kind === 'sync'/);
-  assert.match(localCms, /versions\['media-files'\]/);
-  assert.match(cmsApi, /\/api\/cms\/sync/);
-  assert.match(cmsApi, /'media-files': \['prio-library-remote-files'\]/);
-  assert.match(cmsApi, /visibilitychange/);
-  assert.match(cmsApi, /document\.visibilityState !== 'visible'/);
-  assert.doesNotMatch(cmsApi, /EventSource|realtime\/stream/);
+  assert.match(syncBus, /pg_notify/);
+  assert.match(syncBus, /LISTEN/);
+  assert.match(syncBus, /X-Accel-Buffering/);
+  assert.match(syncClientSource, /\/api\/sync\/stream/);
+  assert.match(syncClientSource, /visibilitychange/);
+  assert.doesNotMatch(cmsApi, /\/api\/cms\/sync|setInterval|BroadcastChannel|localStorage/);
+  assert.doesNotMatch(syncClientSource, /EventSource|setInterval/);
   assert.match(postEngine, /emitCmsSync\('prio-posts-changed'\)/);
   assert.match(eventRepository, /emitCmsSync\('prio-events-changed'\)/);
 });

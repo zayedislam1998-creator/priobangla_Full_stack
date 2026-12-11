@@ -7,12 +7,9 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { after, before, test } from 'node:test';
-import { loadEnvFile } from 'node:process';
 import sharp from 'sharp';
 
 const root = path.resolve(fileURLToPath(new URL('..', import.meta.url)));
-if (existsSync(path.join(root, '.env.local'))) loadEnvFile(path.join(root, '.env.local'));
-
 const { databaseUrls } = await import('../server/database-env.ts');
 const configured = databaseUrls();
 const shadowUrl = configured.shadowDatabaseUrl;
@@ -152,7 +149,7 @@ if (!shadowUrl || !/shadow/i.test(shadowName) || shadowUrl === configured.url) {
         const accountIds = Object.values(accounts).map(account => account.id);
         if (accountIds.length) await db.account.deleteMany({ where: { id: { in: accountIds } } });
         if (createdRoleIds.length) await db.role.deleteMany({ where: { id: { in: createdRoleIds } } });
-        await db.$disconnect();
+        await (await import('../server/database.ts')).resetDatabase();
       }
     }
     if (temporaryStorage) await rm(temporaryStorage, { recursive: true, force: true });

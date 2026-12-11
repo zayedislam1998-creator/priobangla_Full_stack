@@ -41,4 +41,28 @@ test('authenticated file operations share the same-origin library API', async ()
   assert.match(source, /sameLocalOrigin/);
   assert.match(source, /storeUpload\(remote\.stream/);
   assert.match(source, /editAlbumItems/);
+  assert.match(source, /inventory/);
+});
+
+test('unified File Manager picker, preview close, single-encode optimizer, and single-env contracts hold', async () => {
+  const picker = await read('components/ui/MediaPicker.tsx');
+  assert.match(picker, /UnifiedFileManager/);
+  assert.doesNotMatch(picker, /animate-spin|RefreshCw/);
+
+  const preview = await read('components/manager/media/MediaPreviewModal.tsx');
+  assert.match(preview, /onClick=\{onClose\}/);
+  assert.doesNotMatch(preview, /onClick=\{\(\)\s*=>\s*onClose\}/);
+
+  const optimizer = await read('components/manager/media/ImageOptimizerModal.tsx');
+  assert.match(optimizer, /Smart Auto/);
+  assert.match(optimizer, /Target Max Size/);
+  assert.match(optimizer, /batchDraftIds/);
+
+  const editor = await read('components/manager/media/PhotoEditorModal.tsx');
+  assert.match(editor, /avif/i);
+  assert.match(editor, /Resize fit mode/);
+  assert.match(editor, /stripMetadata/);
+
+  const dbEnv = await read('server/database-env.ts');
+  assert.doesNotMatch(dbEnv, /\.env\.local|DB_PASSWORD|priobangla_dev/);
 });

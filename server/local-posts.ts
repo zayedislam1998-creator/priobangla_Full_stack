@@ -5,6 +5,7 @@ import { getDatabase } from './database.ts';
 import type { Prisma } from './generated/prisma/client.ts';
 import { requireLocalPermission, sameLocalOrigin } from './local-auth.ts';
 import { body, id, json, MediaError, optionalId, text } from './media-http.ts';
+import { bumpRevisions } from './sync-bus.ts';
 
 const dbStatus = { draft: 'DRAFT', published: 'PUBLISHED', archived: 'ARCHIVED' } as const;
 const postInclude = {
@@ -96,9 +97,9 @@ function postInput(input: Record<string,unknown>, actor: {id: string; name: stri
 async function savePost(postId: string | null, input: Record<string,unknown>, actor: {id: string; name: string}) {
   const draft = postInput(input, actor);
   return getDatabase().$transaction(async tx => {
-    let old: {id: string; authorId: string; metadata: unknown} | undefined;
+    let old: {id: string; authorId: string; metadata: unknown; status: string} | undefined;
     if (postId) {
-      [old] = await tx.$queryRaw<{id: string; authorId: string; metadata: unknown}[]>`SELECT id, "authorId", metadata FROM "Post" WHERE id = ${postId}::uuid FOR UPDATE`;
+      [old] = await tx.$queryRaw<{id: string; authorId: string; metadata: unknown; status: string}[]>`SELECT id, "authorId", metadata, status FROM "Post" WHERE id = ${postId}::uuid FOR UPDATE`;
       if (!old) throw new MediaError(404, 'Post was not found.');
     }
     const mediaIds = [...new Set([draft.featuredMediaId, ...draft.blocks.map(block => block.mediaId ?? '')].filter(Boolean))].sort();
@@ -130,6 +131,7 @@ async function savePost(postId: string | null, input: Record<string,unknown>, ac
     await tx.postRevision.create({data:{postId:row.id, editorId:actor.id, version:revision,
       snapshot:{...draft, categoryName:category?.label ?? '', categorySlug:category?.slug ?? '', authorId:row.authorId, authorName:metadata.authorName, publishAt:draft.publishAt?.toISOString() ?? null, revision} as unknown as Prisma.InputJsonValue,
     }});
+    await bumpRevisions(tx, ['posts', ...(draft.status === 'published' || old?.status === 'PUBLISHED' ? ['public_media'] : [])]);
     return row.id;
   }, { timeout: 15000 });
 }
@@ -173,7 +175,11 @@ export async function handlePosts(req: Request): Promise<Response> {
         return json(200, await savePost(postId, await body(req, 512 * 1024), actor));
       }
       if (req.method === 'DELETE' && postId && !tail) {
-        await db.post.deleteMany({where:{id:postId}}); return json(200, null);
+        await db.$transaction(async tx => {
+          await tx.post.deleteMany({where:{id:postId}});
+          await bumpRevisions(tx, ['posts', 'public_media']);
+        });
+        return json(200, null);
       }
     }
     if (section === 'taxonomy' && (key === 'categories' || key === 'tags')) {
@@ -186,13 +192,21 @@ export async function handlePosts(req: Request): Promise<Response> {
         const label=text(input.name,160,'name'), slug=slugifyPost(text(input.slug || label,160,'slug')), termId=optionalId(input.id);
         if (label.length < 2 || !slug || !/^#[0-9a-f]{6}$/i.test(String(input.color))) throw new MediaError(400,'Choose a valid name, slug and color.');
         const data={kind:key,label,slug,description:multiline(input.description ?? '',2000,'description'),color:String(input.color)};
-        const row=termId ? await db.taxonomyTerm.update({where:{id:termId,kind:key},data}) : await db.taxonomyTerm.create({data});
+        const row = await db.$transaction(async tx => {
+          const saved = termId ? await tx.taxonomyTerm.update({where:{id:termId,kind:key},data}) : await tx.taxonomyTerm.create({data});
+          await bumpRevisions(tx, ['posts']);
+          return saved;
+        });
         return json(200,row.id);
       }
       if (req.method === 'DELETE' && tail) {
         const termId=id(tail);
         if (key==='categories' && await db.postTaxonomy.count({where:{termId,term:{kind:key}}})) throw new MediaError(409,'Move posts out of this category before deleting it.');
-        await db.taxonomyTerm.deleteMany({where:{id:termId,kind:key}}); return json(200,null);
+        await db.$transaction(async tx => {
+          await tx.taxonomyTerm.deleteMany({where:{id:termId,kind:key}});
+          await bumpRevisions(tx, ['posts']);
+        });
+        return json(200,null);
       }
     }
     throw new MediaError(404, 'Post operation was not found.');

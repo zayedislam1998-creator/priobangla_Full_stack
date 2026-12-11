@@ -74,7 +74,15 @@ export const galleryRepository = {
   listActiveDisplays: () => cmsApi.list<GalleryDisplayRecord>('display'),
 
   subscribeActiveDisplays(onChange: (items: GalleryDisplayRecord[]) => void, onError?: (error: Error) => void) {
-    return subscribeCms(() => this.listActiveDisplays(), onChange, onError, DISPLAY_CHANGED);
+    const stopDisplay = subscribeCms(() => this.listActiveDisplays(), onChange, onError, DISPLAY_CHANGED);
+    const onPublicMedia = () => {
+      void this.listActiveDisplays().then(onChange).catch(error => onError?.(error as Error));
+    };
+    if (typeof window !== 'undefined') window.addEventListener('prio-public-media-changed', onPublicMedia);
+    return () => {
+      stopDisplay();
+      if (typeof window !== 'undefined') window.removeEventListener('prio-public-media-changed', onPublicMedia);
+    };
   },
 
   subscribeDisplays(onChange: (items: GalleryDisplayRecord[]) => void, onError?: (error: Error) => void) {

@@ -1,4 +1,5 @@
 import { localRequest } from './libraryApi.ts';
+import { syncClient } from './syncClient.ts';
 import type { User, MembershipPackage } from '../types';
 
 export type AppRole = 'administrator' | 'manager' | 'editor' | 'member';
@@ -25,11 +26,22 @@ async function authRequest<T>(route: string, body?: object): Promise<T> {
 export const authService = {
   init: () => {},
 
-  login: (email: string, password: string) => authRequest<User>('login', { email, password }),
+  login: async (email: string, password: string) => {
+    const user = await authRequest<User>('login', { email, password });
+    syncClient.resetSession();
+    return user;
+  },
 
-  register: (name: string, email: string, password: string) => authRequest<User>('register', { name, email, password }),
+  register: async (name: string, email: string, password: string) => {
+    const user = await authRequest<User>('register', { name, email, password });
+    syncClient.resetSession();
+    return user;
+  },
 
-  logout: async () => { await authRequest<null>('logout', {}); },
+  logout: async () => {
+    await authRequest<null>('logout', {});
+    syncClient.resetSession();
+  },
 
   getCurrentUser: () => authRequest<User | null>('session'),
 

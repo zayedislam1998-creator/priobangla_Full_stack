@@ -3,6 +3,7 @@ import type { Prisma } from './generated/prisma/client.ts';
 import { getDatabase } from './database.ts';
 import { localPermissionsForAccount, readLocalUser, sameLocalOrigin } from './local-auth.ts';
 import { body, id, json, MediaError, text } from './media-http.ts';
+import { bumpRevisions } from './sync-bus.ts';
 
 const ticketInclude = {
   owner: { select: { profile: { select: { displayName: true } } } },
@@ -109,6 +110,7 @@ export async function handleCommunication(req: Request): Promise<Response> {
         const ticket = await db.$transaction(async tx => {
           const created = await tx.supportTicket.create({ data: { ownerId: actor.id, subject } });
           await tx.supportTicketMessage.create({ data: { ticketId: created.id, senderId: actor.id, senderType: 'MEMBER', text: messageText } });
+          await bumpRevisions(tx, ['tickets:staff', `ticket:user:${actor.id}`]);
           return tx.supportTicket.findUniqueOrThrow({ where: { id: created.id }, include: ticketInclude });
         });
         return json(201, ticketView(ticket));
@@ -125,18 +127,20 @@ export async function handleCommunication(req: Request): Promise<Response> {
         const ticket = await db.$transaction(async tx => {
           const current = await tx.supportTicket.findFirst({
             where: { id: ticketId, ...(staff ? {} : { ownerId: actor.id }) },
-            select: { id: true, status: true },
+            select: { id: true, status: true, ownerId: true },
           });
           if (!current) throw new MediaError(404, 'Ticket was not found.');
           if (!staff && current.status === 'RESOLVED') throw new MediaError(409, 'This ticket is resolved. Contact support to reopen it.');
           await tx.supportTicketMessage.create({
             data: { ticketId, senderId: actor.id, senderType: staff ? 'STAFF' : 'MEMBER', text: messageText },
           });
-          return tx.supportTicket.update({
+          const updated = await tx.supportTicket.update({
             where: { id: ticketId },
             data: { updatedAt: new Date(), ...(staff ? { status: 'IN_PROGRESS' as const } : {}) },
             include: ticketInclude,
           });
+          await bumpRevisions(tx, ['tickets:staff', `ticket:user:${current.ownerId}`]);
+          return updated;
         });
         return json(201, ticketView(ticket));
       }
@@ -148,9 +152,17 @@ export async function handleCommunication(req: Request): Promise<Response> {
           throw new MediaError(400, 'Choose a valid ticket status.');
         }
         const ticketId = id(key);
-        const result = await db.supportTicket.updateMany({ where: { id: ticketId }, data: { status: ticketStatuses[input.status as keyof typeof ticketStatuses] } });
-        if (!result.count) throw new MediaError(404, 'Ticket was not found.');
-        return json(200, ticketView(await getVisibleTicket(ticketId, actor.id, true)));
+        const ticket = await db.$transaction(async tx => {
+          const updated = await tx.supportTicket.updateMany({
+            where: { id: ticketId },
+            data: { status: ticketStatuses[input.status as keyof typeof ticketStatuses] },
+          });
+          if (!updated.count) throw new MediaError(404, 'Ticket was not found.');
+          const row = await tx.supportTicket.findUniqueOrThrow({ where: { id: ticketId }, include: ticketInclude });
+          await bumpRevisions(tx, ['tickets:staff', `ticket:user:${row.ownerId}`]);
+          return row;
+        });
+        return json(200, ticketView(ticket));
       }
     }
 
@@ -170,8 +182,12 @@ export async function handleCommunication(req: Request): Promise<Response> {
         const input = await body(req);
         const otherId = id(input.toId);
         if (otherId === actor.id || !await memberPairExists(actor.id, otherId)) throw new MediaError(404, 'Recipient was not found.');
-        const message = await db.directMessage.create({
-          data: { fromId: actor.id, toId: otherId, text: text(input.text, 4000, 'message') },
+        const message = await db.$transaction(async tx => {
+          const created = await tx.directMessage.create({
+            data: { fromId: actor.id, toId: otherId, text: text(input.text, 4000, 'message') },
+          });
+          await bumpRevisions(tx, [`dm:user:${actor.id}`, `dm:user:${otherId}`]);
+          return created;
         });
         return json(201, messageView(message));
       }

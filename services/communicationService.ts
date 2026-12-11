@@ -1,5 +1,5 @@
-
 import type { CommunityContact, DirectMessage, Ticket } from '../types';
+import { syncClient } from './syncClient.ts';
 
 async function request<T>(path: string, method = 'GET', body?: object): Promise<T> {
   const response = await fetch(path, {
@@ -13,32 +13,41 @@ async function request<T>(path: string, method = 'GET', body?: object): Promise<
   return result as T;
 }
 
-function subscribeToVisible<T>(load: () => Promise<T>, callback: (value: T) => void) {
+function subscribeByPush<T>(
+  prefixes: string[],
+  load: () => Promise<T>,
+  callback: (value: T) => void,
+) {
   let active = true;
-  let interval: number | undefined;
+  let requestSeq = 0;
+
   const refresh = async () => {
-    if (!active || document.visibilityState !== 'visible') return;
-    try {
-      callback(await load());
-    } catch (error) {
-      if (active) console.error(error);
+    if (!active) return;
+    if (typeof document !== 'undefined' && document.visibilityState !== 'visible') return;
+    const seq = ++requestSeq;
+    const value = await load();
+    if (active && seq === requestSeq) callback(value);
+  };
+
+  void refresh().catch(console.error);
+
+  const unsubPush = syncClient.subscribePrefix(prefixes, () => refresh());
+
+  const onVisible = () => {
+    if (typeof document !== 'undefined' && document.visibilityState === 'visible') {
+      void refresh().catch(console.error);
     }
   };
-  const updateVisibility = () => {
-    if (document.visibilityState === 'visible') {
-      if (interval === undefined) interval = window.setInterval(refresh, 5000);
-      void refresh();
-    } else if (interval !== undefined) {
-      window.clearInterval(interval);
-      interval = undefined;
-    }
-  };
-  document.addEventListener('visibilitychange', updateVisibility);
-  updateVisibility();
+  if (typeof document !== 'undefined') {
+    document.addEventListener('visibilitychange', onVisible);
+  }
+
   return () => {
     active = false;
-    if (interval !== undefined) window.clearInterval(interval);
-    document.removeEventListener('visibilitychange', updateVisibility);
+    unsubPush();
+    if (typeof document !== 'undefined') {
+      document.removeEventListener('visibilitychange', onVisible);
+    }
   };
 }
 
@@ -52,15 +61,12 @@ export const communicationService = {
   getMessages: (otherUserId: string) => request<DirectMessage[]>('/api/communication/messages?with=' + encodeURIComponent(otherUserId)),
   sendMessage: (toId: string, text: string) => request<DirectMessage>('/api/communication/messages', 'POST', { toId, text }),
 
-  subscribeToTickets: (callback: (tickets: Ticket[]) => void) => {
-    let active = true;
-    void communicationService.getTickets().then(tickets => { if (active) callback(tickets); }).catch(console.error);
-    return () => { active = false; };
-  },
+  subscribeToTickets: (callback: (tickets: Ticket[]) => void) =>
+    subscribeByPush(['tickets:staff', 'ticket:user:'], () => communicationService.getTickets(), callback),
 
   subscribeToTicket: (ticketId: string, callback: (ticket: Ticket) => void) =>
-    subscribeToVisible(() => communicationService.getTicket(ticketId), callback),
+    subscribeByPush(['tickets:staff', 'ticket:user:'], () => communicationService.getTicket(ticketId), callback),
 
   subscribeToMessages: (otherUserId: string, callback: (messages: DirectMessage[]) => void) =>
-    subscribeToVisible(() => communicationService.getMessages(otherUserId), callback),
+    subscribeByPush(['dm:user:'], () => communicationService.getMessages(otherUserId), callback),
 };
