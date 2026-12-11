@@ -272,21 +272,33 @@ const BannerDisplay: React.FC<{ display: GalleryDisplayRecord; sources: Source[]
                 let scale = 1;
                 let isSmartFit = false;
                 let objectPosition = 'center 35%';
+                let panX = 50;
+                let panY = 50;
                 if (fp) {
                   scale = fp.scale || 1;
                   isSmartFit = !!fp.smartFit;
+                  panX = fp.x;
+                  panY = fp.y;
                   objectPosition = `${fp.x}% ${fp.y}%`;
                 } else if (fpUrl) {
                   const match = fpUrl.match(/\|scale=([0-9.]+)/);
                   if (match) scale = parseFloat(match[1]);
-                  if (fpUrl.endsWith('|smart')) {
-                    isSmartFit = true;
-                    objectPosition = fpUrl.replace(/\|scale=[0-9.]+/, '').replace('|smart', '');
-                  } else {
-                    objectPosition = fpUrl.replace(/\|scale=[0-9.]+/, '');
+                  isSmartFit = fpUrl.includes('|smart');
+                  objectPosition = fpUrl.replace(/\|scale=[0-9.]+/, '').replace('|smart', '').replace('|cover', '').trim();
+                  const pctMatch = objectPosition.match(/^([0-9.]+)%\s+([0-9.]+)%$/);
+                  if (pctMatch) {
+                    panX = parseFloat(pctMatch[1]);
+                    panY = parseFloat(pctMatch[2]);
                   }
                 }
-                const cropStyle = { objectPosition, transform: `scale(${scale})` };
+                const cropStyle: React.CSSProperties = isSmartFit
+                  ? {
+                      objectPosition: 'center',
+                      transform: panX !== 50 || panY !== 50 || scale !== 1
+                        ? `translate(${panX - 50}%, ${panY - 50}%) scale(${scale})`
+                        : undefined,
+                    }
+                  : { objectPosition, transform: scale !== 1 ? `scale(${scale})` : undefined };
 
                 return (
                   <motion.div

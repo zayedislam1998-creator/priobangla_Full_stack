@@ -305,7 +305,7 @@ export const HomeSmartSlider: React.FC<{ display?: GalleryDisplayRecord | null }
 };
 
 export const HomeWideSlider: React.FC<{ display?: GalleryDisplayRecord | null; fluid?: boolean }> = ({ display, fluid = false }) => {
-    const [slider, setSlider] = useState<any>(() => display ? { ...display, photos: [], designStyle: String(display.behavior?.designStyle || 'classic'), transitionEffect: display.behavior?.transitionEffect || 'slide', speed: display.behavior?.speed || 5000, widthMode: display.behavior?.widthMode === 'custom' ? 'custom' : 'full', width: Number(display.behavior?.width) || 870, height: Number(display.behavior?.height) || 260, focalPoint: display.behavior?.focalPoint || 'center' } : null);
+    const [slider, setSlider] = useState<any>(() => display ? { ...display, photos: [], designStyle: String(display.behavior?.designStyle || 'classic'), transitionEffect: display.behavior?.transitionEffect || 'slide', speed: display.behavior?.speed || 5000, widthMode: display.behavior?.widthMode === 'custom' ? 'custom' : 'full', fitMode: display.behavior?.fitMode === 'cover' ? 'cover' : 'contain', width: Number(display.behavior?.width) || 870, height: Number(display.behavior?.height) || 260, focalPoint: display.behavior?.focalPoint || 'center' } : null);
     const [currentIndex, setCurrentIndex] = useState(0);
     const [isHovered, setIsHovered] = useState(false);
     const touchStartX = useRef<number | null>(null);
@@ -328,6 +328,7 @@ export const HomeWideSlider: React.FC<{ display?: GalleryDisplayRecord | null; f
                     transitionEffect: activeWide.behavior?.transitionEffect || 'slide',
                     speed: activeWide.behavior?.speed || 5000,
                     widthMode: activeWide.behavior?.widthMode === 'custom' ? 'custom' : 'full',
+                    fitMode: activeWide.behavior?.fitMode === 'cover' ? 'cover' : 'contain',
                     width: Math.max(320, Number(activeWide.behavior?.width) || 870),
                     height: Math.max(120, Number(activeWide.behavior?.height) || 260),
                     focalPoint: activeWide.behavior?.focalPoint || 'center'
@@ -495,15 +496,39 @@ export const HomeWideSlider: React.FC<{ display?: GalleryDisplayRecord | null; f
                                     const photo = slider.photos[currentIndex] ?? slider.photos[0];
                                     const fpUrlRaw = (slider.behavior?.focalPointsByUrl as Record<string, string> | undefined)?.[photo];
                                     let scale = 1;
-                                    const isFitContain = slider.focalPoint === 'fit-contain';
                                     let objectPosition = slider.focalPoint || 'center 35%';
-                                    if (isFitContain) objectPosition = 'center';
+                                    const hasExplicitSmart = Boolean(fpUrlRaw && fpUrlRaw.includes('|smart'));
+                                    const hasExplicitCover = Boolean(fpUrlRaw && fpUrlRaw.includes('|cover'));
+                                    const useContainFit = hasExplicitSmart
+                                        ? true
+                                        : hasExplicitCover
+                                            ? false
+                                            : (slider.fitMode !== 'cover' || slider.focalPoint === 'fit-contain');
+
+                                    let panX = 50;
+                                    let panY = 50;
                                     if (fpUrlRaw) {
-                                        const match = fpUrlRaw.match(/\|scale=([0-9.]+)/);
-                                        if (match) scale = parseFloat(match[1]);
-                                        objectPosition = fpUrlRaw.replace(/\|scale=[0-9.]+/, '').replace('|smart', '');
+                                        const scaleMatch = fpUrlRaw.match(/\|scale=([0-9.]+)/);
+                                        if (scaleMatch) scale = parseFloat(scaleMatch[1]);
+                                        const cleanedPos = fpUrlRaw.replace(/\|scale=[0-9.]+/, '').replace('|smart', '').replace('|cover', '').trim();
+                                        objectPosition = cleanedPos || '50% 50%';
+                                        const pctMatch = cleanedPos.match(/^([0-9.]+)%\s+([0-9.]+)%$/);
+                                        if (pctMatch) {
+                                            panX = parseFloat(pctMatch[1]);
+                                            panY = parseFloat(pctMatch[2]);
+                                        }
                                     }
-                                    const cropStyle = { objectPosition: objectPosition || 'center 35%', transform: `scale(${scale})` };
+                                    const cropStyle: React.CSSProperties = useContainFit
+                                        ? {
+                                            objectPosition: 'center',
+                                            transform: panX !== 50 || panY !== 50 || scale !== 1
+                                                ? `translate(${panX - 50}%, ${panY - 50}%) scale(${scale})`
+                                                : undefined,
+                                          }
+                                        : {
+                                            objectPosition: (objectPosition === 'fit-contain' ? 'center' : objectPosition) || 'center 35%',
+                                            transform: scale !== 1 ? `scale(${scale})` : undefined,
+                                          };
 
                                     return (
                                         <motion.div
@@ -521,17 +546,17 @@ export const HomeWideSlider: React.FC<{ display?: GalleryDisplayRecord | null; f
                                             transition={{ duration: isKenBurns ? Math.min(4.5, Math.max(1.4, Number(slider.speed || 5000) / 1200)) : isCinematic ? 0.9 : isCardsTransition ? 0.75 : 0.7, ease: [0.22, 1, 0.36, 1] }}
                                             className="absolute inset-0 h-full w-full overflow-hidden"
                                         >
-                                            {isFitContain && (
+                                            {useContainFit && (
                                                 <img
                                                     src={photo}
                                                     alt=""
                                                     aria-hidden="true"
-                                                    className="pointer-events-none absolute inset-0 h-full w-full scale-110 object-cover opacity-35 blur-2xl"
+                                                    className="pointer-events-none absolute inset-0 h-full w-full scale-110 object-cover opacity-40 blur-2xl"
                                                 />
                                             )}
                                             <img
                                                 src={photo}
-                                                className={`relative z-[1] h-full w-full ${isFitContain ? 'object-contain p-1.5 drop-shadow-2xl' : 'object-cover'}`}
+                                                className={`relative z-[1] h-full w-full ${useContainFit ? 'object-contain p-1 drop-shadow-2xl' : 'object-cover'}`}
                                                 style={cropStyle}
                                                 loading="eager"
                                                 decoding="async"
