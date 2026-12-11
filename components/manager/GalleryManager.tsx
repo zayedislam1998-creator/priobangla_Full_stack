@@ -23,6 +23,7 @@ import { GallerySourceDetails } from './galleryBuilder/GallerySourceDetails';
 import { RenderSettings } from './galleryBuilder/RenderSettings';
 import { TabSourcesBuilder } from './galleryBuilder/TabSourcesBuilder';
 import { WideSliderBuilder } from './galleryBuilder/WideSliderBuilder';
+import { BANNER_THEME_PRESETS, SMART_SLIDER_PRESETS, ThemePresetPicker } from './galleryBuilder/ThemePresetPicker';
 
 interface Props { notify?: (message: string, type?: 'success' | 'info' | 'error') => void }
 
@@ -92,6 +93,7 @@ export const GalleryManager: React.FC<Props> = ({ notify }) => {
   const [gridAspect, setGridAspect] = useState<string>('square');
   const [gridLayout, setGridLayout] = useState<string>('bento');
   const [bannerStyle, setBannerStyle] = useState<string>('classic');
+  const [bannerTheme, setBannerTheme] = useState<string>('clean-banner');
   const [displayLimit, setDisplayLimit] = useState<number>(12);
   const [videoStyle, setVideoStyle] = useState<string>('modern-playlist');
   const [mobileLayout, setMobileLayout] = useState<MobileLayoutConfig>({ mode: 'slider', columns: 2, rows: 1 });
@@ -246,6 +248,7 @@ export const GalleryManager: React.FC<Props> = ({ notify }) => {
         behavior.height = bannerHeight;
         behavior.speed = bannerSpeed;
         behavior.style = bannerStyle;
+        behavior.bannerTheme = bannerTheme;
       } else if (displayTab === 'tabs') {
         behavior.columns = tabsColumns;
         behavior.tabStyle = tabsStyle;
@@ -445,6 +448,7 @@ export const GalleryManager: React.FC<Props> = ({ notify }) => {
                                 setBannerHeight(String(display.behavior.height || 'cinematic'));
                                 setBannerSpeed(Number(display.behavior.speed || 5000));
                                 setBannerStyle(String(display.behavior.style || 'classic'));
+                                setBannerTheme(String(display.behavior.bannerTheme || 'clean-banner'));
                               } else if (display.kind === 'tabs') {
                                 setTabsColumns(Number(display.behavior.columns || 4));
                                 setTabsStyle(String(display.behavior.tabStyle || 'glass-pills'));
@@ -503,7 +507,7 @@ export const GalleryManager: React.FC<Props> = ({ notify }) => {
                 </h2>
               </div>
               {!showDisplayForm && (
-                <button onClick={() => { setShowDisplayForm(true); setEditingDisplayId(null); setDisplayName(''); setDisplayAlbums([]); setDisplayFiles([]); setTabSources([]); setSelectedTabId(''); setEditingTabId(''); setShowSelectedTabMedia(false); selectDisplayFolder('all'); setMediaVisibleLimit(30); setSelectedPreviewLimit(10); setDisplayUrls([]); setMainVideoUrls([]); setFeaturedVideoUrls([]); setDirectSourceLabel('Featured gallery'); setFocalPoints({}); setDisplayPlacement(defaultPlacement[displayTab]); setDisplayPublished(true); setDisplayLoadStrategy(displayTab === 'wide_slider' ? 'eager' : 'viewport'); setDisplayAutoplay(true); setWideDesignStyle('classic'); setWideTransition('slide'); setWideSpeed(5000); setWideWidth(870); setWideHeight(260); setWideFocalPoint('center'); setMobileLayout(defaultMobileForTab(displayTab)); }} className="flex items-center gap-2 rounded-xl bg-orange-600 px-4 py-2 text-xs font-black text-white shadow-sm shadow-orange-200 transition-all hover:-translate-y-0.5 hover:bg-orange-700 hover:shadow-md">
+                <button onClick={() => { setShowDisplayForm(true); setEditingDisplayId(null); setDisplayName(''); setDisplayAlbums([]); setDisplayFiles([]); setTabSources([]); setSelectedTabId(''); setEditingTabId(''); setShowSelectedTabMedia(false); selectDisplayFolder('all'); setMediaVisibleLimit(30); setSelectedPreviewLimit(10); setDisplayUrls([]); setMainVideoUrls([]); setFeaturedVideoUrls([]); setDirectSourceLabel('Featured gallery'); setFocalPoints({}); setDisplayPlacement(defaultPlacement[displayTab]); setDisplayPublished(true); setDisplayLoadStrategy(displayTab === 'wide_slider' ? 'eager' : 'viewport'); setDisplayAutoplay(true); setSliderStyle('classic'); setSliderColumns(6); setBannerStyle('classic'); setBannerTheme('clean-banner'); setBannerHeight('cinematic'); setBannerSpeed(5000); setWideDesignStyle('classic'); setWideTransition('slide'); setWideSpeed(5000); setWideWidth(870); setWideHeight(260); setWideFocalPoint('center'); setMobileLayout(defaultMobileForTab(displayTab)); }} className="flex items-center gap-2 rounded-xl bg-orange-600 px-4 py-2 text-xs font-black text-white shadow-sm shadow-orange-200 transition-all hover:-translate-y-0.5 hover:bg-orange-700 hover:shadow-md">
                   <Plus size={16} /> Create New
                 </button>
               )}
@@ -525,6 +529,7 @@ export const GalleryManager: React.FC<Props> = ({ notify }) => {
                     setShowDisplayForm={setShowDisplayForm} setEditingDisplayId={setEditingDisplayId}
                     sliderStyle={sliderStyle} setSliderStyle={setSliderStyle} sliderColumns={sliderColumns} setSliderColumns={setSliderColumns}
                     bannerHeight={bannerHeight} setBannerHeight={setBannerHeight} bannerStyle={bannerStyle} setBannerStyle={setBannerStyle}
+                    bannerTheme={bannerTheme} setBannerTheme={setBannerTheme}
                     bannerSpeed={bannerSpeed} setBannerSpeed={setBannerSpeed}
                     tabsStyle={tabsStyle} setTabsStyle={setTabsStyle} tabsColumns={tabsColumns} setTabsColumns={setTabsColumns}
                     tabsAutoplay={tabsAutoplay} setTabsAutoplay={setTabsAutoplay}
@@ -554,6 +559,55 @@ export const GalleryManager: React.FC<Props> = ({ notify }) => {
                       wideFocalPoint={wideFocalPoint} setWideFocalPoint={setWideFocalPoint}
                       displayLoadStrategy={displayLoadStrategy} setDisplayLoadStrategy={setDisplayLoadStrategy}
                       wideWidth={wideWidth} setWideWidth={setWideWidth} wideHeight={wideHeight} setWideHeight={setWideHeight}
+                    />
+                  )}
+                  {displayTab === 'banner' && (
+                    <ThemePresetPicker
+                      label="Banner Visual Frame Theme (3D, Shadows & Split Collage)"
+                      activeValue={bannerTheme}
+                      options={BANNER_THEME_PRESETS}
+                      onChange={setBannerTheme}
+                      columnsClass="sm:grid-cols-2 lg:grid-cols-5"
+                      extraControls={
+                        <>
+                          <label className="text-[11px] font-bold text-slate-600">
+                            Height
+                            <select value={bannerHeight} onChange={e => setBannerHeight(e.target.value)} className="ml-2 rounded-lg border border-slate-200 bg-white px-2 py-1 text-xs font-semibold">
+                              <option value="compact">Compact strip</option>
+                              <option value="cinematic">Cinematic banner</option>
+                              <option value="hero">Large hero</option>
+                            </select>
+                          </label>
+                          <label className="text-[11px] font-bold text-slate-600">
+                            Transition
+                            <select value={bannerStyle} onChange={e => setBannerStyle(e.target.value)} className="ml-2 rounded-lg border border-slate-200 bg-white px-2 py-1 text-xs font-semibold">
+                              <option value="classic">Classic slide</option>
+                              <option value="fade">Elegant fade</option>
+                              <option value="parallax">Ken Burns parallax</option>
+                              <option value="curtain">Curtain reveal</option>
+                            </select>
+                          </label>
+                        </>
+                      }
+                    />
+                  )}
+                  {displayTab === 'slider' && (
+                    <ThemePresetPicker
+                      label="Smart Slider Design Theme (Includes 3D Coverflow & Polaroid Deck)"
+                      activeValue={sliderStyle}
+                      options={SMART_SLIDER_PRESETS}
+                      onChange={setSliderStyle}
+                      columnsClass="sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6"
+                      extraControls={
+                        <label className="text-[11px] font-bold text-slate-600">
+                          Desktop Columns
+                          <select value={sliderColumns} onChange={e => setSliderColumns(Number(e.target.value))} className="ml-2 rounded-lg border border-slate-200 bg-white px-2 py-1 text-xs font-semibold">
+                            <option value="4">4 columns</option>
+                            <option value="5">5 columns</option>
+                            <option value="6">6 columns</option>
+                          </select>
+                        </label>
+                      }
                     />
                   )}
                   {/* Basic Settings */}

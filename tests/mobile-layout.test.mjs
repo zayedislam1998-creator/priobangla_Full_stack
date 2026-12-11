@@ -198,3 +198,41 @@ test('Design Phase A fixes disconnected Video Playlist, Social Magic, Tab Galler
   assert.match(sliders, /cinematic-progress-/);
   assert.match(sliders, /rotateY: -9/);
 });
+
+test('Design Phase B adds 3D shapes, layered shadows, Split Collage Banner, and visual ThemePresetPicker', async () => {
+  const css = await readFile(new URL('../styles/globals.css', import.meta.url), 'utf8');
+  assert.match(css, /\.stage-3d/);
+  assert.match(css, /\.shadow-stage-3d/);
+
+  const picker = await readFile(new URL('../components/manager/galleryBuilder/ThemePresetPicker.tsx', import.meta.url), 'utf8');
+  assert.match(picker, /BANNER_THEME_PRESETS/);
+  assert.match(picker, /SMART_SLIDER_PRESETS/);
+  assert.match(picker, /split-collage-banner/);
+  assert.match(picker, /3d-coverflow/);
+  assert.match(picker, /layered-polaroid/);
+
+  const wideBuilder = await readFile(new URL('../components/manager/galleryBuilder/WideSliderBuilder.tsx', import.meta.url), 'utf8');
+  assert.match(wideBuilder, /3d-floating-stage/);
+  assert.match(wideBuilder, /layered-shadow-deck/);
+  assert.match(wideBuilder, /3d-peek-carousel/);
+  assert.match(wideBuilder, /ken-burns/);
+  assert.match(wideBuilder, /curtain/);
+
+  const manager = await readFile(new URL('../components/manager/GalleryManager.tsx', import.meta.url), 'utf8');
+  assert.match(manager, /<ThemePresetPicker/);
+  assert.match(manager, /behavior\.bannerTheme = bannerTheme/);
+
+  const sliders = await readFile(new URL('../components/home/HomeVisualSliders.tsx', import.meta.url), 'utf8');
+  assert.match(sliders, /3d-floating-stage/);
+  assert.match(sliders, /layered-shadow-deck/);
+  assert.match(sliders, /3d-peek-carousel/);
+  assert.match(sliders, /3d-coverflow/);
+  assert.match(sliders, /layered-polaroid/);
+
+  const displayRenderer = await readFile(new URL('../components/gallery/DisplayRenderer.tsx', import.meta.url), 'utf8');
+  assert.match(displayRenderer, /bannerTheme/);
+  assert.match(displayRenderer, /split-collage-banner/);
+  assert.match(displayRenderer, /layered-ribbon/);
+  assert.match(displayRenderer, /3d-elevated-card/);
+  assert.match(displayRenderer, /curtainVariants/);
+});

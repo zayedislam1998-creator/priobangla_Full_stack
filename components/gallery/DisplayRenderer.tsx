@@ -152,19 +152,20 @@ const BannerDisplay: React.FC<{ display: GalleryDisplayRecord; sources: Source[]
   const [lightboxIdx, setLightboxIdx] = useState<number | null>(null);
   const speed = Math.max(2500, Number(display.behavior?.speed) || 5000);
   const style = String(display.behavior?.style || 'classic');
+  const bannerTheme = String(display.behavior?.bannerTheme || 'clean-banner');
 
   const sectionRef = useRef<HTMLElement>(null);
   const touchStartX = useRef<number | null>(null);
   const autoplayActive = useDisplayAutoplay(display, sectionRef);
 
   useEffect(() => {
-    if (items.length < 2 || paused || !autoplayActive) return;
+    if (items.length < 2 || paused || lightboxIdx !== null || !autoplayActive) return;
     const t = setInterval(() => {
       setDirection(1);
       setCurrent(p => (p + 1) % items.length);
     }, speed);
     return () => clearInterval(t);
-  }, [items.length, paused, speed, autoplayActive]);
+  }, [items.length, paused, speed, lightboxIdx, autoplayActive]);
 
   const go = (dir: 1 | -1) => {
     setDirection(dir);
@@ -180,7 +181,13 @@ const BannerDisplay: React.FC<{ display: GalleryDisplayRecord; sources: Source[]
     display.behavior?.height === 'compact' ? 'h-36 md:h-48' :
                                              'h-56 md:h-80'; // cinematic / default
 
-  const isFade = style === 'fade' || style === 'parallax';
+  const isFade = style === 'fade';
+  const isParallax = style === 'parallax';
+  const isCurtain = style === 'curtain';
+  const isElevated3D = bannerTheme === '3d-elevated-card';
+  const isLayeredRibbon = bannerTheme === 'layered-ribbon';
+  const isGlassStage = bannerTheme === 'glass-stage';
+  const isSplitCollage = bannerTheme === 'split-collage-banner' && items.length > 1;
 
   const slideVariants = {
     enter: (d: number) => ({ x: d > 0 ? '100%' : '-100%', opacity: 1 }),
@@ -188,118 +195,251 @@ const BannerDisplay: React.FC<{ display: GalleryDisplayRecord; sources: Source[]
     exit: (d: number) => ({ x: d > 0 ? '-100%' : '100%', opacity: 1, zIndex: 0 }),
   };
   const fadeVariants = {
-    enter: { opacity: 0, scale: style === 'parallax' ? 1.025 : 1 },
-    center: { opacity: 1, scale: 1, zIndex: 1 },
-    exit: { opacity: 0, scale: style === 'parallax' ? 0.99 : 1, zIndex: 0 },
+    enter: { opacity: 0 },
+    center: { opacity: 1, zIndex: 1 },
+    exit: { opacity: 0, zIndex: 0 },
   };
+  const parallaxVariants = {
+    enter: { opacity: 0, scale: 1.09 },
+    center: { opacity: 1, scale: 1, zIndex: 1 },
+    exit: { opacity: 0, scale: 0.97, zIndex: 0 },
+  };
+  const curtainVariants = {
+    enter: { opacity: 1, clipPath: 'inset(0 100% 0 0)', zIndex: 2 },
+    center: { opacity: 1, clipPath: 'inset(0 0% 0 0)', zIndex: 2 },
+    exit: { opacity: 0.4, clipPath: 'inset(0 0% 0 0)', zIndex: 1 },
+  };
+
+  const activeVariants = isCurtain
+    ? curtainVariants
+    : isParallax
+      ? parallaxVariants
+      : isFade
+        ? fadeVariants
+        : slideVariants;
+
+  const wrapperClass = isGlassStage
+    ? 'rounded-[22px] sm:rounded-[28px] border border-orange-200/70 bg-gradient-to-br from-orange-50/90 via-white/95 to-cyan-50/85 p-1.5 sm:p-2.5 shadow-[0_22px_50px_-18px_rgba(15,23,42,0.24)] backdrop-blur-md'
+    : isLayeredRibbon
+      ? 'relative pb-2.5 pr-2 sm:pb-3.5 sm:pr-3'
+      : isElevated3D
+        ? 'stage-3d relative'
+        : '';
+
+  const stageSurfaceClass = isElevated3D
+    ? 'rounded-[22px] bg-slate-900 shadow-[0_26px_58px_-16px_rgba(234,88,12,0.34),0_16px_36px_-14px_rgba(15,23,42,0.45)] ring-2 ring-orange-200/70'
+    : isLayeredRibbon
+      ? 'rounded-[20px] bg-slate-900 shadow-[0_20px_42px_-16px_rgba(15,23,42,0.38)] ring-2 ring-white'
+      : isGlassStage
+        ? 'rounded-[18px] sm:rounded-[22px] bg-slate-900 ring-1 ring-slate-900/10'
+        : 'rounded-[20px] bg-slate-900 shadow-[0_20px_40px_-15px_rgba(0,0,0,0.3)] ring-1 ring-slate-900/5';
+
+  const sideIdx1 = items.length > 1 ? (current + 1) % items.length : -1;
+  const sideIdx2 = items.length > 2 ? (current + 2) % items.length : sideIdx1;
 
   return (
     <>
-      <section
-        ref={sectionRef}
-        className={`relative ${heightClass} w-full overflow-hidden rounded-[20px] bg-slate-900 shadow-[0_20px_40px_-15px_rgba(0,0,0,0.3)] ring-1 ring-slate-900/5 group`}
-        aria-label={display.name}
-        onMouseEnter={() => setPaused(true)}
-        onMouseLeave={() => setPaused(false)}
-        onTouchStart={event => {
-          touchStartX.current = event.touches[0]?.clientX ?? null;
-        }}
-        onTouchEnd={event => {
-          if (touchStartX.current === null || items.length < 2) return;
-          const deltaX = (event.changedTouches[0]?.clientX ?? touchStartX.current) - touchStartX.current;
-          touchStartX.current = null;
-          if (Math.abs(deltaX) < 40) return;
-          go(deltaX < 0 ? 1 : -1);
-        }}
-      >
-        <AnimatePresence initial={false} custom={direction} mode="sync">
-          {(() => {
-            const fp = (display.behavior?.focalPoints as Record<string, { x: number; y: number; scale?: number; smartFit?: boolean }> | undefined)?.[item.fileId || ''];
-            const fpUrl = (display.behavior?.focalPointsByUrl as Record<string, string> | undefined)?.[item.url || ''];
-            const imageUrl = item.displayUrl || item.url;
-            
-            let scale = 1;
-            let isSmartFit = false;
-            let objectPosition = 'center 35%';
-            if (fp) {
-              scale = fp.scale || 1;
-              isSmartFit = !!fp.smartFit;
-              objectPosition = `${fp.x}% ${fp.y}%`;
-            } else if (fpUrl) {
-              const match = fpUrl.match(/\|scale=([0-9.]+)/);
-              if (match) scale = parseFloat(match[1]);
-              if (fpUrl.endsWith('|smart')) {
-                isSmartFit = true;
-                objectPosition = fpUrl.replace(/\|scale=[0-9.]+/, '').replace('|smart', '');
-              } else {
-                objectPosition = fpUrl.replace(/\|scale=[0-9.]+/, '');
-              }
-            }
-            const cropStyle = { objectPosition, transform: `scale(${scale})` };
-
-            return (
-              <motion.div
-                key={current}
-                custom={direction}
-                variants={isFade ? fadeVariants : slideVariants}
-                initial="enter"
-                animate="center"
-                exit="exit"
-                transition={{ duration: isFade ? 0.7 : 0.75, ease: [0.22, 1, 0.36, 1] }}
-                className="absolute inset-0 cursor-pointer overflow-hidden"
-                onClick={() => setLightboxIdx(current)}
-              >
-                {isSmartFit && (
-                  <div className="absolute inset-0 overflow-hidden pointer-events-none z-0">
-                    <img src={item.thumbnailUrl || item.url} className="w-full h-full object-cover blur-3xl opacity-60 scale-110" alt="" />
-                    <div className="absolute inset-0 bg-slate-900/20"></div>
-                  </div>
-                )}
-                <img
-                  src={imageUrl}
-                  alt={item.altOverride || item.caption || display.name}
-                  className={`h-full w-full select-none transition-all ${isSmartFit ? 'object-contain drop-shadow-2xl z-10 relative' : 'object-cover'}`}
-                  style={cropStyle}
-                  loading="eager"
-                  decoding="async"
-                  onError={(e) => { (e.target as HTMLImageElement).style.display = 'none'; }}
-                />
-              </motion.div>
-            );
-          })()}
-        </AnimatePresence>
-
-        {/* Expand */}
-        <div className="absolute top-4 right-5 z-20 opacity-0 group-hover:opacity-100 transition-opacity duration-300">
-          <div
-            className="flex h-8 w-8 cursor-pointer items-center justify-center rounded-full border border-slate-200 bg-white text-slate-700 shadow-lg transition-all hover:scale-105 hover:text-orange-600"
-            onClick={() => setLightboxIdx(current)}
-          >
-            <Maximize2 size={14} className="text-current" />
-          </div>
-        </div>
-
-        {/* Prev/Next */}
-        {items.length > 1 && (
-          <>
-            <button
-              onClick={(e) => { e.stopPropagation(); go(-1); }}
-              className="absolute left-3 top-1/2 z-20 flex h-10 w-10 -translate-y-1/2 items-center justify-center rounded-full border border-slate-200 bg-white/95 text-slate-700 opacity-0 shadow-lg transition-all group-hover:opacity-100 hover:scale-105 hover:text-orange-600"
-              aria-label="Previous slide"
-            >
-              <ChevronLeft size={20} />
-            </button>
-            <button
-              onClick={(e) => { e.stopPropagation(); go(1); }}
-              className="absolute right-3 top-1/2 z-20 flex h-10 w-10 -translate-y-1/2 items-center justify-center rounded-full border border-slate-200 bg-white/95 text-slate-700 opacity-0 shadow-lg transition-all group-hover:opacity-100 hover:scale-105 hover:text-orange-600"
-              aria-label="Next"
-            >
-              <ChevronRight size={20} />
-            </button>
-          </>
+      <div className={wrapperClass}>
+        {isLayeredRibbon && (
+          <div aria-hidden="true" className="pointer-events-none absolute inset-x-3 bottom-0 top-2.5 rounded-[22px] bg-gradient-to-r from-orange-300/70 via-amber-200/70 to-slate-300/75" />
         )}
 
-      </section>
+        <div className={isSplitCollage ? 'grid gap-2.5 md:grid-cols-[minmax(0,70%)_minmax(0,30%)] md:gap-4 items-stretch' : undefined}>
+          <section
+            ref={sectionRef}
+            className={`relative ${heightClass} w-full overflow-hidden ${stageSurfaceClass} group`}
+            aria-label={display.name}
+            onMouseEnter={() => setPaused(true)}
+            onMouseLeave={() => setPaused(false)}
+            onTouchStart={event => {
+              touchStartX.current = event.touches[0]?.clientX ?? null;
+            }}
+            onTouchEnd={event => {
+              if (touchStartX.current === null || items.length < 2) return;
+              const deltaX = (event.changedTouches[0]?.clientX ?? touchStartX.current) - touchStartX.current;
+              touchStartX.current = null;
+              if (Math.abs(deltaX) < 40) return;
+              go(deltaX < 0 ? 1 : -1);
+            }}
+          >
+            <AnimatePresence initial={false} custom={direction} mode="sync">
+              {(() => {
+                const fp = (display.behavior?.focalPoints as Record<string, { x: number; y: number; scale?: number; smartFit?: boolean }> | undefined)?.[item.fileId || ''];
+                const fpUrl = (display.behavior?.focalPointsByUrl as Record<string, string> | undefined)?.[item.url || ''];
+                const imageUrl = item.displayUrl || item.url;
+                
+                let scale = 1;
+                let isSmartFit = false;
+                let objectPosition = 'center 35%';
+                if (fp) {
+                  scale = fp.scale || 1;
+                  isSmartFit = !!fp.smartFit;
+                  objectPosition = `${fp.x}% ${fp.y}%`;
+                } else if (fpUrl) {
+                  const match = fpUrl.match(/\|scale=([0-9.]+)/);
+                  if (match) scale = parseFloat(match[1]);
+                  if (fpUrl.endsWith('|smart')) {
+                    isSmartFit = true;
+                    objectPosition = fpUrl.replace(/\|scale=[0-9.]+/, '').replace('|smart', '');
+                  } else {
+                    objectPosition = fpUrl.replace(/\|scale=[0-9.]+/, '');
+                  }
+                }
+                const cropStyle = { objectPosition, transform: `scale(${scale})` };
+
+                return (
+                  <motion.div
+                    key={current}
+                    custom={direction}
+                    variants={activeVariants}
+                    initial="enter"
+                    animate="center"
+                    exit="exit"
+                    transition={{
+                      duration: isParallax ? Math.min(3.5, Math.max(1.2, speed / 1400)) : isFade ? 0.7 : 0.75,
+                      ease: [0.22, 1, 0.36, 1],
+                    }}
+                    className="absolute inset-0 cursor-pointer overflow-hidden"
+                    onClick={() => setLightboxIdx(current)}
+                  >
+                    {isSmartFit && (
+                      <div className="absolute inset-0 overflow-hidden pointer-events-none z-0">
+                        <img src={item.thumbnailUrl || item.url} className="w-full h-full object-cover blur-3xl opacity-60 scale-110" alt="" />
+                        <div className="absolute inset-0 bg-slate-900/20"></div>
+                      </div>
+                    )}
+                    <img
+                      src={imageUrl}
+                      alt={item.altOverride || item.caption || display.name}
+                      className={`h-full w-full select-none transition-all ${isSmartFit ? 'object-contain drop-shadow-2xl z-10 relative' : 'object-cover'}`}
+                      style={cropStyle}
+                      loading="eager"
+                      decoding="async"
+                      onError={(e) => { (e.target as HTMLImageElement).style.display = 'none'; }}
+                    />
+                  </motion.div>
+                );
+              })()}
+            </AnimatePresence>
+
+            {/* Theme Overlays: Floating Ribbon / Counter / Glass Progress Bar */}
+            {(isLayeredRibbon || isElevated3D) && (
+              <div className="pointer-events-none absolute inset-x-0 top-0 z-10 flex items-center justify-between gap-2 bg-gradient-to-b from-slate-950/55 via-slate-950/15 to-transparent p-3 sm:p-4">
+                <span className="inline-flex max-w-[75%] items-center gap-1.5 truncate rounded-full border border-white/25 bg-slate-950/55 px-3 py-1 text-[10px] font-black uppercase tracking-wider text-white backdrop-blur-md">
+                  <span className="h-1.5 w-1.5 rounded-full bg-orange-400" />
+                  <span className="truncate">{item.caption || display.name}</span>
+                </span>
+                {items.length > 1 && (
+                  <span className="rounded-full bg-black/50 px-2.5 py-0.5 font-mono text-[10px] font-bold text-white/90 backdrop-blur-md">
+                    {String(current + 1).padStart(2, '0')}/{String(items.length).padStart(2, '0')}
+                  </span>
+                )}
+              </div>
+            )}
+
+            {(isLayeredRibbon || isGlassStage) && items.length > 1 && (
+              <div className="pointer-events-none absolute inset-x-0 bottom-0 z-20 h-1 bg-white/15 overflow-hidden" aria-hidden="true">
+                {autoplayActive && !paused ? (
+                  <motion.div
+                    key={`banner-progress-${current}-${speed}`}
+                    initial={{ scaleX: 0 }}
+                    animate={{ scaleX: 1 }}
+                    transition={{ duration: Math.max(1.5, speed / 1000), ease: 'linear' }}
+                    style={{ transformOrigin: '0% 50%' }}
+                    className="h-full w-full bg-gradient-to-r from-orange-500 via-amber-400 to-orange-500"
+                  />
+                ) : (
+                  <div
+                    className="h-full bg-orange-500/80 transition-all duration-300"
+                    style={{ width: `${((current + 1) / items.length) * 100}%` }}
+                  />
+                )}
+              </div>
+            )}
+
+            {/* Expand */}
+            <div className={`absolute ${isLayeredRibbon || isElevated3D ? 'bottom-3 right-3' : 'top-4 right-5'} z-20 opacity-0 group-hover:opacity-100 transition-opacity duration-300`}>
+              <div
+                className="flex h-8 w-8 cursor-pointer items-center justify-center rounded-full border border-slate-200 bg-white text-slate-700 shadow-lg transition-all hover:scale-105 hover:text-orange-600"
+                onClick={() => setLightboxIdx(current)}
+              >
+                <Maximize2 size={14} className="text-current" />
+              </div>
+            </div>
+
+            {/* Prev/Next */}
+            {items.length > 1 && (
+              <>
+                <button
+                  onClick={(e) => { e.stopPropagation(); go(-1); }}
+                  className="absolute left-3 top-1/2 z-20 flex h-10 w-10 -translate-y-1/2 items-center justify-center rounded-full border border-slate-200 bg-white/95 text-slate-700 opacity-0 shadow-lg transition-all group-hover:opacity-100 hover:scale-105 hover:text-orange-600"
+                  aria-label="Previous slide"
+                >
+                  <ChevronLeft size={20} />
+                </button>
+                <button
+                  onClick={(e) => { e.stopPropagation(); go(1); }}
+                  className="absolute right-3 top-1/2 z-20 flex h-10 w-10 -translate-y-1/2 items-center justify-center rounded-full border border-slate-200 bg-white/95 text-slate-700 opacity-0 shadow-lg transition-all group-hover:opacity-100 hover:scale-105 hover:text-orange-600"
+                  aria-label="Next"
+                >
+                  <ChevronRight size={20} />
+                </button>
+              </>
+            )}
+          </section>
+
+          {/* Desktop 3D Split Collage Stack (Next 2 Slides) */}
+          {isSplitCollage && (
+            <div className={`hidden md:grid grid-rows-2 gap-3 ${heightClass}`}>
+              {[sideIdx1, sideIdx2].filter(idx => idx >= 0).map((targetIdx, slotIdx) => {
+                const sideItem = items[targetIdx];
+                return (
+                  <button
+                    key={`${targetIdx}-${slotIdx}`}
+                    type="button"
+                    onClick={() => { setDirection(1); setCurrent(targetIdx); }}
+                    className="group/side relative overflow-hidden rounded-[18px] bg-slate-900 shadow-[0_14px_30px_-14px_rgba(15,23,42,0.4)] ring-1 ring-slate-200/80 transition-all duration-300 hover:-translate-y-0.5 hover:ring-orange-400"
+                    aria-label={`Jump to banner slide ${targetIdx + 1}`}
+                  >
+                    <img
+                      src={sideItem.displayUrl || sideItem.url}
+                      alt={sideItem.caption || `Preview ${targetIdx + 1}`}
+                      className="h-full w-full object-cover transition-transform duration-500 group-hover/side:scale-105"
+                      loading="lazy"
+                    />
+                    <div className="absolute inset-0 bg-gradient-to-t from-slate-950/70 via-transparent to-transparent" />
+                    <span className="absolute bottom-2 left-2.5 right-2.5 flex items-center justify-between text-left text-[10px] font-black text-white">
+                      <span className="truncate">{sideItem.caption || `Up Next #${targetIdx + 1}`}</span>
+                      <span className="shrink-0 rounded-full bg-orange-500 px-1.5 py-0.5 font-mono text-[9px]">
+                        {String(targetIdx + 1).padStart(2, '0')}
+                      </span>
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          )}
+
+          {/* Mobile Compact Live Thumb Strip for Split Collage Banner */}
+          {isSplitCollage && (
+            <div className="flex gap-2 overflow-x-auto no-scrollbar py-0.5 md:hidden">
+              {items.slice(0, 8).map((thumbItem, idx) => (
+                <button
+                  key={thumbItem.id || idx}
+                  type="button"
+                  onClick={() => { setDirection(idx > current ? 1 : -1); setCurrent(idx); }}
+                  className={`relative h-12 w-20 shrink-0 overflow-hidden rounded-xl border-2 transition ${
+                    idx === current ? 'border-orange-500 shadow-md scale-[1.03]' : 'border-transparent opacity-65'
+                  }`}
+                  aria-label={`Show slide ${idx + 1}`}
+                >
+                  <img src={thumbItem.thumbnailUrl || thumbItem.displayUrl || thumbItem.url} alt="" className="h-full w-full object-cover" loading="lazy" />
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+      </div>
 
       {items.length > 1 && (
         <div className="mt-3 flex items-center justify-center gap-2" aria-label="Banner navigation">

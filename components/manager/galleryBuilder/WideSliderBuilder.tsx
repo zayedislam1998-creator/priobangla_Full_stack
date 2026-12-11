@@ -93,26 +93,51 @@ export function WideSliderBuilder(p: WideSliderBuilderProps) {
                             {
                               id: 'classic',
                               title: 'Classic Hero',
+                              badge: 'Clean',
                               desc: 'Clean rounded frame with crisp pill dots and hover arrows.',
                               previewClass: 'bg-gradient-to-br from-slate-100 to-slate-200 border-slate-300',
                             },
                             {
                               id: 'cinematic',
                               title: 'Cinematic Showcase',
-                              desc: 'Dark-framed cinema look with subtle vignette and progress bar.',
+                              badge: 'Cinema Bar',
+                              desc: 'Dark cinema bezel with vignette and animated live progress bar.',
                               previewClass: 'bg-gradient-to-br from-slate-800 to-slate-950 border-slate-700',
                             },
                             {
                               id: 'glass-frame',
                               title: 'Glassmorphic Frame',
+                              badge: 'Glass',
                               desc: 'Soft frosted outer border with floating glass navigation.',
                               previewClass: 'bg-gradient-to-br from-orange-50 via-white to-cyan-50 border-orange-200',
                             },
                             {
                               id: 'editorial',
                               title: 'Editorial Card',
-                              desc: 'Elevated card border with top-right slide counter badge.',
+                              badge: 'Counter',
+                              desc: 'Elevated warm mat border with monospace slide counter badge.',
                               previewClass: 'bg-gradient-to-br from-amber-50 to-slate-100 border-amber-200',
+                            },
+                            {
+                              id: '3d-floating-stage',
+                              title: '3D Floating Stage',
+                              badge: '3D Depth',
+                              desc: 'Perspective 3D stage with deep multi-layer shadow & warm under-glow aura.',
+                              previewClass: 'bg-gradient-to-br from-slate-900 via-slate-800 to-orange-950 border-orange-400/60 shadow-[0_8px_18px_-6px_rgba(234,88,12,0.45)]',
+                            },
+                            {
+                              id: 'layered-shadow-deck',
+                              title: 'Layered 3D Shadow Deck',
+                              badge: '3D Plates',
+                              desc: 'Dual angled offset shadow plates stacked behind the hero slider.',
+                              previewClass: 'bg-gradient-to-br from-orange-100 via-amber-50 to-slate-200 border-orange-300 shadow-[4px_4px_0_0_rgba(249,115,22,0.35),8px_8px_0_0_rgba(15,23,42,0.12)]',
+                            },
+                            {
+                              id: '3d-peek-carousel',
+                              title: '3D Perspective Peek',
+                              badge: '3D Peek',
+                              desc: 'Main hero flanked by angled 3D next & previous preview slides.',
+                              previewClass: 'bg-gradient-to-r from-slate-700 via-orange-500/80 to-slate-700 border-slate-400',
                             },
                           ].map(preset => {
                             const active = wideDesignStyle === preset.id;
@@ -130,8 +155,8 @@ export function WideSliderBuilder(p: WideSliderBuilderProps) {
                               >
                                 <div className={`mb-2.5 flex h-14 w-full items-end justify-between rounded-lg border p-2 ${preset.previewClass}`}>
                                   <span className="h-1.5 w-8 rounded-full bg-orange-500/80" />
-                                  <span className={`rounded px-1.5 py-0.5 text-[9px] font-black uppercase ${active ? 'bg-orange-600 text-white' : 'bg-white/80 text-slate-600'}`}>
-                                    {active ? 'Active' : 'Select'}
+                                  <span className={`rounded px-1.5 py-0.5 text-[9px] font-black uppercase ${active ? 'bg-orange-600 text-white' : 'bg-white/85 text-slate-700'}`}>
+                                    {active ? 'Active' : preset.badge}
                                   </span>
                                 </div>
                                 <span className="text-xs font-black text-slate-900">{preset.title}</span>
@@ -147,7 +172,9 @@ export function WideSliderBuilder(p: WideSliderBuilderProps) {
                             <select value={wideTransition} onChange={e => setWideTransition(e.target.value)} className="mt-1 w-full rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-2 text-xs font-semibold text-slate-800">
                               <option value="slide">Smooth slide</option>
                               <option value="fade">Elegant fade</option>
-                              <option value="cards">Card stack</option>
+                              <option value="cards">3D Card stack</option>
+                              <option value="ken-burns">Ken Burns zoom</option>
+                              <option value="curtain">Curtain reveal</option>
                             </select>
                           </label>
                           <div className="text-xs font-bold text-slate-600">
