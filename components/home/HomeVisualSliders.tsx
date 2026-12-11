@@ -305,9 +305,7 @@ export const HomeSmartSlider: React.FC<{ display?: GalleryDisplayRecord | null }
 };
 
 export const HomeWideSlider: React.FC<{ display?: GalleryDisplayRecord | null; fluid?: boolean }> = ({ display, fluid = false }) => {
-    const parseFitMode = (raw: unknown): 'smart' | 'cover' | 'contain' =>
-        raw === 'cover' ? 'cover' : raw === 'contain' ? 'contain' : 'smart';
-    const [slider, setSlider] = useState<any>(() => display ? { ...display, photos: [], designStyle: String(display.behavior?.designStyle || 'classic'), transitionEffect: display.behavior?.transitionEffect || 'slide', speed: display.behavior?.speed || 5000, widthMode: display.behavior?.widthMode === 'custom' ? 'custom' : 'full', fitMode: parseFitMode(display.behavior?.fitMode), width: Number(display.behavior?.width) || 870, height: Number(display.behavior?.height) || 260, focalPoint: display.behavior?.focalPoint || 'center' } : null);
+    const [slider, setSlider] = useState<any>(() => display ? { ...display, photos: [], designStyle: String(display.behavior?.designStyle || 'classic'), transitionEffect: display.behavior?.transitionEffect || 'slide', speed: display.behavior?.speed || 5000, widthMode: display.behavior?.widthMode === 'custom' ? 'custom' : 'full', width: Number(display.behavior?.width) || 870, height: Number(display.behavior?.height) || 260, focalPoint: display.behavior?.focalPoint || 'center' } : null);
     const [currentIndex, setCurrentIndex] = useState(0);
     const [naturalRatios, setNaturalRatios] = useState<Record<string, number>>({});
     const [isHovered, setIsHovered] = useState(false);
@@ -331,7 +329,6 @@ export const HomeWideSlider: React.FC<{ display?: GalleryDisplayRecord | null; f
                     transitionEffect: activeWide.behavior?.transitionEffect || 'slide',
                     speed: activeWide.behavior?.speed || 5000,
                     widthMode: activeWide.behavior?.widthMode === 'custom' ? 'custom' : 'full',
-                    fitMode: parseFitMode(activeWide.behavior?.fitMode),
                     width: Math.max(320, Number(activeWide.behavior?.width) || 870),
                     height: Math.max(120, Number(activeWide.behavior?.height) || 260),
                     focalPoint: activeWide.behavior?.focalPoint || 'center'
@@ -503,16 +500,12 @@ export const HomeWideSlider: React.FC<{ display?: GalleryDisplayRecord | null; f
                                     const hasExplicitSmart = Boolean(fpUrlRaw && fpUrlRaw.includes('|smart'));
                                     const hasExplicitCover = Boolean(fpUrlRaw && fpUrlRaw.includes('|cover'));
                                     const naturalRatio = naturalRatios[photo] ?? 1.5;
-                                    const isPortraitMedia = naturalRatio < 1.05;
-                                    const useContainFit = hasExplicitSmart
-                                        ? true
-                                        : hasExplicitCover
-                                            ? false
-                                            : slider.focalPoint === 'fit-contain' || slider.fitMode === 'contain'
-                                                ? true
-                                                : slider.fitMode === 'cover'
-                                                    ? false
-                                                    : isPortraitMedia;
+                                    // Smart Automatic Fit: edge-to-edge full-box cover for landscape/standard photos (head-safe 50% 25%),
+                                    // automatically preserving vertical flyers (ratio < 0.85) or explicit Full Photo overrides cleanly.
+                                    const isPortraitFlyer = naturalRatio < 0.85;
+                                    const useContainFit = hasExplicitCover
+                                        ? false
+                                        : hasExplicitSmart || slider.focalPoint === 'fit-contain' || isPortraitFlyer;
 
                                     let panX = 50;
                                     let panY = 50;
@@ -526,8 +519,7 @@ export const HomeWideSlider: React.FC<{ display?: GalleryDisplayRecord | null; f
                                             panX = parseFloat(pctMatch[1]);
                                             panY = parseFloat(pctMatch[2]);
                                         }
-                                    } else if (slider.fitMode === 'smart' && (!slider.focalPoint || slider.focalPoint === 'center')) {
-                                        // Smart head-safe upper-subject bias keeps people/faces framed cleanly when auto-cropping wide banners
+                                    } else if (!slider.focalPoint || slider.focalPoint === 'center') {
                                         objectPosition = '50% 25%';
                                     }
                                     const cropStyle: React.CSSProperties = useContainFit

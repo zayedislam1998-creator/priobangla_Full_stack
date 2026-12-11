@@ -58,7 +58,7 @@ export const CompactThemeDropdown: React.FC<CompactThemeDropdownProps> = ({
             : 'border-slate-200/90 hover:border-slate-300'
         }`}
       >
-        <span className="w-7 shrink-0 overflow-hidden rounded [&>*]:!h-5 [&>*]:!p-0.5">{active?.preview}</span>
+        <span className="block w-7 shrink-0 overflow-hidden rounded [&>*]:!h-5 [&>*]:!p-0.5">{active?.preview}</span>
         <span className="min-w-0 flex-1 truncate">{active?.title || value}</span>
         <ChevronDown size={14} className={`shrink-0 text-slate-500 transition-transform ${open ? 'rotate-180' : ''}`} />
       </button>
@@ -88,7 +88,7 @@ export const CompactThemeDropdown: React.FC<CompactThemeDropdownProps> = ({
                       : 'border-transparent bg-slate-50/70 text-slate-800 hover:border-slate-200 hover:bg-slate-100/80'
                   }`}
                 >
-                  <span className="w-12 shrink-0 overflow-hidden rounded-md bg-white/95 [&>*]:!h-8">{option.preview}</span>
+                  <div className="w-12 shrink-0 overflow-hidden rounded-md bg-white/95 [&>*]:!h-8">{option.preview}</div>
                   <div className="min-w-0 flex-1">
                     <div className="flex items-center gap-1.5">
                       <span className="truncate text-xs font-bold">{option.title}</span>

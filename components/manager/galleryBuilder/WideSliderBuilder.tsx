@@ -23,8 +23,6 @@ interface WideSliderBuilderProps {
   setDisplayLoadStrategy: Dispatch<SetStateAction<DisplayLoadStrategy>>;
   wideWidthMode: 'full' | 'custom';
   setWideWidthMode: Dispatch<SetStateAction<'full' | 'custom'>>;
-  wideFitMode: 'smart' | 'cover' | 'contain';
-  setWideFitMode: Dispatch<SetStateAction<'smart' | 'cover' | 'contain'>>;
   wideWidth: number;
   setWideWidth: Dispatch<SetStateAction<number>>;
   wideHeight: number;
@@ -42,7 +40,7 @@ export function WideSliderBuilder(p: WideSliderBuilderProps) {
     wideDesignStyle, setWideDesignStyle, wideTransition, setWideTransition,
     displayAutoplay, setDisplayAutoplay, wideSpeed, setWideSpeed, wideFocalPoint,
     setWideFocalPoint, displayLoadStrategy, setDisplayLoadStrategy, wideWidthMode,
-    setWideWidthMode, wideFitMode, setWideFitMode, wideWidth, setWideWidth, wideHeight, setWideHeight, showAdvanced,
+    setWideWidthMode, wideWidth, setWideWidth, wideHeight, setWideHeight, showAdvanced,
   } = p;
 
   return (
@@ -101,8 +99,8 @@ export function WideSliderBuilder(p: WideSliderBuilderProps) {
           </label>
         </div>
 
-        {/* Row 2: Compact Inline Autoplay, Speed, Banner Fit, Width Mode & Adjustable Height */}
-        <div className="mt-2.5 grid grid-cols-2 gap-2.5 border-t border-slate-200/75 pt-2.5 sm:grid-cols-3 lg:grid-cols-[auto_96px_auto_150px_auto_minmax(170px,1fr)] lg:items-end">
+        {/* Row 2: Compact Inline Autoplay, Speed, Framing, Width Mode & Adjustable Height */}
+        <div className="mt-2.5 grid grid-cols-2 gap-2.5 border-t border-slate-200/75 pt-2.5 sm:grid-cols-3 lg:grid-cols-[auto_110px_175px_auto_minmax(190px,1fr)] lg:items-end">
           <div>
             <span className={fieldLabel}>Autoplay</span>
             <div
@@ -145,45 +143,6 @@ export function WideSliderBuilder(p: WideSliderBuilderProps) {
             />
           </label>
 
-          <div>
-            <span className={fieldLabel}>Image Fit</span>
-            <div
-              className="inline-flex h-9 items-center rounded-lg border border-slate-200/90 bg-white p-0.5"
-              title="Smart auto-crops landscape photos head-safely edge-to-edge and keeps portrait flyers whole."
-            >
-              <button
-                type="button"
-                aria-pressed={wideFitMode === 'smart'}
-                onClick={() => setWideFitMode('smart')}
-                className={`h-full rounded-md px-2.5 text-[11px] font-bold transition ${
-                  wideFitMode === 'smart' ? 'bg-slate-900 text-white' : 'text-slate-600 hover:bg-slate-50'
-                }`}
-              >
-                Smart
-              </button>
-              <button
-                type="button"
-                aria-pressed={wideFitMode === 'cover'}
-                onClick={() => setWideFitMode('cover')}
-                className={`h-full rounded-md px-2.5 text-[11px] font-bold transition ${
-                  wideFitMode === 'cover' ? 'bg-slate-900 text-white' : 'text-slate-600 hover:bg-slate-50'
-                }`}
-              >
-                Fill
-              </button>
-              <button
-                type="button"
-                aria-pressed={wideFitMode === 'contain'}
-                onClick={() => setWideFitMode('contain')}
-                className={`h-full rounded-md px-2.5 text-[11px] font-bold transition ${
-                  wideFitMode === 'contain' ? 'bg-slate-900 text-white' : 'text-slate-600 hover:bg-slate-50'
-                }`}
-              >
-                Full
-              </button>
-            </div>
-          </div>
-
           <label className="block min-w-0">
             <span className={fieldLabel}>Smart crop focus</span>
             <select
@@ -191,10 +150,10 @@ export function WideSliderBuilder(p: WideSliderBuilderProps) {
               onChange={e => setWideFocalPoint(e.target.value)}
               className={fieldControl}
             >
-              <option value="center">Center</option>
-              <option value="top">Top (Show heads)</option>
+              <option value="center">Smart Auto (Heads Safe)</option>
+              <option value="top">Top</option>
               <option value="bottom">Bottom</option>
-              <option value="fit-contain">Full image (No crop)</option>
+              <option value="fit-contain">Fit full poster (No crop)</option>
               <option value="left">Left</option>
               <option value="right">Right</option>
             </select>
