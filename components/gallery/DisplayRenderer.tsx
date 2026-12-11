@@ -11,6 +11,7 @@ import { mobileGridColsClass, mobileItemBudget, normalizeMobileLayout, type Mobi
 import { useIsMobileViewport } from '../../hooks/useIsMobileViewport';
 import { MobileSwipeCarousel } from '../ui/MobileSwipeCarousel';
 import { ScrollableTabStrip } from '../ui/ScrollableTabStrip';
+import { PhotoCollageGrid } from './PhotoCollageGrid';
 
 // ─────────────────────────────────────────────
 // Types
@@ -474,6 +475,8 @@ const TabsDisplay: React.FC<{ display: GalleryDisplayRecord; sources: Source[] }
   const autoplay = Boolean(display.behavior?.autoTabCycle);
   const interval = Math.max(3000, Number(display.behavior?.autoplayInterval) * 1000 || 6000);
   const tabStyle = String(display.behavior?.tabStyle || 'glass-pills');
+  const photoLayout = String(display.behavior?.photoLayout || 'uniform');
+  const cardFrame = String(display.behavior?.cardFrame || 'clean');
   // photosPerRow: how many photos appear per row (3, 4, 5, 6)
   const photosPerRow = Math.max(3, Math.min(6, Number(display.behavior?.columns) || 4));
   const maxItems = Math.min(40, Math.max(4, Number(display.behavior?.maxItems) || 16));
@@ -589,13 +592,6 @@ const TabsDisplay: React.FC<{ display: GalleryDisplayRecord; sources: Source[] }
     tabStyle === 'neon-glow' ? 'dark' :
     tabStyle === 'segmented' ? 'slate' : 'white';
 
-  // Grid columns — mobile respects mobileConfig.columns, desktop respects photosPerRow
-  const mobColsClass = mobileGridColsClass(mobileConfig.columns);
-  const gridCols =
-    photosPerRow <= 3 ? `${mobColsClass} sm:grid-cols-4 md:grid-cols-5` :
-    photosPerRow === 5 ? `${mobColsClass} sm:grid-cols-5 md:grid-cols-6` :
-    photosPerRow >= 6 ? `${mobColsClass} sm:grid-cols-6 md:grid-cols-7` :
-                        `${mobColsClass} sm:grid-cols-5 md:grid-cols-6`; // 4 = default
   const useMobileSlider = isMobile && mobileConfig.mode === 'slider' && tabItems.length > 1;
 
   return (
@@ -660,52 +656,19 @@ const TabsDisplay: React.FC<{ display: GalleryDisplayRecord; sources: Source[] }
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: -4 }}
             transition={{ duration: 0.25, ease: [0.16, 1, 0.3, 1] }}
-            className={`grid ${gridCols} gap-1.5`}
           >
-            {currentItems.map((item, i) => (
-              <div
-                key={`${activeIdx}-${item.id}-${i}`}
-                className="relative aspect-square overflow-hidden rounded-lg bg-slate-100 group cursor-pointer"
-                onClick={() => setLightboxIdx(i)}
-              >
-                <img
-                  src={item.thumbnailUrl || item.url}
-                  alt={item.altOverride || item.caption || ''}
-                  loading={i === 0 ? 'eager' : 'lazy'}
-                  className="w-full h-full transition-transform duration-500 group-hover:!scale-[1.05] object-cover"
-                  style={{
-                    transform: (() => {
-                      const fp = (display.behavior?.focalPoints as Record<string, { scale?: number }> | undefined)?.[item.fileId || ''];
-                      const fpUrl = (display.behavior?.focalPointsByUrl as Record<string, string> | undefined)?.[item.url || ''];
-                      let s = 1;
-                      if (fp?.scale) s = fp.scale;
-                      else if (fpUrl) {
-                        const m = fpUrl.match(/\|scale=([0-9.]+)/);
-                        if (m) s = parseFloat(m[1]);
-                      }
-                      return s !== 1 ? `scale(${s})` : undefined;
-                    })(),
-                    objectPosition: (() => {
-                      const fp = (display.behavior?.focalPoints as Record<string, { x: number; y: number }> | undefined)?.[item.fileId || ''];
-                      const fpUrl = (display.behavior?.focalPointsByUrl as Record<string, string> | undefined)?.[item.url || ''];
-                      if (fp) return `${fp.x}% ${fp.y}%`;
-                      if (fpUrl) return fpUrl.replace(/\|scale=[0-9.]+/, '').replace('|smart', '');
-                      return 'center 35%';
-                    })()
-                  }}
-                  onError={(e) => { (e.target as HTMLImageElement).style.opacity = '0'; }}
-                />
-                <div className="absolute inset-0 bg-black/0 group-hover:bg-black/35 transition-colors duration-250" />
-                <div className="absolute inset-0 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity duration-250">
-                  <ZoomIn size={13} className="text-white drop-shadow-md" />
-                </div>
-                {item.caption && (
-                  <div className="absolute inset-x-0 bottom-0 p-1.5 bg-gradient-to-t from-black/60 to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-250">
-                    <p className="text-white text-[10px] font-semibold line-clamp-1">{item.caption}</p>
-                  </div>
-                )}
-              </div>
-            ))}
+            <PhotoCollageGrid
+              items={currentItems}
+              layout={photoLayout}
+              cardFrame={cardFrame}
+              columns={photosPerRow}
+              mobileColumns={mobileConfig.columns}
+              aspect="square"
+              focalPoints={display.behavior?.focalPoints as Record<string, { x: number; y: number; scale?: number }> | undefined}
+              focalPointsByUrl={display.behavior?.focalPointsByUrl as Record<string, string> | undefined}
+              onSelect={idx => setLightboxIdx(idx)}
+              keyPrefix={`tab-${activeIdx}`}
+            />
           </motion.div>
           )}
         </AnimatePresence>
@@ -737,6 +700,7 @@ const TabsDisplay: React.FC<{ display: GalleryDisplayRecord; sources: Source[] }
 const GridDisplay: React.FC<{ display: GalleryDisplayRecord; sources: Source[] }> = ({ display, sources }) => {
   const isMobile = useIsMobileViewport();
   const layout = String(display.behavior?.layout || 'bento');
+  const cardFrame = String(display.behavior?.cardFrame || 'clean');
   const columns = Number(display.behavior?.columns) || 4;
   const maxItems = Math.min(60, Math.max(4, Number(display.behavior?.maxItems) || 12));
   const aspect = String(display.behavior?.aspect || 'square');
@@ -766,129 +730,59 @@ const GridDisplay: React.FC<{ display: GalleryDisplayRecord; sources: Source[] }
     aspect === 'wide'      ? 'aspect-[16/9]' :
                              'aspect-square';
 
-  const gridMobColsClass = mobileGridColsClass(mobileConfig.columns);
-  const gridColsClass =
-    columns <= 3 ? `${gridMobColsClass} sm:grid-cols-4 md:grid-cols-6` :
-    columns === 5 ? `${gridMobColsClass} sm:grid-cols-5 md:grid-cols-8` :
-    columns >= 6  ? `${gridMobColsClass} sm:grid-cols-6 md:grid-cols-10` :
-                   `${gridMobColsClass} sm:grid-cols-4 md:grid-cols-6`;
-
   const eligibleItems = allItems.slice(0, maxItems);
   const useMobileSlider = isMobile && mobileConfig.mode === 'slider' && eligibleItems.length > 1;
   const displayedItems = eligibleItems.slice(0, visibleCount);
   const hasMore = !useMobileSlider && eligibleItems.length > visibleCount;
 
-  // Bento: certain items span 2 cols/rows for visual variety
-  const getBentoClass = (i: number): string => {
-    const base = `relative overflow-hidden rounded-lg bg-slate-100 group cursor-pointer`;
-    if (i === 0) return `${base} col-span-2 row-span-2 ${aspectClass}`;
-    if (i === 3 && displayedItems.length >= 5) return `${base} col-span-2 aspect-[2/1]`;
-    return `${base} ${aspectClass}`;
-  };
-
-  const renderCell = (item: PublicAlbumItem, i: number, cellClass: string) => (
-    <div
-      key={`${item.id}-${i}`}
-      className={cellClass}
-      onClick={() => setLightboxIdx(i)}
-    >
-      <img
-        src={item.thumbnailUrl || item.url}
-        alt={item.altOverride || item.caption || ''}
-        loading={i === 0 ? 'eager' : 'lazy'}
-        className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-110"
-        style={{
-          objectPosition: (() => {
-            const fp = (display.behavior?.focalPoints as Record<string, { x: number; y: number }> | undefined)?.[item.fileId || ''];
-            const fpUrl = (display.behavior?.focalPointsByUrl as Record<string, string> | undefined)?.[item.url || ''];
-            return fp ? `${fp.x}% ${fp.y}%` : (fpUrl || 'center 35%');
-          })()
-        }}
-        onError={(e) => { (e.target as HTMLImageElement).style.opacity = '0'; }}
-      />
-      <div className="absolute inset-0 bg-black/0 group-hover:bg-black/35 transition-colors duration-250" />
-      <div className="absolute inset-0 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity duration-250">
-        <ZoomIn size={14} className="text-white drop-shadow-md" />
-      </div>
-      {item.caption && (
-        <div className="absolute inset-x-0 bottom-0 p-1.5 bg-gradient-to-t from-black/70 to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-250">
-          <p className="text-white text-[10px] font-semibold line-clamp-1">{item.caption}</p>
-        </div>
-      )}
-    </div>
-  );
-
   return (
     <>
       <section className="w-full" aria-label={display.name}>
         {/* Header */}
-        <div className="flex items-center justify-between mb-2 px-0.5">
+        <div className="flex items-center justify-between mb-2.5 px-0.5">
           <div className="flex items-center gap-2">
             <div className="w-1 h-4 rounded-full bg-gradient-to-b from-purple-500 to-indigo-600" />
-            <h2 className="text-sm font-black text-slate-900 tracking-tight">{display.name}</h2>
+            <h2 className="text-sm sm:text-base font-black text-slate-900 tracking-tight">{display.name}</h2>
           </div>
           <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">{allItems.length} photos</span>
         </div>
 
-        {/* Mobile Swipe Slider Mode */}
+        {/* Mobile Swipe Slider Mode or Shared Collage Grid Engine */}
         {useMobileSlider ? (
-          <MobileSwipeCarousel columns={mobileConfig.columns} gapClass="gap-1.5" ariaLabel={display.name}>
-            {eligibleItems.map((item, i) =>
-              renderCell(item, i, `relative ${aspectClass} overflow-hidden rounded-lg bg-slate-100 group cursor-pointer`)
-            )}
-          </MobileSwipeCarousel>
-        ) : (
-        <>
-        {/* Bento layout */}
-        {layout === 'bento' && (
-          <div className={`grid ${gridColsClass} gap-1.5 sm:gap-1`}>
-            {displayedItems.map((item, i) => renderCell(item, i, getBentoClass(i)))}
-          </div>
-        )}
-
-        {/* Masonry layout */}
-        {layout === 'masonry' && (
-          <div
-            style={{ columnCount: isMobile ? mobileConfig.columns : Math.min(columns, 6), columnGap: '6px' }}
-          >
-            {displayedItems.map((item, i) => (
+          <MobileSwipeCarousel columns={mobileConfig.columns} gapClass="gap-2" ariaLabel={display.name}>
+            {eligibleItems.map((item, i) => (
               <div
                 key={`${item.id}-${i}`}
-                className="break-inside-avoid mb-1.5 relative group cursor-pointer overflow-hidden rounded-lg bg-slate-100"
+                className={`relative ${aspectClass} overflow-hidden rounded-xl bg-slate-100 group cursor-pointer`}
                 onClick={() => setLightboxIdx(i)}
               >
                 <img
                   src={item.thumbnailUrl || item.url}
                   alt={item.altOverride || item.caption || ''}
                   loading={i === 0 ? 'eager' : 'lazy'}
-                  className="w-full object-cover transition-transform duration-500 group-hover:scale-105"
-                  style={{
-                    objectPosition: (() => {
-                      const fp = (display.behavior?.focalPoints as Record<string, { x: number; y: number }> | undefined)?.[item.fileId || ''];
-                      const fpUrl = (display.behavior?.focalPointsByUrl as Record<string, string> | undefined)?.[item.url || ''];
-                      return fp ? `${fp.x}% ${fp.y}%` : (fpUrl || 'center 35%');
-                    })()
-                  }}
+                  className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105"
                   onError={(e) => { (e.target as HTMLImageElement).style.opacity = '0'; }}
                 />
                 <div className="absolute inset-0 bg-black/0 group-hover:bg-black/35 transition-colors duration-250" />
-                <div className="absolute inset-0 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity">
+                <div className="absolute inset-0 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity duration-250">
                   <ZoomIn size={14} className="text-white drop-shadow-md" />
                 </div>
               </div>
             ))}
-          </div>
-        )}
-
-        {/* Uniform columns layout */}
-        {(layout === 'columns' || (layout !== 'bento' && layout !== 'masonry')) && (
-          <div className={`grid ${gridColsClass} gap-1.5 sm:gap-1`}>
-            {displayedItems.map((item, i) =>
-              renderCell(item, i, `relative ${aspectClass} overflow-hidden rounded-lg bg-slate-100 group cursor-pointer`)
-            )}
-          </div>
-        )}
-        </>
+          </MobileSwipeCarousel>
+        ) : (
+          <PhotoCollageGrid
+            items={displayedItems}
+            layout={layout}
+            cardFrame={cardFrame}
+            columns={columns}
+            mobileColumns={mobileConfig.columns}
+            aspect={aspect}
+            focalPoints={display.behavior?.focalPoints as Record<string, { x: number; y: number; scale?: number }> | undefined}
+            focalPointsByUrl={display.behavior?.focalPointsByUrl as Record<string, string> | undefined}
+            onSelect={idx => setLightboxIdx(idx)}
+            keyPrefix={`grid-${display.id}`}
+          />
         )}
 
         {/* Load more */}
@@ -1478,6 +1372,142 @@ const BentoShowcaseView: React.FC<{
   );
 };
 
+const CinemaStageView: React.FC<{
+  items: PublicAlbumItem[];
+}> = ({ items }) => {
+  const [selectedIdx, setSelectedIdx] = useState(0);
+  const [playing, setPlaying] = useState(false);
+  const activeItem = items[selectedIdx] || items[0];
+  const activeUrl = activeItem?.url || activeItem?.externalUrl || '';
+  if (!activeUrl) return null;
+
+  return (
+    <div className="stage-3d relative rounded-2xl sm:rounded-3xl bg-gradient-to-b from-slate-900 via-[#0b1120] to-slate-950 p-3 sm:p-5 text-white shadow-stage-3d ring-1 ring-orange-400/20">
+      <div className="relative aspect-video w-full overflow-hidden rounded-xl sm:rounded-2xl bg-black ring-1 ring-white/15 shadow-2xl">
+        {playing ? (
+          <iframe
+            key={activeUrl}
+            src={getEmbedUrl(activeUrl)}
+            className="h-full w-full border-0"
+            allow="autoplay; encrypted-media; picture-in-picture"
+            allowFullScreen
+          />
+        ) : (
+          <button
+            type="button"
+            onClick={() => setPlaying(true)}
+            className="group relative block h-full w-full text-left"
+            aria-label={`Play ${activeItem?.caption || 'featured video'}`}
+          >
+            <img src={getVideoThumbnail(activeUrl)} alt={activeItem?.caption || ''} className="h-full w-full object-cover opacity-85 transition-transform duration-700 group-hover:scale-105" />
+            <div className="absolute inset-0 bg-gradient-to-t from-slate-950/85 via-slate-950/25 to-transparent" />
+            <div className="absolute inset-0 flex items-center justify-center">
+              <span className="flex h-14 w-14 sm:h-16 sm:w-16 items-center justify-center rounded-full bg-orange-600 text-white shadow-[0_0_32px_rgba(234,88,12,0.75)] transition-transform duration-300 group-hover:scale-110">
+                <Play size={24} className="ml-1 fill-current" />
+              </span>
+            </div>
+            <div className="absolute inset-x-0 bottom-0 p-4 sm:p-6">
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-orange-500/90 px-2.5 py-0.5 text-[9px] font-black uppercase tracking-widest text-white">
+                Now Playing • #{String(selectedIdx + 1).padStart(2, '0')}
+              </span>
+              <h3 className="mt-1.5 line-clamp-1 text-sm sm:text-xl font-black text-white">
+                {activeItem?.caption || `Community Highlight #${selectedIdx + 1}`}
+              </h3>
+            </div>
+          </button>
+        )}
+      </div>
+
+      {/* Floating Glass Dock Playlist */}
+      {items.length > 1 && (
+        <div className="mt-3 sm:mt-4 flex gap-2.5 overflow-x-auto no-scrollbar pb-1 touch-pan-x">
+          {items.map((item, idx) => {
+            const url = item.url || item.externalUrl || '';
+            const isActive = idx === selectedIdx;
+            return (
+              <button
+                key={item.id || idx}
+                type="button"
+                onClick={() => { setSelectedIdx(idx); setPlaying(false); }}
+                className={`group/dock flex w-44 sm:w-52 shrink-0 items-center gap-2.5 rounded-xl border p-1.5 text-left backdrop-blur-md transition-all ${
+                  isActive
+                    ? 'border-orange-400 bg-orange-500/20 ring-1 ring-orange-400/50'
+                    : 'border-white/10 bg-white/[0.05] hover:border-white/25 hover:bg-white/[0.09]'
+                }`}
+              >
+                <div className="relative aspect-video w-16 shrink-0 overflow-hidden rounded-lg bg-slate-900">
+                  <img src={getVideoThumbnail(url)} alt="" className="h-full w-full object-cover" loading="lazy" />
+                  <span className="absolute inset-0 flex items-center justify-center bg-black/25">
+                    <Play size={10} className="fill-current text-white" />
+                  </span>
+                </div>
+                <span className={`line-clamp-2 text-[10.5px] font-bold leading-snug ${isActive ? 'text-orange-200' : 'text-slate-200'}`}>
+                  {item.caption || `Video #${idx + 1}`}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
+};
+
+const VideoCollageMosaicView: React.FC<{
+  items: PublicAlbumItem[];
+  setActiveVideo: (url: string | null) => void;
+}> = ({ items, setActiveVideo }) => {
+  const lead = items[0];
+  const rest = items.slice(1, 5);
+  if (!lead) return null;
+  const leadUrl = lead.url || lead.externalUrl || '';
+
+  return (
+    <div className="grid gap-3 sm:gap-4 lg:grid-cols-12 items-stretch">
+      <div
+        onClick={() => setActiveVideo(leadUrl)}
+        className="group relative aspect-video lg:col-span-6 lg:aspect-auto lg:min-h-[320px] cursor-pointer overflow-hidden rounded-2xl sm:rounded-3xl bg-slate-900 shadow-stage-3d ring-1 ring-slate-900/10"
+      >
+        <img src={getVideoThumbnail(leadUrl)} alt={lead.caption || ''} className="h-full w-full object-cover transition-transform duration-700 group-hover:scale-105" />
+        <div className="absolute inset-0 bg-gradient-to-t from-slate-950/85 via-slate-950/20 to-transparent" />
+        <div className="absolute inset-0 flex items-center justify-center">
+          <span className="flex h-14 w-14 items-center justify-center rounded-full bg-orange-600 text-white shadow-xl transition-transform duration-300 group-hover:scale-110">
+            <Play size={22} className="ml-1 fill-current" />
+          </span>
+        </div>
+        <div className="absolute inset-x-0 bottom-0 p-4 sm:p-5 text-left">
+          <span className="rounded-full bg-orange-500 px-2.5 py-0.5 text-[9px] font-black uppercase tracking-widest text-white">Featured</span>
+          <h3 className="mt-1.5 line-clamp-2 text-sm sm:text-lg font-black text-white">{lead.caption || 'Featured Video'}</h3>
+        </div>
+      </div>
+
+      {rest.length > 0 && (
+        <div className="grid grid-cols-2 gap-2.5 sm:gap-3 lg:col-span-6">
+          {rest.map((item, idx) => {
+            const url = item.url || item.externalUrl || '';
+            return (
+              <div
+                key={item.id || idx}
+                onClick={() => setActiveVideo(url)}
+                className="group relative aspect-video cursor-pointer overflow-hidden rounded-xl sm:rounded-2xl bg-slate-900 shadow-layered-card ring-1 ring-slate-200/70 transition-all duration-300 hover:-translate-y-1 hover:ring-orange-400"
+              >
+                <img src={getVideoThumbnail(url)} alt={item.caption || ''} className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-105" loading="lazy" />
+                <div className="absolute inset-0 bg-gradient-to-t from-slate-950/80 via-black/15 to-transparent" />
+                <div className="absolute right-2 top-2 flex h-7 w-7 sm:h-8 sm:w-8 items-center justify-center rounded-full bg-white/90 text-orange-600 shadow backdrop-blur-md transition-transform group-hover:scale-110">
+                  <Play size={12} className="ml-0.5 fill-current" />
+                </div>
+                <p className="absolute inset-x-2.5 bottom-2 line-clamp-1 text-left text-[10.5px] sm:text-xs font-bold text-white">
+                  {item.caption || `Video #${idx + 2}`}
+                </p>
+              </div>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
+};
+
 const VideoGalleryDisplay: React.FC<{ display: GalleryDisplayRecord; sources: Source[] }> = ({ display, sources }) => {
   const videoStyle = String(display.behavior?.videoStyle || 'modern-playlist');
   const maxItems = Number(display.behavior?.maxItems || 12);
@@ -1573,6 +1603,12 @@ const VideoGalleryDisplay: React.FC<{ display: GalleryDisplayRecord; sources: So
       {videoStyle === 'bento-showcase' && (
         <BentoShowcaseView items={items} setActiveVideo={setActiveVideo} />
       )}
+      {videoStyle === '3d-cinema-stage' && (
+        <CinemaStageView items={items} />
+      )}
+      {videoStyle === 'video-collage-mosaic' && (
+        <VideoCollageMosaicView items={items} setActiveVideo={setActiveVideo} />
+      )}
 
       {/* Shared Video Player Modal Lightbox */}
       {activeVideo && (
@@ -1620,6 +1656,7 @@ const SocialMagicDisplay: React.FC<{ display: GalleryDisplayRecord }> = ({ displ
   const platformTheme = String(display.behavior?.platformTheme || 'auto');
   const sectionStyle = String(display.behavior?.style || 'video-reels');
   const isFollowerStyle = sectionStyle === 'social-followers';
+  const is3DStackStyle = sectionStyle === '3d-social-stack';
   const [playingUrl, setPlayingUrl] = useState<string>('');
   const [metadata] = useState<Record<string, SocialVideoMeta>>({});
   const [pageStart, setPageStart] = useState(0);
@@ -1851,6 +1888,70 @@ const SocialMagicDisplay: React.FC<{ display: GalleryDisplayRecord }> = ({ displ
             );
   };
 
+  const render3DSocialCard = (link: any, index: number, isCarouselItem = false) => {
+            const platform = resolveSocialPlatform(link.url || '', platformTheme);
+            const platformVisual = getPlatformVisual(platform);
+            const meta = metadata[link.url] || {};
+            const ytId = getYoutubeId(link.url || '');
+            const rawThumb = link.thumbnailUrl || meta.thumbnailUrl;
+            const thumbnail = getSocialReelThumbnail(link.url || '', rawThumb);
+            const originalIndex = displayedLinks.findIndex(item => item.url === link.url);
+            const title = link.title || meta.title || `${platform} Spotlight ${originalIndex + 1 || index + 1}`;
+            const isPlaying = playingUrl === link.url;
+            const plateTint =
+              platform === 'Facebook' ? 'from-blue-300/80 to-indigo-200/80 ring-blue-300/50' :
+              platform === 'YouTube' ? 'from-rose-300/80 to-orange-200/80 ring-rose-300/50' :
+              'from-orange-300/80 to-amber-200/80 ring-orange-300/50';
+
+            return (
+              <motion.article
+                key={link.id || `${link.url}-${index}`}
+                className="group relative w-full max-w-[330px] pb-2 pr-2 text-left"
+                initial={!isCarouselItem && selectedAnimation === 'cascade-flow' ? { opacity: 0, y: 22, scale: 0.96 } : undefined}
+                animate={!isCarouselItem && selectedAnimation === 'cascade-flow' ? { opacity: 1, y: 0, scale: 1 } : undefined}
+                transition={!isCarouselItem && selectedAnimation === 'cascade-flow' ? { ...transition, delay: index * 0.08 } : undefined}
+              >
+                <span aria-hidden="true" className={`pointer-events-none absolute inset-x-1.5 bottom-0 top-2 rounded-2xl sm:rounded-3xl bg-gradient-to-br ring-1 transition-transform duration-300 group-hover:translate-x-1 group-hover:translate-y-1 ${plateTint}`} />
+                <div className="relative overflow-hidden rounded-2xl sm:rounded-3xl border-2 border-white bg-slate-950 shadow-[0_18px_38px_-14px_rgba(15,23,42,0.38)] transition-all duration-300 group-hover:-translate-y-1">
+                  <div className="relative aspect-[3/4] w-full overflow-hidden bg-slate-950">
+                    {isPlaying ? (
+                      <iframe
+                        key={link.url}
+                        src={getEmbedUrl(link.url)}
+                        className="h-full w-full border-0"
+                        allow="autoplay; encrypted-media; picture-in-picture; web-share"
+                        allowFullScreen
+                      />
+                    ) : (
+                      <button type="button" onClick={() => setPlayingUrl(link.url)} className="block h-full w-full text-left focus:outline-none">
+                        <img
+                          src={thumbnail}
+                          alt={title}
+                          className="h-full w-full object-cover transition-transform duration-700 group-hover:scale-105"
+                          loading="lazy"
+                          referrerPolicy="no-referrer"
+                        />
+                        <div className="absolute inset-0 bg-gradient-to-t from-slate-950/90 via-slate-950/20 to-transparent" />
+                        <div className="absolute left-2.5 top-2.5 flex items-center gap-1.5 rounded-full border border-white/25 bg-slate-950/60 px-2.5 py-1 text-[9px] font-black uppercase tracking-wider text-white backdrop-blur-md">
+                          {platform}
+                        </div>
+                        <div className="absolute inset-0 grid place-items-center">
+                          <span className={`grid h-11 min-w-12 place-items-center rounded-2xl px-2.5 shadow-xl ring-1 ${platformVisual.ring} ${platformVisual.buttonClass} transition duration-300 group-hover:scale-110`}>
+                            {platformVisual.icon}
+                          </span>
+                        </div>
+                        <div className="absolute inset-x-0 bottom-0 p-3 sm:p-4">
+                          <h3 className="line-clamp-2 text-xs sm:text-sm font-black leading-snug text-white drop-shadow">{title}</h3>
+                          <span className="mt-1 inline-flex items-center gap-1 text-[9.5px] font-bold text-orange-300">Watch Highlight <ExternalLink size={10} /></span>
+                        </div>
+                      </button>
+                    )}
+                  </div>
+                </div>
+              </motion.article>
+            );
+  };
+
   const renderReelCard = (link: any, index: number, isCarouselItem = false) => {
             const platform = resolveSocialPlatform(link.url || '', platformTheme);
             const platformVisual = getPlatformVisual(platform);
@@ -1944,7 +2045,7 @@ const SocialMagicDisplay: React.FC<{ display: GalleryDisplayRecord }> = ({ displ
       ) : useMobileSlider ? (
         <div className="px-2">
           <MobileSwipeCarousel columns={mobCols} gapClass="gap-2.5" ariaLabel={display.name}>
-            {displayedLinks.map((link, index) => isFollowerStyle ? renderFollowerCard(link, index, true) : renderReelCard(link, index, true))}
+            {displayedLinks.map((link, index) => isFollowerStyle ? renderFollowerCard(link, index, true) : is3DStackStyle ? render3DSocialCard(link, index, true) : renderReelCard(link, index, true))}
           </MobileSwipeCarousel>
         </div>
       ) : (
@@ -1983,7 +2084,7 @@ const SocialMagicDisplay: React.FC<{ display: GalleryDisplayRecord }> = ({ displ
             className="grid justify-center justify-items-center gap-x-2.5 gap-y-3.5 px-2 sm:gap-x-5 sm:gap-y-6 sm:px-7"
             style={{ gridTemplateColumns: `repeat(${Math.max(1, isMobile ? mobCols : visibleLinks.length)}, minmax(0, 1fr))`, transformPerspective: 1000 }}
           >
-          {visibleLinks.map((link, index) => isFollowerStyle ? renderFollowerCard(link, index, false) : renderReelCard(link, index, false))}
+          {visibleLinks.map((link, index) => isFollowerStyle ? renderFollowerCard(link, index, false) : is3DStackStyle ? render3DSocialCard(link, index, false) : renderReelCard(link, index, false))}
           </motion.div>
           </AnimatePresence>
           {canRotate && (

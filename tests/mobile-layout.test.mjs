@@ -236,3 +236,38 @@ test('Design Phase B adds 3D shapes, layered shadows, Split Collage Banner, and 
   assert.match(displayRenderer, /3d-elevated-card/);
   assert.match(displayRenderer, /curtainVariants/);
 });
+
+test('Design Phase C adds PhotoCollageGrid collages and 3D Cinema/Social themes', async () => {
+  const collage = await readFile(new URL('../components/gallery/PhotoCollageGrid.tsx', import.meta.url), 'utf8');
+  for (const preset of ['magazine-collage', 'mosaic-story', 'polaroid-scatter', 'overlapping-showcase', 'arch-editorial']) {
+    assert.match(collage, new RegExp(preset));
+  }
+
+  const displayRenderer = await readFile(new URL('../components/gallery/DisplayRenderer.tsx', import.meta.url), 'utf8');
+  assert.match(displayRenderer, /<PhotoCollageGrid/);
+  assert.match(displayRenderer, /CinemaStageView/);
+  assert.match(displayRenderer, /VideoCollageMosaicView/);
+  assert.match(displayRenderer, /render3DSocialCard/);
+  assert.match(displayRenderer, /3d-social-stack/);
+
+  const pageRenderer = await readFile(new URL('../components/gallery/PageSectionRenderer.tsx', import.meta.url), 'utf8');
+  assert.match(pageRenderer, /VideoCinemaStage/);
+  assert.match(pageRenderer, /VideoCollageMosaic/);
+  assert.match(pageRenderer, /3d-cinema-stage/);
+  assert.match(pageRenderer, /video-collage-mosaic/);
+
+  const picker = await readFile(new URL('../components/manager/galleryBuilder/ThemePresetPicker.tsx', import.meta.url), 'utf8');
+  assert.match(picker, /PHOTO_COLLAGE_PRESETS/);
+  assert.match(picker, /GRID_GALLERY_PRESETS/);
+  assert.match(picker, /VIDEO_GALLERY_PRESETS/);
+  assert.match(picker, /SOCIAL_MAGIC_PRESETS/);
+
+  const galleryManager = await readFile(new URL('../components/manager/GalleryManager.tsx', import.meta.url), 'utf8');
+  assert.match(galleryManager, /behavior\.photoLayout = tabsPhotoLayout/);
+  assert.match(galleryManager, /behavior\.cardFrame = tabsCardFrame/);
+  assert.match(galleryManager, /behavior\.cardFrame = gridCardFrame/);
+
+  const socialBuilder = await readFile(new URL('../components/manager/SocialMagicBuilder.tsx', import.meta.url), 'utf8');
+  assert.match(socialBuilder, /SOCIAL_MAGIC_PRESETS/);
+  assert.match(socialBuilder, /3d-social-stack/);
+});

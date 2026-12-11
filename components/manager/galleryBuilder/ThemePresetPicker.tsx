@@ -230,3 +230,230 @@ export const SMART_SLIDER_PRESETS: ThemePresetOption[] = [
     ),
   },
 ];
+
+export const PHOTO_COLLAGE_PRESETS: ThemePresetOption[] = [
+  {
+    id: 'uniform',
+    title: 'Classic Grid',
+    desc: 'Clean equal-sized thumbnail tiles.',
+    preview: (
+      <div className="grid h-11 grid-cols-4 gap-1 rounded-lg bg-slate-100 p-1.5">
+        <div className="rounded bg-slate-300" />
+        <div className="rounded bg-slate-300" />
+        <div className="rounded bg-slate-300" />
+        <div className="rounded bg-slate-300" />
+        <div className="rounded bg-slate-300" />
+        <div className="rounded bg-slate-300" />
+        <div className="rounded bg-slate-300" />
+        <div className="rounded bg-slate-300" />
+      </div>
+    ),
+  },
+  {
+    id: 'magazine-collage',
+    title: 'Editorial Magazine Collage',
+    badge: 'Collage',
+    desc: 'Gap-free repeating hero + side tiles + wide panorama collage.',
+    preview: (
+      <div className="grid h-11 grid-cols-4 grid-rows-2 gap-1 rounded-lg bg-orange-50/70 p-1">
+        <div className="col-span-2 row-span-2 rounded bg-orange-400" />
+        <div className="rounded bg-slate-700" />
+        <div className="rounded bg-slate-600" />
+        <div className="col-span-2 rounded bg-slate-800" />
+      </div>
+    ),
+  },
+  {
+    id: 'mosaic-story',
+    title: 'Story Mosaic',
+    badge: 'Mosaic',
+    desc: 'Tall left feature column paired with rhythmic story tiles.',
+    preview: (
+      <div className="grid h-11 grid-cols-4 grid-rows-2 gap-1 rounded-lg bg-slate-100 p-1">
+        <div className="row-span-2 rounded bg-slate-800" />
+        <div className="rounded bg-orange-300" />
+        <div className="rounded bg-slate-400" />
+        <div className="rounded bg-orange-400" />
+        <div className="col-span-2 rounded bg-slate-600" />
+        <div className="rounded bg-slate-300" />
+      </div>
+    ),
+  },
+  {
+    id: 'polaroid-scatter',
+    title: 'Polaroid Scrapbook',
+    badge: 'Polaroid',
+    desc: 'Tactile white photo prints with caption strip & gentle tilt.',
+    preview: (
+      <div className="flex h-11 items-center justify-center gap-1.5 rounded-lg bg-amber-50/70 px-1.5">
+        <div className="h-8 w-7 -rotate-3 rounded bg-white p-0.5 pb-1.5 shadow ring-1 ring-slate-200"><div className="h-full bg-slate-700" /></div>
+        <div className="h-8 w-7 rotate-2 rounded bg-white p-0.5 pb-1.5 shadow ring-1 ring-slate-200"><div className="h-full bg-orange-400" /></div>
+        <div className="h-8 w-7 -rotate-2 rounded bg-white p-0.5 pb-1.5 shadow ring-1 ring-slate-200"><div className="h-full bg-slate-600" /></div>
+      </div>
+    ),
+  },
+  {
+    id: 'overlapping-showcase',
+    title: '3D Layered Frame',
+    badge: '3D Shadow',
+    desc: 'Offset shadow plates behind staggered gallery cards.',
+    preview: (
+      <div className="grid h-11 grid-cols-3 gap-1.5 rounded-lg bg-slate-50 p-1.5">
+        <div className="relative"><div className="absolute inset-0 translate-x-0.5 translate-y-0.5 rounded bg-orange-300" /><div className="relative h-full rounded bg-slate-800 ring-1 ring-white" /></div>
+        <div className="relative translate-y-1"><div className="absolute inset-0 translate-x-0.5 translate-y-0.5 rounded bg-orange-300" /><div className="relative h-full rounded bg-slate-700 ring-1 ring-white" /></div>
+        <div className="relative"><div className="absolute inset-0 translate-x-0.5 translate-y-0.5 rounded bg-orange-300" /><div className="relative h-full rounded bg-slate-800 ring-1 ring-white" /></div>
+      </div>
+    ),
+  },
+  {
+    id: 'arch-editorial',
+    title: 'Sculpted Arch Gallery',
+    badge: 'Arch',
+    desc: 'Alternating arched-top & rounded editorial portrait frames.',
+    preview: (
+      <div className="flex h-11 items-end justify-center gap-1.5 rounded-lg bg-slate-100 px-2 pb-1">
+        <div className="h-9 w-6 rounded-t-full rounded-b bg-slate-800 ring-1 ring-white" />
+        <div className="h-9 w-6 rounded-lg bg-orange-500 ring-1 ring-white" />
+        <div className="h-9 w-6 rounded-t-full rounded-b bg-slate-700 ring-1 ring-white" />
+      </div>
+    ),
+  },
+];
+
+export const GRID_GALLERY_PRESETS: ThemePresetOption[] = [
+  {
+    id: 'bento',
+    title: 'Smart Bento Collage',
+    desc: 'Dense repeating bento grid with zero gaps.',
+    preview: PHOTO_COLLAGE_PRESETS[1].preview,
+  },
+  {
+    id: 'masonry',
+    title: 'Waterfall Masonry',
+    desc: 'Multi-column natural photo height flow.',
+    preview: (
+      <div className="grid h-11 grid-cols-3 gap-1 rounded-lg bg-slate-100 p-1">
+        <div className="space-y-1"><div className="h-5 rounded bg-slate-700" /><div className="h-3 rounded bg-orange-300" /></div>
+        <div className="space-y-1"><div className="h-3 rounded bg-slate-500" /><div className="h-5 rounded bg-slate-800" /></div>
+        <div className="space-y-1"><div className="h-6 rounded bg-orange-400" /><div className="h-2 rounded bg-slate-600" /></div>
+      </div>
+    ),
+  },
+  ...PHOTO_COLLAGE_PRESETS,
+];
+
+export const VIDEO_GALLERY_PRESETS: ThemePresetOption[] = [
+  {
+    id: 'modern-playlist',
+    title: 'Modern Playlist',
+    desc: 'Hero player + featured playlist sidebar.',
+    preview: (
+      <div className="grid h-11 grid-cols-[2fr_1fr] gap-1 rounded-lg bg-slate-900 p-1.5">
+        <div className="flex items-center justify-center rounded bg-slate-800"><span className="h-3 w-3 rounded-full bg-orange-500" /></div>
+        <div className="space-y-1"><div className="h-2 rounded bg-white/30" /><div className="h-2 rounded bg-white/20" /><div className="h-2 rounded bg-white/20" /></div>
+      </div>
+    ),
+  },
+  {
+    id: 'cinematic-grid',
+    title: 'Cinematic Video Grid',
+    desc: 'Clean multi-column video cards with theater popup.',
+    preview: (
+      <div className="grid h-11 grid-cols-3 gap-1 rounded-lg bg-slate-100 p-1.5">
+        <div className="flex items-center justify-center rounded bg-slate-800"><span className="h-2 w-2 rounded-full bg-orange-400" /></div>
+        <div className="flex items-center justify-center rounded bg-slate-800"><span className="h-2 w-2 rounded-full bg-orange-400" /></div>
+        <div className="flex items-center justify-center rounded bg-slate-800"><span className="h-2 w-2 rounded-full bg-orange-400" /></div>
+      </div>
+    ),
+  },
+  {
+    id: 'horizontal-reel',
+    title: 'Horizontal Video Reel',
+    desc: 'Scrollable wide reel strip with snap cards.',
+    preview: (
+      <div className="flex h-11 items-center gap-1 overflow-hidden rounded-lg bg-slate-100 px-1.5">
+        <div className="h-7 w-10 shrink-0 rounded bg-slate-800" />
+        <div className="h-7 w-10 shrink-0 rounded bg-orange-500" />
+        <div className="h-7 w-8 shrink-0 rounded bg-slate-700 opacity-70" />
+      </div>
+    ),
+  },
+  {
+    id: 'bento-showcase',
+    title: 'Bento Video Showcase',
+    desc: 'Large featured lead clip + supporting grid tiles.',
+    preview: PHOTO_COLLAGE_PRESETS[1].preview,
+  },
+  {
+    id: '3d-cinema-stage',
+    title: '3D Cinema Theater Stage',
+    badge: '3D Stage',
+    desc: 'Dark ambient glowing main stage + floating glass video dock.',
+    preview: (
+      <div className="flex h-11 flex-col gap-1 rounded-lg bg-gradient-to-b from-slate-900 to-black p-1.5 shadow-[0_4px_12px_rgba(234,88,12,0.45)]">
+        <div className="flex flex-1 items-center justify-center rounded bg-slate-800 ring-1 ring-orange-400/50"><span className="h-2.5 w-2.5 rounded-full bg-orange-500" /></div>
+        <div className="grid grid-cols-4 gap-0.5"><div className="h-1.5 rounded bg-orange-400" /><div className="h-1.5 rounded bg-white/25" /><div className="h-1.5 rounded bg-white/25" /><div className="h-1.5 rounded bg-white/25" /></div>
+      </div>
+    ),
+  },
+  {
+    id: 'video-collage-mosaic',
+    title: 'Featured Video Collage',
+    badge: 'Collage',
+    desc: '1 playable hero showcase paired with 2×2 glass play-badge collage.',
+    preview: (
+      <div className="grid h-11 grid-cols-2 gap-1 rounded-lg bg-slate-900 p-1">
+        <div className="flex items-center justify-center rounded bg-orange-500/85"><span className="h-2.5 w-2.5 rounded-full bg-white" /></div>
+        <div className="grid grid-cols-2 grid-rows-2 gap-0.5">
+          <div className="rounded bg-slate-700" />
+          <div className="rounded bg-slate-600" />
+          <div className="rounded bg-slate-600" />
+          <div className="rounded bg-slate-700" />
+        </div>
+      </div>
+    ),
+  },
+];
+
+export const SOCIAL_MAGIC_PRESETS: ThemePresetOption[] = [
+  {
+    id: 'social-followers',
+    title: 'Social Follower Cards',
+    badge: 'Community',
+    desc: 'Platform-branded covers, avatar badges, & Follow/Subscribe buttons.',
+    preview: (
+      <div className="grid h-11 grid-cols-3 gap-1 rounded-lg bg-slate-100 p-1">
+        <div className="flex flex-col justify-between rounded bg-white p-0.5 shadow-sm"><div className="h-3 rounded-sm bg-blue-600" /><div className="h-1.5 w-full rounded bg-blue-500" /></div>
+        <div className="flex flex-col justify-between rounded bg-white p-0.5 shadow-sm"><div className="h-3 rounded-sm bg-red-600" /><div className="h-1.5 w-full rounded bg-red-500" /></div>
+        <div className="flex flex-col justify-between rounded bg-white p-0.5 shadow-sm"><div className="h-3 rounded-sm bg-orange-500" /><div className="h-1.5 w-full rounded bg-slate-800" /></div>
+      </div>
+    ),
+  },
+  {
+    id: 'video-reels',
+    title: 'Video Reels Cards',
+    badge: 'Vertical 2:3',
+    desc: 'Tall 2:3 dark-framed reel cards with centered platform play pill.',
+    preview: (
+      <div className="grid h-11 grid-cols-3 gap-1.5 rounded-lg bg-slate-50 px-2 py-1">
+        <div className="flex items-center justify-center rounded bg-slate-900"><span className="h-2 w-2 rounded-full bg-orange-500" /></div>
+        <div className="flex items-center justify-center rounded bg-slate-900"><span className="h-2 w-2 rounded-full bg-red-500" /></div>
+        <div className="flex items-center justify-center rounded bg-slate-900"><span className="h-2 w-2 rounded-full bg-blue-500" /></div>
+      </div>
+    ),
+  },
+  {
+    id: '3d-social-stack',
+    title: '3D Glass Social Showcase',
+    badge: '3D Glass',
+    desc: 'Offset 3D tinted shadow plates + frosted glass frames & ambient glow.',
+    preview: (
+      <div className="grid h-11 grid-cols-3 gap-1.5 rounded-lg bg-gradient-to-r from-orange-50 via-white to-blue-50 px-1.5 py-1">
+        <div className="relative"><div className="absolute inset-0 translate-x-0.5 translate-y-0.5 rounded bg-blue-300" /><div className="relative h-full rounded border border-white bg-slate-900/90" /></div>
+        <div className="relative"><div className="absolute inset-0 translate-x-0.5 translate-y-0.5 rounded bg-rose-300" /><div className="relative h-full rounded border border-white bg-slate-900/90" /></div>
+        <div className="relative"><div className="absolute inset-0 translate-x-0.5 translate-y-0.5 rounded bg-orange-300" /><div className="relative h-full rounded border border-white bg-slate-900/90" /></div>
+      </div>
+    ),
+  },
+];
+

@@ -839,6 +839,185 @@ const VideoBentoShowcase: React.FC<{ section: PageSection; videos: ResolvedItem[
 };
 
 // ─────────────────────────────────────────────
+// Renderer: Video Gallery — 3D Cinema Theater Stage
+// ─────────────────────────────────────────────
+
+const VideoCinemaStage: React.FC<{ section: PageSection; videos: ResolvedItem[] }> = ({ section, videos }) => {
+  const [selectedIdx, setSelectedIdx] = useState(0);
+  const [playing, setPlaying] = useState(false);
+  const list = videos.slice(0, section.maxItems || 12);
+  if (!list.length) return null;
+  const active = list[selectedIdx] || list[0];
+  const activeThumb = getThumbnail(active.url);
+
+  return (
+    <section className="py-5 sm:py-10 bg-white">
+      <div className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8">
+        <SectionHeader
+          eyebrow="3D Cinema Stage"
+          title={section.title}
+          align="left"
+          compactMobile
+          className="mb-4 sm:mb-6"
+        />
+
+        <div className="stage-3d relative rounded-2xl sm:rounded-3xl bg-gradient-to-b from-slate-900 via-[#0b1120] to-slate-950 p-3 sm:p-5 text-white shadow-stage-3d ring-1 ring-orange-400/20">
+          <div className="relative aspect-video w-full overflow-hidden rounded-xl sm:rounded-2xl bg-black ring-1 ring-white/15 shadow-2xl">
+            {playing ? (
+              <iframe
+                key={active.url}
+                src={`${getEmbedUrl(active.url)}?autoplay=1&rel=0&modestbranding=1`}
+                title={active.caption || section.title}
+                allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+                allowFullScreen
+                className="h-full w-full border-0"
+              />
+            ) : (
+              <button
+                type="button"
+                onClick={() => setPlaying(true)}
+                className="group relative block h-full w-full text-left"
+                aria-label={`Play ${active.caption || section.title}`}
+              >
+                {activeThumb ? (
+                  <img src={activeThumb} alt={active.caption || ''} className="h-full w-full object-cover opacity-85 transition-transform duration-700 group-hover:scale-105" />
+                ) : (
+                  <div className="flex h-full w-full items-center justify-center bg-slate-800 text-slate-500"><Film size={40} /></div>
+                )}
+                <div className="absolute inset-0 bg-gradient-to-t from-slate-950/85 via-slate-950/25 to-transparent" />
+                <div className="absolute inset-0 flex items-center justify-center">
+                  <span className="flex h-14 w-14 sm:h-16 sm:w-16 items-center justify-center rounded-full bg-orange-600 text-white shadow-[0_0_32px_rgba(234,88,12,0.75)] transition-transform duration-300 group-hover:scale-110">
+                    <Play size={24} className="ml-1 fill-current" />
+                  </span>
+                </div>
+                <div className="absolute inset-x-0 bottom-0 p-4 sm:p-6">
+                  <span className="inline-flex items-center gap-1.5 rounded-full bg-orange-500/90 px-2.5 py-0.5 text-[9px] font-black uppercase tracking-widest text-white">
+                    Now Playing • #{String(selectedIdx + 1).padStart(2, '0')}
+                  </span>
+                  <h3 className="mt-1.5 line-clamp-1 text-sm sm:text-xl font-black text-white">
+                    {active.caption || `Featured Video #${selectedIdx + 1}`}
+                  </h3>
+                </div>
+              </button>
+            )}
+          </div>
+
+          {list.length > 1 && (
+            <div className="mt-3 sm:mt-4 flex gap-2.5 overflow-x-auto no-scrollbar pb-1 touch-pan-x">
+              {list.map((video, idx) => {
+                const thumb = getThumbnail(video.url);
+                const isActive = idx === selectedIdx;
+                return (
+                  <button
+                    key={video.id}
+                    type="button"
+                    onClick={() => { setSelectedIdx(idx); setPlaying(false); }}
+                    className={`flex w-44 sm:w-52 shrink-0 items-center gap-2.5 rounded-xl border p-1.5 text-left backdrop-blur-md transition-all ${
+                      isActive
+                        ? 'border-orange-400 bg-orange-500/20 ring-1 ring-orange-400/50'
+                        : 'border-white/10 bg-white/[0.05] hover:border-white/25 hover:bg-white/[0.09]'
+                    }`}
+                  >
+                    <div className="relative aspect-video w-16 shrink-0 overflow-hidden rounded-lg bg-slate-900">
+                      {thumb ? (
+                        <img src={thumb} alt="" className="h-full w-full object-cover" loading="lazy" />
+                      ) : (
+                        <div className="flex h-full w-full items-center justify-center text-slate-500"><Film size={14} /></div>
+                      )}
+                      <span className="absolute inset-0 flex items-center justify-center bg-black/25">
+                        <Play size={10} className="fill-current text-white" />
+                      </span>
+                    </div>
+                    <span className={`line-clamp-2 text-[10.5px] font-bold leading-snug ${isActive ? 'text-orange-200' : 'text-slate-200'}`}>
+                      {video.caption || `Video #${idx + 1}`}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          )}
+        </div>
+      </div>
+    </section>
+  );
+};
+
+// ─────────────────────────────────────────────
+// Renderer: Video Gallery — Featured Collage Mosaic
+// ─────────────────────────────────────────────
+
+const VideoCollageMosaic: React.FC<{ section: PageSection; videos: ResolvedItem[] }> = ({ section, videos }) => {
+  const [activeVideo, setActiveVideo] = useState<string | null>(null);
+  const list = videos.slice(0, Math.min(section.maxItems || 5, 5));
+  const lead = list[0];
+  const rest = list.slice(1, 5);
+  if (!lead) return null;
+
+  return (
+    <section className="py-5 sm:py-10 bg-slate-50/70">
+      <div className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8">
+        <SectionHeader
+          eyebrow="Video Collage"
+          title={section.title}
+          align="left"
+          compactMobile
+          className="mb-4 sm:mb-6"
+        />
+
+        <div className="grid gap-3 sm:gap-4 lg:grid-cols-12 items-stretch">
+          <div
+            onClick={() => setActiveVideo(getEmbedUrl(lead.url))}
+            className="group relative aspect-video lg:col-span-6 lg:aspect-auto lg:min-h-[320px] cursor-pointer overflow-hidden rounded-2xl sm:rounded-3xl bg-slate-900 shadow-stage-3d ring-1 ring-slate-900/10"
+          >
+            {getThumbnail(lead.url) ? (
+              <img src={getThumbnail(lead.url)} alt={lead.caption || ''} className="h-full w-full object-cover transition-transform duration-700 group-hover:scale-105" />
+            ) : (
+              <div className="flex h-full w-full items-center justify-center bg-slate-800 text-slate-500"><Film size={36} /></div>
+            )}
+            <div className="absolute inset-0 bg-gradient-to-t from-slate-950/85 via-slate-950/20 to-transparent" />
+            <div className="absolute inset-0 flex items-center justify-center">
+              <span className="flex h-14 w-14 items-center justify-center rounded-full bg-orange-600 text-white shadow-xl transition-transform duration-300 group-hover:scale-110">
+                <Play size={22} className="ml-1 fill-current" />
+              </span>
+            </div>
+            <div className="absolute inset-x-0 bottom-0 p-4 sm:p-5 text-left">
+              <span className="rounded-full bg-orange-500 px-2.5 py-0.5 text-[9px] font-black uppercase tracking-widest text-white">Featured</span>
+              <h3 className="mt-1.5 line-clamp-2 text-sm sm:text-lg font-black text-white">{lead.caption || 'Featured Highlight'}</h3>
+            </div>
+          </div>
+
+          {rest.length > 0 && (
+            <div className="grid grid-cols-2 gap-2.5 sm:gap-3 lg:col-span-6">
+              {rest.map((video, idx) => (
+                <div
+                  key={video.id}
+                  onClick={() => setActiveVideo(getEmbedUrl(video.url))}
+                  className="group relative aspect-video cursor-pointer overflow-hidden rounded-xl sm:rounded-2xl bg-slate-900 shadow-layered-card ring-1 ring-slate-200/70 transition-all duration-300 hover:-translate-y-1 hover:ring-orange-400"
+                >
+                  {getThumbnail(video.url) ? (
+                    <img src={getThumbnail(video.url)} alt={video.caption || ''} className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-105" loading="lazy" />
+                  ) : (
+                    <div className="flex h-full w-full items-center justify-center bg-slate-800 text-slate-500"><Film size={24} /></div>
+                  )}
+                  <div className="absolute inset-0 bg-gradient-to-t from-slate-950/80 via-black/15 to-transparent" />
+                  <div className="absolute right-2 top-2 flex h-7 w-7 sm:h-8 sm:w-8 items-center justify-center rounded-full bg-white/90 text-orange-600 shadow backdrop-blur-md transition-transform group-hover:scale-110">
+                    <Play size={12} className="ml-0.5 fill-current" />
+                  </div>
+                  <p className="absolute inset-x-2.5 bottom-2 line-clamp-1 text-left text-[10.5px] sm:text-xs font-bold text-white">
+                    {video.caption || `Video #${idx + 2}`}
+                  </p>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      </div>
+      {activeVideo && <VideoModal embedUrl={activeVideo} onClose={() => setActiveVideo(null)} />}
+    </section>
+  );
+};
+
+// ─────────────────────────────────────────────
 // Renderer: Image Grid — Bento / Masonry
 // ─────────────────────────────────────────────
 
@@ -956,7 +1135,13 @@ export const PageSectionRenderer: React.FC<{
       {section.type === 'video_gallery' && section.style === 'bento-showcase' && (
         <VideoBentoShowcase section={section} videos={videos} />
       )}
-      {section.type === 'video_gallery' && section.style !== 'cinematic-grid' && section.style !== 'horizontal-reel' && section.style !== 'bento-showcase' && (
+      {section.type === 'video_gallery' && section.style === '3d-cinema-stage' && (
+        <VideoCinemaStage section={section} videos={videos} />
+      )}
+      {section.type === 'video_gallery' && section.style === 'video-collage-mosaic' && (
+        <VideoCollageMosaic section={section} videos={videos} />
+      )}
+      {section.type === 'video_gallery' && !['cinematic-grid', 'horizontal-reel', 'bento-showcase', '3d-cinema-stage', 'video-collage-mosaic'].includes(section.style || '') && (
         <VideoPlaylist section={section} videos={videos} />
       )}
       {section.type === 'image_grid' && (

@@ -4,6 +4,7 @@ import { galleryRepository } from '../../services/galleryRepository';
 import type { DisplayLoadStrategy, GalleryDisplayRecord, DisplayPlacement } from '../../domain/media';
 import { normalizeMobileLayout, type MobileLayoutConfig } from '../../domain/mobileLayout';
 import { MobileLayoutControls } from './ui/MobileLayoutControls';
+import { SOCIAL_MAGIC_PRESETS, ThemePresetPicker } from './galleryBuilder/ThemePresetPicker';
 import { getDisplayInstanceCode, getHomeGadgetPlacementLabel, nextDisplayInstanceCode } from '../../services/homeGadgetCatalog';
 
 const placementLabels: Record<DisplayPlacement, string> = {
@@ -278,7 +279,14 @@ export const SocialMagicBuilder: React.FC<Props> = ({ notify, displays, onRefres
               </label>
             </div>
 
-            <div className="pt-6 border-t border-slate-100">
+            <div className="pt-6 border-t border-slate-100 space-y-5">
+              <ThemePresetPicker
+                label="Social Showcase Style"
+                activeValue={style}
+                options={SOCIAL_MAGIC_PRESETS}
+                onChange={setStyle}
+                columnsClass="sm:grid-cols-3"
+              />
               <h4 className="text-sm font-black text-slate-800 mb-4 uppercase tracking-wider">Design & Layout Settings</h4>
               <div className="grid md:grid-cols-4 gap-6">
                 <div className="space-y-1">
@@ -286,6 +294,7 @@ export const SocialMagicBuilder: React.FC<Props> = ({ notify, displays, onRefres
                   <select value={style} onChange={e => setStyle(e.target.value)} className="w-full bg-slate-50 border border-slate-200 rounded-xl px-4 py-3 text-sm font-medium focus:ring-2 focus:ring-orange-500 outline-none cursor-pointer">
                     <option value="social-followers">Social Follower Cards</option>
                     <option value="video-reels">Video Reels Cards</option>
+                    <option value="3d-social-stack">3D Glass Social Showcase</option>
                   </select>
                 </div>
                 <div className="space-y-1">

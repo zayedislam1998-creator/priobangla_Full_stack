@@ -23,7 +23,14 @@ import { GallerySourceDetails } from './galleryBuilder/GallerySourceDetails';
 import { RenderSettings } from './galleryBuilder/RenderSettings';
 import { TabSourcesBuilder } from './galleryBuilder/TabSourcesBuilder';
 import { WideSliderBuilder } from './galleryBuilder/WideSliderBuilder';
-import { BANNER_THEME_PRESETS, SMART_SLIDER_PRESETS, ThemePresetPicker } from './galleryBuilder/ThemePresetPicker';
+import {
+  BANNER_THEME_PRESETS,
+  GRID_GALLERY_PRESETS,
+  PHOTO_COLLAGE_PRESETS,
+  SMART_SLIDER_PRESETS,
+  ThemePresetPicker,
+  VIDEO_GALLERY_PRESETS,
+} from './galleryBuilder/ThemePresetPicker';
 
 interface Props { notify?: (message: string, type?: 'success' | 'info' | 'error') => void }
 
@@ -86,12 +93,15 @@ export const GalleryManager: React.FC<Props> = ({ notify }) => {
   const [bannerSpeed, setBannerSpeed] = useState<number>(5000);
   const [tabsColumns, setTabsColumns] = useState<number>(4);
   const [tabsStyle, setTabsStyle] = useState<string>('glass-pills');
+  const [tabsPhotoLayout, setTabsPhotoLayout] = useState<string>('uniform');
+  const [tabsCardFrame, setTabsCardFrame] = useState<string>('clean');
   const [tabsAutoplay, setTabsAutoplay] = useState<boolean>(false);
   const [tabsAutoInterval, setTabsAutoInterval] = useState<number>(6);
   const [tabSourceLabels, setTabSourceLabels] = useState<Record<string, string>>({});
   const [gridColumns, setGridColumns] = useState<number>(4);
   const [gridAspect, setGridAspect] = useState<string>('square');
   const [gridLayout, setGridLayout] = useState<string>('bento');
+  const [gridCardFrame, setGridCardFrame] = useState<string>('clean');
   const [bannerStyle, setBannerStyle] = useState<string>('classic');
   const [bannerTheme, setBannerTheme] = useState<string>('clean-banner');
   const [displayLimit, setDisplayLimit] = useState<number>(12);
@@ -252,6 +262,8 @@ export const GalleryManager: React.FC<Props> = ({ notify }) => {
       } else if (displayTab === 'tabs') {
         behavior.columns = tabsColumns;
         behavior.tabStyle = tabsStyle;
+        behavior.photoLayout = tabsPhotoLayout;
+        behavior.cardFrame = tabsCardFrame;
         behavior.autoTabCycle = tabsAutoplay;
         behavior.autoplayInterval = tabsAutoInterval;
         behavior.maxItems = displayLimit;
@@ -270,6 +282,7 @@ export const GalleryManager: React.FC<Props> = ({ notify }) => {
         behavior.columns = gridColumns;
         behavior.aspect = gridAspect;
         behavior.layout = gridLayout;
+        behavior.cardFrame = gridCardFrame;
         behavior.maxItems = displayLimit;
         behavior.mobile = mobileLayout;
         behavior.mobileLayout = mobileLayout.mode;
@@ -452,6 +465,8 @@ export const GalleryManager: React.FC<Props> = ({ notify }) => {
                               } else if (display.kind === 'tabs') {
                                 setTabsColumns(Number(display.behavior.columns || 4));
                                 setTabsStyle(String(display.behavior.tabStyle || 'glass-pills'));
+                                setTabsPhotoLayout(String(display.behavior.photoLayout || 'uniform'));
+                                setTabsCardFrame(String(display.behavior.cardFrame || 'clean'));
                                 setTabsAutoplay(Boolean(display.behavior.autoTabCycle));
                                 setTabsAutoInterval(Number(display.behavior.autoplayInterval || 6));
                                 setDisplayLimit(Number(display.behavior.maxItems || 12));
@@ -462,6 +477,7 @@ export const GalleryManager: React.FC<Props> = ({ notify }) => {
                                 setGridColumns(Number(display.behavior.columns || 4));
                                 setGridAspect(String(display.behavior.aspect || 'square'));
                                 setGridLayout(String(display.behavior.layout || 'bento'));
+                                setGridCardFrame(String(display.behavior.cardFrame || 'clean'));
                                 setDisplayLimit(Number(display.behavior.maxItems || 12));
                               } else if (display.kind === 'video_gallery') {
                                 setVideoStyle(String(display.behavior.videoStyle || 'modern-playlist'));
@@ -507,7 +523,7 @@ export const GalleryManager: React.FC<Props> = ({ notify }) => {
                 </h2>
               </div>
               {!showDisplayForm && (
-                <button onClick={() => { setShowDisplayForm(true); setEditingDisplayId(null); setDisplayName(''); setDisplayAlbums([]); setDisplayFiles([]); setTabSources([]); setSelectedTabId(''); setEditingTabId(''); setShowSelectedTabMedia(false); selectDisplayFolder('all'); setMediaVisibleLimit(30); setSelectedPreviewLimit(10); setDisplayUrls([]); setMainVideoUrls([]); setFeaturedVideoUrls([]); setDirectSourceLabel('Featured gallery'); setFocalPoints({}); setDisplayPlacement(defaultPlacement[displayTab]); setDisplayPublished(true); setDisplayLoadStrategy(displayTab === 'wide_slider' ? 'eager' : 'viewport'); setDisplayAutoplay(true); setSliderStyle('classic'); setSliderColumns(6); setBannerStyle('classic'); setBannerTheme('clean-banner'); setBannerHeight('cinematic'); setBannerSpeed(5000); setWideDesignStyle('classic'); setWideTransition('slide'); setWideSpeed(5000); setWideWidth(870); setWideHeight(260); setWideFocalPoint('center'); setMobileLayout(defaultMobileForTab(displayTab)); }} className="flex items-center gap-2 rounded-xl bg-orange-600 px-4 py-2 text-xs font-black text-white shadow-sm shadow-orange-200 transition-all hover:-translate-y-0.5 hover:bg-orange-700 hover:shadow-md">
+                <button onClick={() => { setShowDisplayForm(true); setEditingDisplayId(null); setDisplayName(''); setDisplayAlbums([]); setDisplayFiles([]); setTabSources([]); setSelectedTabId(''); setEditingTabId(''); setShowSelectedTabMedia(false); selectDisplayFolder('all'); setMediaVisibleLimit(30); setSelectedPreviewLimit(10); setDisplayUrls([]); setMainVideoUrls([]); setFeaturedVideoUrls([]); setDirectSourceLabel('Featured gallery'); setFocalPoints({}); setDisplayPlacement(defaultPlacement[displayTab]); setDisplayPublished(true); setDisplayLoadStrategy(displayTab === 'wide_slider' ? 'eager' : 'viewport'); setDisplayAutoplay(true); setSliderStyle('classic'); setSliderColumns(6); setBannerStyle('classic'); setBannerTheme('clean-banner'); setBannerHeight('cinematic'); setBannerSpeed(5000); setTabsStyle('glass-pills'); setTabsPhotoLayout('uniform'); setTabsCardFrame('clean'); setGridLayout('bento'); setGridCardFrame('clean'); setVideoStyle('modern-playlist'); setWideDesignStyle('classic'); setWideTransition('slide'); setWideSpeed(5000); setWideWidth(870); setWideHeight(260); setWideFocalPoint('center'); setMobileLayout(defaultMobileForTab(displayTab)); }} className="flex items-center gap-2 rounded-xl bg-orange-600 px-4 py-2 text-xs font-black text-white shadow-sm shadow-orange-200 transition-all hover:-translate-y-0.5 hover:bg-orange-700 hover:shadow-md">
                   <Plus size={16} /> Create New
                 </button>
               )}
@@ -531,10 +547,15 @@ export const GalleryManager: React.FC<Props> = ({ notify }) => {
                     bannerHeight={bannerHeight} setBannerHeight={setBannerHeight} bannerStyle={bannerStyle} setBannerStyle={setBannerStyle}
                     bannerTheme={bannerTheme} setBannerTheme={setBannerTheme}
                     bannerSpeed={bannerSpeed} setBannerSpeed={setBannerSpeed}
-                    tabsStyle={tabsStyle} setTabsStyle={setTabsStyle} tabsColumns={tabsColumns} setTabsColumns={setTabsColumns}
+                    tabsStyle={tabsStyle} setTabsStyle={setTabsStyle}
+                    tabsPhotoLayout={tabsPhotoLayout} setTabsPhotoLayout={setTabsPhotoLayout}
+                    tabsCardFrame={tabsCardFrame} setTabsCardFrame={setTabsCardFrame}
+                    tabsColumns={tabsColumns} setTabsColumns={setTabsColumns}
                     tabsAutoplay={tabsAutoplay} setTabsAutoplay={setTabsAutoplay}
                     tabsAutoInterval={tabsAutoInterval} setTabsAutoInterval={setTabsAutoInterval}
-                    gridLayout={gridLayout} setGridLayout={setGridLayout} gridColumns={gridColumns} setGridColumns={setGridColumns}
+                    gridLayout={gridLayout} setGridLayout={setGridLayout}
+                    gridCardFrame={gridCardFrame} setGridCardFrame={setGridCardFrame}
+                    gridColumns={gridColumns} setGridColumns={setGridColumns}
                     gridAspect={gridAspect} setGridAspect={setGridAspect}
                     videoStyle={videoStyle} setVideoStyle={setVideoStyle}
                     displayLimit={displayLimit} setDisplayLimit={setDisplayLimit}
@@ -608,6 +629,77 @@ export const GalleryManager: React.FC<Props> = ({ notify }) => {
                           </select>
                         </label>
                       }
+                    />
+                  )}
+                  {displayTab === 'tabs' && (
+                    <ThemePresetPicker
+                      label="Photo Collage Layout (Combines with ANY Tab Button Style)"
+                      activeValue={tabsPhotoLayout}
+                      options={PHOTO_COLLAGE_PRESETS}
+                      onChange={setTabsPhotoLayout}
+                      columnsClass="sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6"
+                      extraControls={
+                        <>
+                          <label className="text-[11px] font-bold text-slate-600">
+                            Tab Button Style
+                            <select value={tabsStyle} onChange={e => setTabsStyle(e.target.value)} className="ml-2 rounded-lg border border-slate-200 bg-white px-2 py-1 text-xs font-semibold">
+                              <option value="glass-pills">Modern pills</option>
+                              <option value="modern-underline">Minimal underline</option>
+                              <option value="segmented">Segmented</option>
+                              <option value="neon-glow">Neon glow (Dark Pill)</option>
+                            </select>
+                          </label>
+                          <label className="text-[11px] font-bold text-slate-600">
+                            Card Frame
+                            <select value={tabsCardFrame} onChange={e => setTabsCardFrame(e.target.value)} className="ml-2 rounded-lg border border-slate-200 bg-white px-2 py-1 text-xs font-semibold">
+                              <option value="clean">Clean minimal</option>
+                              <option value="elevated-3d-shadow">3D elevated shadow</option>
+                              <option value="glass-border">Frosted glass mat</option>
+                              <option value="polaroid-frame">Polaroid white border</option>
+                            </select>
+                          </label>
+                        </>
+                      }
+                    />
+                  )}
+                  {displayTab === 'grid' && (
+                    <ThemePresetPicker
+                      label="Grid & Collage Gallery Theme"
+                      activeValue={gridLayout}
+                      options={GRID_GALLERY_PRESETS}
+                      onChange={setGridLayout}
+                      columnsClass="sm:grid-cols-2 lg:grid-cols-4"
+                      extraControls={
+                        <>
+                          <label className="text-[11px] font-bold text-slate-600">
+                            Card Frame
+                            <select value={gridCardFrame} onChange={e => setGridCardFrame(e.target.value)} className="ml-2 rounded-lg border border-slate-200 bg-white px-2 py-1 text-xs font-semibold">
+                              <option value="clean">Clean minimal</option>
+                              <option value="elevated-3d-shadow">3D elevated shadow</option>
+                              <option value="glass-border">Frosted glass mat</option>
+                              <option value="polaroid-frame">Polaroid white border</option>
+                            </select>
+                          </label>
+                          <label className="text-[11px] font-bold text-slate-600">
+                            Image Shape
+                            <select value={gridAspect} onChange={e => setGridAspect(e.target.value)} className="ml-2 rounded-lg border border-slate-200 bg-white px-2 py-1 text-xs font-semibold">
+                              <option value="square">Square</option>
+                              <option value="landscape">Landscape</option>
+                              <option value="portrait">Portrait</option>
+                              <option value="wide">Wide</option>
+                            </select>
+                          </label>
+                        </>
+                      }
+                    />
+                  )}
+                  {displayTab === 'video_gallery' && (
+                    <ThemePresetPicker
+                      label="Video Gallery Showcase Style (Incl. 3D Cinema Stage & Collage)"
+                      activeValue={videoStyle}
+                      options={VIDEO_GALLERY_PRESETS}
+                      onChange={setVideoStyle}
+                      columnsClass="sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6"
                     />
                   )}
                   {/* Basic Settings */}
