@@ -10,6 +10,7 @@ import { useAutoplayPermission } from './DisplayRuntime';
 import { mobileGridColsClass, mobileItemBudget, normalizeMobileLayout } from '../../domain/mobileLayout';
 import { useIsMobileViewport } from '../../hooks/useIsMobileViewport';
 import { MobileSwipeCarousel } from '../ui/MobileSwipeCarousel';
+import { ScrollableTabStrip } from '../ui/ScrollableTabStrip';
 
 // ─────────────────────────────────────────────
 // Types
@@ -310,20 +311,31 @@ const VideoPlaylist: React.FC<{ section: PageSection; videos: ResolvedItem[] }> 
           />
         )}
 
-        {/* Tabs UI */}
+        {/* Tabs UI — single-line horizontal scroll with swipe indicators */}
         {isTabs && tabs.length > 0 && (
-          <div className="flex items-center gap-2 mb-6 overflow-x-auto pb-2 scrollbar-hide">
+          <ScrollableTabStrip
+            activeKey={activeTabId}
+            ariaLabel={`${section.title || 'Video playlist'} tabs`}
+            desktopAlign="start"
+            fadeTone="slate"
+            className="mb-4 sm:mb-6"
+            surfaceClassName="rounded-full"
+            trackClassName="gap-1.5 sm:gap-2 py-0.5"
+          >
             {tabs.map(tab => {
               const isActive = tab.id === activeTabId;
               return (
                 <button
                   key={tab.id}
+                  role="tab"
+                  aria-selected={isActive}
+                  data-tab-active={isActive ? 'true' : undefined}
                   onClick={() => {
                     setActiveTabId(tab.id);
                     setIsPlaying(false);
                     setSelectedVideo(null);
                   }}
-                  className={`px-5 py-2.5 rounded-full text-sm font-bold whitespace-nowrap transition-all duration-300 ${
+                  className={`shrink-0 px-3.5 py-1.5 sm:px-5 sm:py-2.5 rounded-full text-xs sm:text-sm font-bold whitespace-nowrap transition-all duration-300 ${
                     isActive 
                       ? 'bg-[#ea580c] text-white shadow-md shadow-[#ea580c]/30' 
                       : 'bg-white text-slate-600 border border-slate-200 hover:border-slate-300 hover:bg-slate-50'
@@ -333,7 +345,7 @@ const VideoPlaylist: React.FC<{ section: PageSection; videos: ResolvedItem[] }> 
                 </button>
               );
             })}
-          </div>
+          </ScrollableTabStrip>
         )}
 
         <AnimatePresence mode="wait">

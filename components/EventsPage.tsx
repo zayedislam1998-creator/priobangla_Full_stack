@@ -10,6 +10,7 @@ import { eventRepository } from '../services/eventRepository';
 import { PublishedAlbumItems } from './gallery/PublishedAlbumItems';
 import Button from './ui/Button';
 import SectionHeader from './ui/SectionHeader';
+import { ScrollableTabStrip } from './ui/ScrollableTabStrip';
 import SmartMedia from './ui/SmartMedia';
 import { PageBanner } from './PageContent';
 
@@ -58,10 +59,33 @@ export function EventsList({ mode = 'all', year, title = 'Cultural events and co
   }
 
   return <div className="space-y-4 sm:space-y-5">
-    <SectionHeader eyebrow="Community events" title={title} description={description}/>
-    {mode === 'all' && <div className="flex flex-nowrap sm:flex-wrap gap-2 overflow-x-auto no-scrollbar pb-1" aria-label="Filter events">
-      {([{ value: 'all', label: 'All events' }, { value: 'upcoming', label: 'Upcoming' }, { value: 'recent', label: 'Past events' }] as const).map(item => <Button key={item.value} type="button" aria-pressed={filter === item.value} variant={filter === item.value ? 'primary' : 'outline'} size="sm" className="shrink-0 whitespace-nowrap" onClick={() => setFilter(item.value)}>{item.label}</Button>)}
-    </div>}
+    <SectionHeader eyebrow="Community events" title={title} description={description} compactMobile />
+    {mode === 'all' && (
+      <ScrollableTabStrip
+        activeKey={filter}
+        ariaLabel="Filter events"
+        desktopAlign="start"
+        fadeTone="white"
+        trackClassName="gap-1.5 sm:gap-2 py-0.5"
+      >
+        {([{ value: 'all', label: 'All events' }, { value: 'upcoming', label: 'Upcoming' }, { value: 'recent', label: 'Past events' }] as const).map(item => (
+          <Button
+            key={item.value}
+            type="button"
+            role="tab"
+            aria-selected={filter === item.value}
+            aria-pressed={filter === item.value}
+            data-tab-active={filter === item.value ? 'true' : undefined}
+            variant={filter === item.value ? 'primary' : 'outline'}
+            size="sm"
+            className="shrink-0 whitespace-nowrap"
+            onClick={() => setFilter(item.value)}
+          >
+            {item.label}
+          </Button>
+        ))}
+      </ScrollableTabStrip>
+    )}
     {error && <div role="alert" className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-rose-100 bg-rose-50 p-4 text-sm text-rose-800"><p>{error}</p><Button type="button" variant="outline" size="sm" onClick={() => cursor ? void more() : setReload(value => value + 1)}>Retry</Button></div>}
     <div className="grid grid-cols-2 gap-2.5 sm:gap-4 lg:grid-cols-3">
       {events.map(event => <button key={event.id} type="button" onClick={() => setSelected(event)} className="group flex flex-col overflow-hidden rounded-xl border border-slate-200 bg-white text-left shadow-sm transition hover:border-orange-300 hover:shadow-md focus-visible:outline-orange-600">

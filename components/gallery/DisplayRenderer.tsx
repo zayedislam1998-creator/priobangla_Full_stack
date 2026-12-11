@@ -10,6 +10,7 @@ import { useDisplayAutoplay } from './DisplayRuntime';
 import { mobileGridColsClass, mobileItemBudget, normalizeMobileLayout, type MobileLayoutConfig } from '../../domain/mobileLayout';
 import { useIsMobileViewport } from '../../hooks/useIsMobileViewport';
 import { MobileSwipeCarousel } from '../ui/MobileSwipeCarousel';
+import { ScrollableTabStrip } from '../ui/ScrollableTabStrip';
 
 // ─────────────────────────────────────────────
 // Types
@@ -389,11 +390,11 @@ const TabsDisplay: React.FC<{ display: GalleryDisplayRecord; sources: Source[] }
     const isActive = idx === activeIdx;
     if (tabStyle === 'modern-underline') {
       return (
-        <button key={idx} onClick={() => setActiveIdx(idx)}
-          className={`relative px-4 py-2.5 text-sm font-bold transition-all whitespace-nowrap
+        <button key={idx} role="tab" aria-selected={isActive} data-tab-active={isActive ? 'true' : undefined} onClick={() => setActiveIdx(idx)}
+          className={`relative shrink-0 px-3.5 py-2 sm:px-4 sm:py-2.5 text-xs sm:text-sm font-bold transition-all whitespace-nowrap
             ${isActive ? 'text-orange-600' : 'text-slate-500 hover:text-slate-800'}`}>
           {label}
-          {isActive && <motion.div layoutId="tuActive"
+          {isActive && <motion.div layoutId={`tuActive-${display.id}`}
             className="absolute bottom-0 left-0 right-0 h-0.5 bg-gradient-to-r from-orange-500 to-red-500 rounded-full"
             transition={{ type: 'spring', bounce: 0.2, duration: 0.45 }} />}
         </button>
@@ -401,10 +402,10 @@ const TabsDisplay: React.FC<{ display: GalleryDisplayRecord; sources: Source[] }
     }
     if (tabStyle === 'segmented') {
       return (
-        <button key={idx} onClick={() => setActiveIdx(idx)}
-          className={`relative px-4 py-2 text-sm font-bold transition-all z-10 rounded-lg whitespace-nowrap
+        <button key={idx} role="tab" aria-selected={isActive} data-tab-active={isActive ? 'true' : undefined} onClick={() => setActiveIdx(idx)}
+          className={`relative shrink-0 px-3.5 py-1.5 sm:px-4 sm:py-2 text-xs sm:text-sm font-bold transition-all z-10 rounded-lg whitespace-nowrap
             ${isActive ? 'text-slate-900' : 'text-slate-500 hover:text-slate-700'}`}>
-          {isActive && <motion.div layoutId="tsActive"
+          {isActive && <motion.div layoutId={`tsActive-${display.id}`}
             className="absolute inset-0 bg-white rounded-lg shadow-sm ring-1 ring-black/5 -z-10"
             transition={{ type: 'spring', bounce: 0.2, duration: 0.4 }} />}
           {label}
@@ -413,21 +414,21 @@ const TabsDisplay: React.FC<{ display: GalleryDisplayRecord; sources: Source[] }
     }
     if (tabStyle === 'neon-glow') {
       return (
-        <button key={idx} onClick={() => setActiveIdx(idx)}
-          className={`px-4 py-2 text-sm font-bold rounded-full transition-all whitespace-nowrap border
+        <button key={idx} role="tab" aria-selected={isActive} data-tab-active={isActive ? 'true' : undefined} onClick={() => setActiveIdx(idx)}
+          className={`shrink-0 px-3.5 py-1.5 sm:px-4 sm:py-2 text-xs sm:text-sm font-bold rounded-full transition-all whitespace-nowrap border
             ${isActive
-              ? 'text-white border-orange-500 bg-orange-500/20 shadow-[0_0_16px_rgba(249,115,22,0.4)]'
-              : 'text-slate-400 border-white/10 hover:border-white/30 hover:text-white'}`}>
+              ? 'text-white border-orange-400 bg-gradient-to-r from-orange-500 to-amber-500 shadow-[0_0_16px_rgba(249,115,22,0.55)]'
+              : 'text-slate-300 border-white/10 bg-white/[0.04] hover:border-white/30 hover:text-white'}`}>
           {label}
         </button>
       );
     }
     // glass-pills (default)
     return (
-      <button key={idx} onClick={() => setActiveIdx(idx)}
-        className={`relative px-4 py-2 text-sm font-bold rounded-full transition-all z-10 whitespace-nowrap
+      <button key={idx} role="tab" aria-selected={isActive} data-tab-active={isActive ? 'true' : undefined} onClick={() => setActiveIdx(idx)}
+        className={`relative shrink-0 px-3.5 py-1.5 sm:px-4 sm:py-2 text-xs sm:text-sm font-bold rounded-full transition-all z-10 whitespace-nowrap
           ${isActive ? 'text-white' : 'text-slate-600 hover:text-slate-900'}`}>
-        {isActive && <motion.div layoutId="tgpActive"
+        {isActive && <motion.div layoutId={`tgpActive-${display.id}`}
           className="absolute inset-0 bg-gradient-to-r from-orange-500 to-red-500 rounded-full shadow-[0_3px_12px_rgba(249,115,22,0.4)] -z-10"
           transition={{ type: 'spring', bounce: 0.25, duration: 0.4 }} />}
         {label}
@@ -435,10 +436,18 @@ const TabsDisplay: React.FC<{ display: GalleryDisplayRecord; sources: Source[] }
     );
   };
 
-  const tabsBarClass =
-    tabStyle === 'modern-underline' ? 'flex flex-nowrap sm:flex-wrap overflow-x-auto no-scrollbar gap-0 border-b border-slate-200 mb-3 sm:mb-4' :
-    tabStyle === 'segmented'        ? 'flex flex-nowrap sm:flex-wrap overflow-x-auto no-scrollbar gap-0.5 p-1 bg-slate-100 rounded-xl mb-3 sm:mb-4 max-w-full sm:w-fit' :
-                                      'flex flex-nowrap sm:flex-wrap overflow-x-auto no-scrollbar gap-1.5 mb-3 sm:mb-4 pb-0.5';
+  const tabStripSurface =
+    tabStyle === 'modern-underline' ? 'border-b border-slate-200' :
+    tabStyle === 'segmented'        ? 'p-1 bg-slate-100 rounded-xl sm:w-fit' :
+    tabStyle === 'neon-glow'        ? 'p-1 bg-slate-900 rounded-full border border-slate-800 shadow-md sm:w-fit' :
+                                      'p-1 bg-slate-50/90 rounded-full border border-slate-200/70 sm:w-fit';
+  const tabStripTrack =
+    tabStyle === 'modern-underline' ? 'gap-0.5' :
+    tabStyle === 'segmented'        ? 'gap-0.5' :
+                                      'gap-1 sm:gap-1.5';
+  const tabFadeTone =
+    tabStyle === 'neon-glow' ? 'dark' :
+    tabStyle === 'segmented' ? 'slate' : 'white';
 
   // Grid columns — mobile respects mobileConfig.columns, desktop respects photosPerRow
   const mobColsClass = mobileGridColsClass(mobileConfig.columns);
@@ -463,10 +472,18 @@ const TabsDisplay: React.FC<{ display: GalleryDisplayRecord; sources: Source[] }
           </span>
         </div>
 
-        {/* Tabs bar */}
-        <div className={tabsBarClass}>
+        {/* Tabs bar — single-line horizontal scroll with edge swipe indicators */}
+        <ScrollableTabStrip
+          activeKey={activeIdx}
+          ariaLabel={`${display.name} albums`}
+          desktopAlign="start"
+          fadeTone={tabFadeTone}
+          className="mb-3 sm:mb-4"
+          surfaceClassName={tabStripSurface}
+          trackClassName={tabStripTrack}
+        >
           {tabs.map((tab, idx) => renderTab(tab.label, idx))}
-        </div>
+        </ScrollableTabStrip>
 
         {/* Compact uniform photo grid or mobile swipe carousel */}
         <AnimatePresence mode="wait">
@@ -1367,24 +1384,35 @@ const VideoGalleryDisplay: React.FC<{ display: GalleryDisplayRecord; sources: So
 
         {/* Tab categories switcher */}
         {sources.length > 1 && (
-          <div className="flex gap-2 overflow-x-auto no-scrollbar pb-1">
+          <ScrollableTabStrip
+            activeKey={activeTabIdx}
+            ariaLabel={`${display.name} video categories`}
+            desktopAlign="start"
+            fadeTone="white"
+            className="sm:w-auto sm:max-w-[60%]"
+            surfaceClassName="rounded-full"
+            trackClassName="gap-1.5 sm:gap-2 py-0.5"
+          >
             {sources.map((src, idx) => {
               const isActive = idx === activeTabIdx;
               return (
                 <button
                   key={src.albumId}
+                  role="tab"
+                  aria-selected={isActive}
+                  data-tab-active={isActive ? 'true' : undefined}
                   onClick={() => setActiveTabIdx(idx)}
-                  className={`px-4.5 py-2 text-xs font-bold rounded-full border transition-all whitespace-nowrap ${
+                  className={`shrink-0 px-3.5 py-1.5 sm:px-4.5 sm:py-2 text-xs font-bold rounded-full border transition-all whitespace-nowrap ${
                     isActive
-                      ? 'bg-gradient-to-r from-orange-500 to-red-500 text-white border-transparent shadow-md shadow-orange-100 scale-105'
-                      : 'bg-white text-slate-650 border-slate-200 hover:bg-slate-50'
+                      ? 'bg-gradient-to-r from-orange-500 to-red-500 text-white border-transparent shadow-md shadow-orange-100'
+                      : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'
                   }`}
                 >
                   {src.label}
                 </button>
               );
             })}
-          </div>
+          </ScrollableTabStrip>
         )}
       </div>
 

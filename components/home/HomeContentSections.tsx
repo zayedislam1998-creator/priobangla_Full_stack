@@ -11,6 +11,7 @@ import Button from '../ui/Button';
 import Card from '../ui/Card';
 import SectionHeader from '../ui/SectionHeader';
 import { MobileSwipeCarousel } from '../ui/MobileSwipeCarousel';
+import { ScrollableTabStrip } from '../ui/ScrollableTabStrip';
 
 export const HomePillars: React.FC<{ getTxt: (key: string, fallback: string) => string }> = ({ getTxt }) => (
     <div>
@@ -106,27 +107,39 @@ const TeamTabGroupSection: React.FC<{ group: TeamTabGroup, teams: TeamMember[], 
                 </div>
             )}
 
-            {/* Tabs — single-line horizontal scroll on mobile, centered wrap on desktop */}
-            <div className="mb-5 sm:mb-8 flex justify-start sm:justify-center">
-                <div className="flex flex-nowrap sm:flex-wrap justify-start sm:justify-center gap-1 sm:gap-1.5 p-1 sm:p-1.5 bg-white/80 backdrop-blur-xl rounded-full sm:rounded-[2rem] border border-slate-200/70 shadow-[0_4px_20px_rgba(0,0,0,0.03)] overflow-x-auto no-scrollbar max-w-full">
-                    {categories.map((cat) => (
+            {/* Tabs — single-line horizontal touch-scrollable strip with right/left swipe indicators */}
+            <ScrollableTabStrip
+                activeKey={activeCat}
+                ariaLabel={`${group.name || 'Team'} categories`}
+                desktopAlign="center"
+                fadeTone="white"
+                className="mb-3.5 sm:mb-7"
+                surfaceClassName="rounded-full sm:rounded-[2rem] border border-slate-200/80 bg-white/90 p-1 sm:p-1.5 shadow-[0_4px_20px_rgba(0,0,0,0.04)] backdrop-blur-xl"
+                trackClassName="gap-1 sm:gap-1.5"
+            >
+                {categories.map((cat) => {
+                    const isActive = activeCat === cat;
+                    return (
                         <button
                             key={cat}
+                            role="tab"
+                            aria-selected={isActive}
+                            data-tab-active={isActive ? 'true' : undefined}
                             onClick={() => handleCategoryChange(cat)}
                             onMouseEnter={() => setHoveredCat(cat)}
                             onMouseLeave={() => setHoveredCat(null)}
                             className={`relative shrink-0 whitespace-nowrap px-3.5 py-1.5 sm:px-5 sm:py-2.5 text-xs sm:text-sm font-bold tracking-wide rounded-full transition-all duration-300 z-10 ${
-                                activeCat === cat || (hoveredCat === cat && activeCat !== cat) ? 'text-white drop-shadow-md' : 'text-slate-500 shadow-sm'
+                                isActive || (hoveredCat === cat && !isActive) ? 'text-white drop-shadow-md' : 'text-slate-600'
                             }`}
                         >
-                            {hoveredCat === cat && activeCat !== cat && (
+                            {hoveredCat === cat && !isActive && (
                                 <motion.div
                                     layoutId={`hoverTabTeamHome-${group.id}`}
                                     className="absolute inset-0 bg-gradient-to-r from-orange-400 to-orange-500 rounded-full shadow-[0_4px_12px_rgba(249,115,22,0.4)] border border-orange-400/50 -z-20"
                                     transition={{ type: "spring", bounce: 0.2, duration: 0.6 }}
                                 />
                             )}
-                            {activeCat === cat && (
+                            {isActive && (
                                 <motion.div
                                     layoutId={`activeTabTeamHome-${group.id}`}
                                     className="absolute inset-0 bg-gradient-to-r from-red-600 to-red-500 rounded-full shadow-[0_4px_12px_rgba(220,38,38,0.4)] border border-red-500/50 -z-10"
@@ -135,9 +148,9 @@ const TeamTabGroupSection: React.FC<{ group: TeamTabGroup, teams: TeamMember[], 
                             )}
                             {cat}
                         </button>
-                    ))}
-                </div>
-            </div>
+                    );
+                })}
+            </ScrollableTabStrip>
 
             {/* Grid or Mobile Swipe Slider */}
             {useMobileSlider ? (
@@ -198,13 +211,14 @@ export const HomeManagementTeam: React.FC<{ groupId?: string }> = ({ groupId }) 
     if (activeGroups.length === 0) return null;
 
     return (
-        <div className="w-full py-2 sm:py-0">
+        <div className="w-full py-1.5 sm:py-2">
             <SectionHeader
                 eyebrow="Meet the people"
                 title="Our Team"
                 description="The community leaders, advisors and program teams behind Prio Bangla."
                 align="center"
-                className="mb-2 px-3"
+                compactMobile
+                className="mb-2.5 sm:mb-4 px-3"
             />
             {activeGroups.map(group => (
                 <TeamTabGroupSection

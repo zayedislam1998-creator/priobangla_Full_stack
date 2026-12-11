@@ -10,6 +10,7 @@ import Button from './ui/Button';
 import Card from './ui/Card';
 import SectionHeader from './ui/SectionHeader';
 import { MobileSwipeCarousel } from './ui/MobileSwipeCarousel';
+import { ScrollableTabStrip } from './ui/ScrollableTabStrip';
 import { PageBanner, TeamMemberCard } from './PageContent';
 import { SectionRenderer } from './SectionRenderer';
 import { motion, AnimatePresence } from 'framer-motion';
@@ -121,39 +122,51 @@ const TeamTabGroupDirectorySection: React.FC<{ group: TeamTabGroup, teams: TeamM
     if (categories.length === 0) return null;
 
     return (
-        <div ref={sectionRef} className="mb-24">
+        <div ref={sectionRef} className="mb-12 sm:mb-24">
             <CategorySpy categories={categories} activeCat={activeCat} onChange={handleCategoryChange} />
             
-            <div className="mb-4 text-center -translate-y-4">
-                <p className="text-xs font-bold uppercase tracking-[0.3em] text-red-500 mb-3 drop-shadow-sm">{group.name}</p>
-                <h2 className="font-serif italic text-4xl sm:text-4xl lg:text-4xl font-black tracking-tighter bg-clip-text text-transparent bg-gradient-to-r from-slate-900 to-slate-700 drop-shadow-[0_12px_24px_rgba(0,0,0,0.2)] mb-3">
-                    Meet the people behind the movement
+            <div className="mb-3 sm:mb-5 text-center sm:-translate-y-4">
+                <p className="hidden sm:block text-xs font-bold uppercase tracking-[0.3em] text-red-500 mb-2 drop-shadow-sm">{group.name}</p>
+                <h2 className="text-xl sm:font-serif sm:italic sm:text-4xl font-black tracking-tight sm:tracking-tighter text-slate-900 sm:bg-clip-text sm:text-transparent sm:bg-gradient-to-r sm:from-slate-900 sm:to-slate-700 mb-1 sm:mb-3">
+                    {group.name || 'Our Team'}
                 </h2>
-                <p className="text-slate-500 max-w-2xl mx-auto text-lg font-light drop-shadow-sm">
+                <p className="text-slate-500 max-w-2xl mx-auto text-xs sm:text-lg font-normal sm:font-light truncate sm:whitespace-normal px-2">
                     Filter by team focus and explore member profiles.
                 </p>
             </div>
 
-            <div className="mb-8 flex justify-center -translate-y-2">
-                <div className="flex flex-wrap justify-center gap-1.5 p-1.5 bg-white/60 backdrop-blur-xl rounded-[2rem] border border-slate-200/60 shadow-[0_4px_20px_rgba(0,0,0,0.03)] hover:shadow-[0_8px_30px_rgba(0,0,0,0.06)] transition-shadow duration-500">
-                    {categories.map((cat) => (
+            <ScrollableTabStrip
+                activeKey={activeCat}
+                ariaLabel={`${group.name || 'Team'} categories`}
+                desktopAlign="center"
+                fadeTone="white"
+                className="mb-4 sm:mb-8 sm:-translate-y-2"
+                surfaceClassName="rounded-full sm:rounded-[2rem] border border-slate-200/80 bg-white/90 p-1 sm:p-1.5 shadow-[0_4px_20px_rgba(0,0,0,0.04)] backdrop-blur-xl"
+                trackClassName="gap-1 sm:gap-1.5"
+            >
+                {categories.map((cat) => {
+                    const isActive = activeCat === cat;
+                    return (
                         <button
                             key={cat}
+                            role="tab"
+                            aria-selected={isActive}
+                            data-tab-active={isActive ? 'true' : undefined}
                             onClick={() => handleCategoryChange(cat)}
                             onMouseEnter={() => setHoveredCat(cat)}
                             onMouseLeave={() => setHoveredCat(null)}
-                            className={`relative px-5 py-2.5 text-sm font-bold tracking-wide rounded-full transition-all duration-300 z-10 ${
-                                activeCat === cat || (hoveredCat === cat && activeCat !== cat) ? 'text-white drop-shadow-md' : 'text-slate-500 shadow-sm'
+                            className={`relative shrink-0 whitespace-nowrap px-3.5 py-1.5 sm:px-5 sm:py-2.5 text-xs sm:text-sm font-bold tracking-wide rounded-full transition-all duration-300 z-10 ${
+                                isActive || (hoveredCat === cat && !isActive) ? 'text-white drop-shadow-md' : 'text-slate-600'
                             }`}
                         >
-                            {hoveredCat === cat && activeCat !== cat && (
+                            {hoveredCat === cat && !isActive && (
                                 <motion.div
                                     layoutId={`hoverTabTeam-${group.id}`}
                                     className="absolute inset-0 bg-gradient-to-r from-orange-400 to-orange-500 rounded-full shadow-[0_4px_12px_rgba(249,115,22,0.4)] border border-orange-400/50 -z-20"
                                     transition={{ type: "spring", bounce: 0.2, duration: 0.6 }}
                                 />
                             )}
-                            {activeCat === cat && (
+                            {isActive && (
                                 <motion.div
                                     layoutId={`activeTabTeam-${group.id}`}
                                     className="absolute inset-0 bg-gradient-to-r from-red-600 to-red-500 rounded-full shadow-[0_4px_12px_rgba(220,38,38,0.4)] border border-red-500/50 -z-10"
@@ -162,9 +175,9 @@ const TeamTabGroupDirectorySection: React.FC<{ group: TeamTabGroup, teams: TeamM
                             )}
                             {cat}
                         </button>
-                    ))}
-                </div>
-            </div>
+                    );
+                })}
+            </ScrollableTabStrip>
 
             {useMobileSlider ? (
                 <MobileSwipeCarousel columns={teamMobileLayout.columns} gapClass="gap-2.5" ariaLabel={`${group.name} members`}>

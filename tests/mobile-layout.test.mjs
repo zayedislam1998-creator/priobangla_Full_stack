@@ -154,3 +154,27 @@ test('Project Visualizer removes classic-action and exposes 3 distinct designs w
   assert.match(manager, /3D Glass Editorial Deck/);
   assert.match(manager, /Flyer \/ Poster \(3:4 Full\)/);
 });
+
+test('all public tabbed gadgets use single-line ScrollableTabStrip with swipe indicators', async () => {
+  const strip = await readFile(new URL('../components/ui/ScrollableTabStrip.tsx', import.meta.url), 'utf8');
+  assert.match(strip, /flex-nowrap/);
+  assert.match(strip, /Scroll tabs right/);
+  assert.match(strip, /Scroll tabs left/);
+  assert.match(strip, /data-tab-active="true"/);
+
+  const consumers = [
+    'components/home/HomeContentSections.tsx',
+    'components/TeamsPage.tsx',
+    'components/gallery/DisplayRenderer.tsx',
+    'components/gallery/PageSectionRenderer.tsx',
+    'components/EventsPage.tsx',
+  ];
+  for (const rel of consumers) {
+    const src = await readFile(new URL(`../${rel}`, import.meta.url), 'utf8');
+    assert.match(src, /<ScrollableTabStrip/, `${rel} must use ScrollableTabStrip for single-line mobile tabs`);
+    assert.match(src, /data-tab-active=/, `${rel} must mark active tab for horizontal auto-centering`);
+  }
+
+  const homeSections = await readFile(new URL('../components/home/HomeContentSections.tsx', import.meta.url), 'utf8');
+  assert.match(homeSections, /compactMobile/);
+});
