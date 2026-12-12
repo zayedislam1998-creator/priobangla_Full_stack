@@ -63,7 +63,6 @@ test('all homepage gadget renderers and editors wire live mobile layout controls
     'components/gallery/DisplayRenderer.tsx',
     'components/gallery/PageSectionRenderer.tsx',
     'components/manager/GalleryManager.tsx',
-    'components/manager/galleryBuilder/DisplayFormHeader.tsx',
     'components/manager/SocialMagicBuilder.tsx',
     'components/post/PostGridGadget.tsx',
     'components/manager/PostGadgetManager.tsx',

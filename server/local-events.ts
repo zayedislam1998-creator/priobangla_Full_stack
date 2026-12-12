@@ -12,6 +12,10 @@ import { bumpRevisions } from './sync-bus.ts';
 function includeEvent(editor: boolean) {
   return {
     cover: { include: { variants: true } },
+    ticketTiers: {
+      where: editor ? {} : { isActive: true },
+      orderBy: [{ sortOrder: 'asc' as const }, { createdAt: 'asc' as const }],
+    },
     albums: {
       where: editor ? { status: { not: 'ARCHIVED' as const } } : { status: 'PUBLISHED' as const },
       orderBy: [{ title: 'asc' as const }, { id: 'asc' as const }],
@@ -22,9 +26,50 @@ function includeEvent(editor: boolean) {
 
 function eventRecord(event: Prisma.EventGetPayload<{ include: ReturnType<typeof includeEvent> }>): EventRecord {
   return {
-    id: event.id, title: event.title, description: event.description ?? '', location: event.location ?? '',
-    startsAt: event.startsAt.toISOString(), endsAt: event.endsAt?.toISOString() ?? null, timeZone: event.timeZone,
-    status: event.status, cover: event.cover?.state === 'READY' ? fileRecord(event.cover) : null,
+    id: event.id,
+    slug: event.slug,
+    title: event.title,
+    description: event.description ?? '',
+    location: event.location ?? '',
+    hostedBy: event.hostedBy ?? null,
+    organizerEmail: event.organizerEmail ?? null,
+    organizerPhone: event.organizerPhone ?? null,
+    venueName: event.venueName ?? null,
+    venueAddress: event.venueAddress ?? null,
+    startsAt: event.startsAt.toISOString(),
+    endsAt: event.endsAt?.toISOString() ?? null,
+    timeZone: event.timeZone,
+    status: event.status,
+    bookingMode: event.bookingMode,
+    totalCapacity: event.totalCapacity,
+    reservedTotal: event.reservedTotal,
+    requireApproval: event.requireApproval,
+    pendingHoldHours: event.pendingHoldHours,
+    salesStartAt: event.salesStartAt?.toISOString() ?? null,
+    salesEndAt: event.salesEndAt?.toISOString() ?? null,
+    isPaid: event.isPaid,
+    currency: event.currency,
+    showRemainingCount: event.showRemainingCount,
+    qrPublicUrl: event.qrPublicUrl ?? null,
+    ticketTiers: event.ticketTiers.map(t => ({
+      id: t.id,
+      eventId: t.eventId,
+      name: t.name,
+      description: t.description ?? '',
+      category: t.category,
+      priceCents: t.priceCents,
+      quantityTotal: t.quantityTotal,
+      quantitySold: t.quantitySold,
+      remaining: Math.max(0, t.quantityTotal - t.quantitySold),
+      minPerOrder: t.minPerOrder,
+      maxPerOrder: t.maxPerOrder,
+      salesStartAt: t.salesStartAt?.toISOString() ?? null,
+      salesEndAt: t.salesEndAt?.toISOString() ?? null,
+      isActive: t.isActive,
+      sortOrder: t.sortOrder,
+      colorHex: t.colorHex,
+    })),
+    cover: event.cover?.state === 'READY' ? fileRecord(event.cover) : null,
     albums: event.albums.map(albumRecord),
   };
 }
@@ -51,8 +96,25 @@ function eventInput(input: Record<string, unknown>) {
   if (endsAt && endsAt < startsAt) throw new MediaError(400, 'The end time must be after or equal to the start time.');
   if (!Array.isArray(input.albumIds) || input.albumIds.length > 24) throw new MediaError(400, 'Choose up to 24 albums.');
   const albumIds = [...new Set(input.albumIds.map(id))].sort();
+  const hostedBy = text(input.hostedBy ?? '', 180, 'hosted by', false) || null;
+  const organizerEmail = text(input.organizerEmail ?? '', 180, 'organizer email', false) || null;
+  const organizerPhone = text(input.organizerPhone ?? '', 40, 'organizer phone', false) || null;
+  const venueName = text(input.venueName ?? '', 200, 'venue name', false) || null;
+  const venueAddress = text(input.venueAddress ?? '', 300, 'venue address', false) || null;
+  const bookingMode = (['DISABLED', 'GENERAL_TICKETS', 'SEAT_STALL_MAP', 'HYBRID'] as const).includes(input.bookingMode as 'DISABLED')
+    ? (input.bookingMode as 'DISABLED' | 'GENERAL_TICKETS' | 'SEAT_STALL_MAP' | 'HYBRID')
+    : 'DISABLED';
+  const totalCapacity = input.totalCapacity === null || input.totalCapacity === undefined || input.totalCapacity === ''
+    ? null
+    : Math.max(1, Math.trunc(Number(input.totalCapacity)));
+  const requireApproval = input.requireApproval !== false;
+  const pendingHoldHours = Math.max(1, Math.min(720, Math.trunc(Number(input.pendingHoldHours ?? 48))));
+  const showRemainingCount = input.showRemainingCount !== false;
   return {
-    data: { title, location, description: input.description.trim(), timeZone, status: status as EventStatus, startsAt, endsAt, coverId: optionalId(input.coverId) },
+    data: {
+      title, location, description: input.description.trim(), timeZone, status: status as EventStatus, startsAt, endsAt, coverId: optionalId(input.coverId),
+      hostedBy, organizerEmail, organizerPhone, venueName, venueAddress, bookingMode, totalCapacity, requireApproval, pendingHoldHours, showRemainingCount,
+    },
     albumIds,
   };
 }
@@ -83,7 +145,7 @@ async function saveEvent(eventId: string | null, input: Record<string, unknown>,
       if (linked.count !== albumIds.length) throw new MediaError(409, 'One or more albums are unavailable or linked to another event.');
     }
     await tx.auditEvent.create({ data: { actorId, action: eventId ? 'event.update' : 'event.create', targetType: 'event', targetId: row.id } });
-    await bumpRevisions(tx, ['events', ...(status === 'PUBLISHED' ? ['public_media'] : [])]);
+    await bumpRevisions(tx, ['events', ...(data.status === 'PUBLISHED' ? ['public_media'] : [])]);
     return eventRecord(await tx.event.findUniqueOrThrow({ where: { id: row.id }, include: includeEvent(true) }));
   });
 }

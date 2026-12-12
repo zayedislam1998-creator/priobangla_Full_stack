@@ -2,6 +2,7 @@ import { handleLocalAuth } from './local-auth.ts';
 import { handleMembership } from './local-membership.ts';
 import { handleLibrary } from './local-library.ts';
 import { handleEvents } from './local-events.ts';
+import { handleEventBookingRoute } from './event-booking.ts';
 import { handleProjects } from './local-projects.ts';
 import { handlePosts } from './local-posts.ts';
 import { handleCms } from './local-cms.ts';
@@ -20,7 +21,15 @@ export async function handleLocalApiRequest(request: Request): Promise<Response>
   if (/^\/api\/auth(?:\/|$)/.test(pathname)) return handleLocalAuth(request);
   if (/^\/api\/membership(?:\/|$)/.test(pathname)) return handleMembership(request);
   if (/^\/api\/library(?:\/|$)/.test(pathname)) return handleLibrary(request);
-  if (/^\/api\/events(?:\/|$)/.test(pathname)) return handleEvents(request);
+  if (/^\/api\/geo(?:\/|$)/.test(pathname)) {
+    const res = await handleEventBookingRoute(request);
+    if (res) return res;
+  }
+  if (/^\/api\/events(?:\/|$)/.test(pathname)) {
+    const bookingRes = await handleEventBookingRoute(request);
+    if (bookingRes) return bookingRes;
+    return handleEvents(request);
+  }
   if (/^\/api\/projects(?:\/|$)/.test(pathname)) return handleProjects(request);
   if (/^\/api\/posts(?:\/|$)/.test(pathname)) return handlePosts(request);
   if (/^\/api\/cms(?:\/|$)/.test(pathname)) return handleCms(request);

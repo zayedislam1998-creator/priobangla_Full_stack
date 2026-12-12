@@ -1,4 +1,3 @@
-import { VisualPage } from './components/VisualPage';
 import React, { useState, useEffect, useRef, lazy, Suspense } from 'react';
 import Layout from './components/Layout';
 import { Page, User } from './types';
@@ -8,11 +7,12 @@ import { pageToPath, pathToRoute } from './lib/routes';
 import { markPerformance } from './services/performanceMonitor';
 import { contentService } from './services/contentService';
 import { sectionService } from './services/sectionService';
+import { cmsApi } from './services/cmsApi';
 
 const loadUserDashboard = () => import('./components/UserDashboard');
 const loadManagerDashboard = () => import('./components/ManagerDashboard');
 const loadHomePage = () => import('./components/HomePage');
-const AIChatbot = lazy(() => import('./components/AIChatbot'));
+const VisualPage = lazy(() => import('./components/VisualPage').then(module => ({ default: module.VisualPage })));
 const UserDashboard = lazy(loadUserDashboard);
 const ManagerDashboard = lazy(loadManagerDashboard);
 const LoginPage = lazy(() => import('./components/LoginPage'));
@@ -119,7 +119,6 @@ const App: React.FC<{ initialDashboard?: boolean }> = ({ initialDashboard = fals
   const [authStatus, setAuthStatus] = useState<'booting' | 'anonymous' | 'authenticated'>('booting');
   const [authorizationReady, setAuthorizationReady] = useState(false);
   const signedInDuringRestore = useRef(false);
-  const [showChatbot, setShowChatbot] = useState(false);
   const [, setSectionLayoutTick] = useState(0);
 
   useEffect(() => sectionService.subscribe(() => setSectionLayoutTick(v => v + 1)), []);
@@ -150,7 +149,9 @@ const App: React.FC<{ initialDashboard?: boolean }> = ({ initialDashboard = fals
   // Initialize Auth on Load
   useEffect(() => {
     authService.init();
-    void Promise.all([contentService.initializeCritical(), sectionService.initialize()]).catch(error => console.error(error));
+    void cmsApi.bootstrap()
+      .then(() => Promise.all([contentService.initializeCritical(), sectionService.initialize()]))
+      .catch(error => console.error(error));
     const unsubscribe = authService.listenToAuthState((sessionUser, roleReady) => {
         if (signedInDuringRestore.current) return;
         setCurrentUser(sessionUser);
@@ -160,16 +161,6 @@ const App: React.FC<{ initialDashboard?: boolean }> = ({ initialDashboard = fals
     });
     return () => unsubscribe();
   }, []);
-
-  useEffect(() => {
-    if (currentPage === Page.DASHBOARD) {
-      setShowChatbot(false);
-      return;
-    }
-    const idleWindow = window as Window & { requestIdleCallback?: (callback: IdleRequestCallback, options?: IdleRequestOptions) => number; cancelIdleCallback?: (id: number) => void };
-    if (idleWindow.requestIdleCallback) { const id = idleWindow.requestIdleCallback(() => setShowChatbot(true), { timeout: 5000 }); return () => idleWindow.cancelIdleCallback?.(id); }
-    const id = window.setTimeout(() => setShowChatbot(true), 3500); return () => window.clearTimeout(id);
-  }, [currentPage]);
 
   // Handle scroll restoration and page change scroll to top
   useEffect(() => {
@@ -342,7 +333,6 @@ const App: React.FC<{ initialDashboard?: boolean }> = ({ initialDashboard = fals
             </VisualPage>
           )}
         </Suspense>
-        {showChatbot && <Suspense fallback={null}><AIChatbot /></Suspense>}
     </Layout>
     </NavigationContext.Provider>
   );

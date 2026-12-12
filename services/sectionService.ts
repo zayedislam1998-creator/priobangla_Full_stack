@@ -321,6 +321,13 @@ const normalizeConfigs = (configs: PageConfig[]): PageConfig[] => {
 };
 
 let savedConfigs: PageConfig[] | null = null;
+let normalizedConfigsCache: PageConfig[] | null = null;
+const pageBuilderSectionsCache = new Map<Page, PageSection[]>();
+const setSavedConfigs = (configs: PageConfig[] | null) => {
+  savedConfigs = configs;
+  normalizedConfigsCache = null;
+  pageBuilderSectionsCache.clear();
+};
 let initialization: Promise<void> | undefined;
 let layoutWrites: Promise<unknown> = Promise.resolve();
 const listeners = new Set<() => void>();
@@ -333,12 +340,12 @@ export const sectionService = {
   initialize(force = false): Promise<void> {
     if (force) initialization = undefined;
     return initialization ??= cmsApi.get<PageConfig[]>('layout', 'main').then(configs => {
-      savedConfigs = configs;
+      setSavedConfigs(configs);
       this.notify();
     }).catch(error => { initialization = undefined; throw error; });
   },
 
-  getConfigs(): PageConfig[] { return normalizeConfigs(structuredClone(savedConfigs ?? defaultConfigs)); },
+  getConfigs(): PageConfig[] { return normalizedConfigsCache ??= normalizeConfigs(savedConfigs ?? defaultConfigs); },
 
   getPageConfig(pageId: Page): PageConfig | undefined {
     const configs = this.getConfigs();
@@ -350,12 +357,14 @@ export const sectionService = {
   },
 
   getPageBuilderSections(pageId: Page): PageSection[] {
+    const cached = pageBuilderSectionsCache.get(pageId);
+    if (cached) return cached;
     const config = this.getPageConfig(pageId);
     if (!config) return [];
     const sections = pageId === Page.HOME
       ? config.sections
       : config.sections.filter(section => section.builderManaged === true);
-    return sections
+    const result = sections
       .map(section => {
         const subSections = normalizeBuilderSubSections(section);
         return {
@@ -366,6 +375,8 @@ export const sectionService = {
         };
       })
       .sort((a, b) => a.order - b.order);
+    pageBuilderSectionsCache.set(pageId, result);
+    return result;
   },
 
   saveConfigs(configs: PageConfig[]) {
@@ -430,9 +441,9 @@ export const sectionService = {
 function changeLayouts(update: (configs: PageConfig[]) => PageConfig[]) {
   const operation = layoutWrites.catch(() => undefined).then(async () => {
     await sectionService.initialize();
-    const configs = update(sectionService.getConfigs());
+    const configs = update(structuredClone(sectionService.getConfigs()));
     await cmsApi.put('layout', 'main', configs, 'publish');
-    savedConfigs = configs;
+    setSavedConfigs(configs);
     sectionService.notify();
   });
   layoutWrites = operation;

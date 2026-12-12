@@ -1,6 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { ExternalLink, Facebook, HeartPulse, Rocket, Target } from 'lucide-react';
-import { motion } from 'framer-motion';
 import type { TeamMember, TeamTabGroup } from '../../types';
 import { useSiteData } from '../../hooks/useSiteData';
 import { useIsMobileViewport } from '../../hooks/useIsMobileViewport';
@@ -133,17 +132,13 @@ const TeamTabGroupSection: React.FC<{ group: TeamTabGroup, teams: TeamMember[], 
                             }`}
                         >
                             {hoveredCat === cat && !isActive && (
-                                <motion.div
-                                    layoutId={`hoverTabTeamHome-${group.id}`}
-                                    className="absolute inset-0 bg-gradient-to-r from-orange-400 to-orange-500 rounded-full shadow-[0_4px_12px_rgba(249,115,22,0.4)] border border-orange-400/50 -z-20"
-                                    transition={{ type: "spring", bounce: 0.2, duration: 0.6 }}
+                                <div
+                                    className="absolute inset-0 bg-gradient-to-r from-orange-400 to-orange-500 rounded-full shadow-[0_4px_12px_rgba(249,115,22,0.4)] border border-orange-400/50 -z-20 transition-all duration-300"
                                 />
                             )}
                             {isActive && (
-                                <motion.div
-                                    layoutId={`activeTabTeamHome-${group.id}`}
-                                    className="absolute inset-0 bg-gradient-to-r from-red-600 to-red-500 rounded-full shadow-[0_4px_12px_rgba(220,38,38,0.4)] border border-red-500/50 -z-10"
-                                    transition={{ type: "spring", bounce: 0.25, duration: 0.5 }}
+                                <div
+                                    className="absolute inset-0 bg-gradient-to-r from-red-600 to-red-500 rounded-full shadow-[0_4px_12px_rgba(220,38,38,0.4)] border border-red-500/50 -z-10 transition-all duration-300"
                                 />
                             )}
                             {cat}

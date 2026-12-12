@@ -1,4 +1,5 @@
 import type { MediaAlbumRecord, MediaFileRecord } from './media';
+import type { EventBookingMode, EventTicketTierRecord } from './eventBookings';
 
 export const defaultEventTimeZone = 'America/New_York';
 export type EventMode = 'all' | 'upcoming' | 'recent' | 'year';
@@ -6,13 +7,31 @@ export type EventStatus = 'DRAFT' | 'PUBLISHED' | 'ARCHIVED';
 
 export interface EventRecord {
   id: string;
+  slug?: string;
   title: string;
   description: string;
   location: string;
+  hostedBy?: string | null;
+  organizerEmail?: string | null;
+  organizerPhone?: string | null;
+  venueName?: string | null;
+  venueAddress?: string | null;
   startsAt: string;
   endsAt: string | null;
   timeZone: string;
   status: EventStatus;
+  bookingMode?: EventBookingMode;
+  totalCapacity?: number | null;
+  reservedTotal?: number;
+  requireApproval?: boolean;
+  pendingHoldHours?: number;
+  salesStartAt?: string | null;
+  salesEndAt?: string | null;
+  isPaid?: boolean;
+  currency?: string;
+  showRemainingCount?: boolean;
+  qrPublicUrl?: string | null;
+  ticketTiers?: EventTicketTierRecord[];
   cover: MediaFileRecord | null;
   albums: MediaAlbumRecord[];
 }
@@ -21,10 +40,20 @@ export interface EventDraft {
   title: string;
   description: string;
   location: string;
+  hostedBy?: string;
+  organizerEmail?: string;
+  organizerPhone?: string;
+  venueName?: string;
+  venueAddress?: string;
   startLocal: string;
   endLocal: string;
   timeZone: string;
   status: EventStatus;
+  bookingMode?: EventBookingMode;
+  totalCapacity?: number | null;
+  requireApproval?: boolean;
+  pendingHoldHours?: number;
+  showRemainingCount?: boolean;
   coverId: string | null;
   albumIds: string[];
 }

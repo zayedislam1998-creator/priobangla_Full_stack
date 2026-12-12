@@ -33,6 +33,8 @@ export function pageFrames(sections: PageSection[], displays: readonly GalleryDi
       source = instance || 'post-grid-default';
     } else if (gadget.componentName === 'HomeTextSection' || gadget.componentName === 'HomePageBanner') {
       source = instance || section.id;
+    } else if (gadget.componentName === 'HomeEventShowcase') {
+      source = instance || 'event-showcase-default';
     } else if (gadget.componentName === 'HomeTeamGallery') {
       source = instance || '';
     }

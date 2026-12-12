@@ -80,9 +80,10 @@ async function saveProject(projectId: string | null, input: Record<string, unkno
       if (existing[0].kind !== kind) throw new MediaError(400, 'Project type is set when a project is created.');
       currentSlug = existing[0].slug;
     }
-    for (const assetId of [...new Set([...imageIds, ...(coverId ? [coverId] : [])])].sort()) {
-      const available = await tx.$queryRaw<{id: string}[]>`SELECT id FROM "MediaAsset" WHERE id = ${assetId}::uuid AND kind = 'IMAGE' AND state = 'READY' FOR UPDATE`;
-      if (!available.length) throw new MediaError(409, 'A selected image is unavailable. Choose another file.');
+    const assetIds = [...new Set([...imageIds, ...(coverId ? [coverId] : [])])].sort();
+    if (assetIds.length) {
+      const available = await tx.$queryRaw<{id: string}[]>`SELECT id FROM "MediaAsset" WHERE id = ANY(${assetIds}::uuid[]) AND kind = 'IMAGE' AND state = 'READY' ORDER BY id FOR UPDATE`;
+      if (available.length !== assetIds.length) throw new MediaError(409, 'A selected image is unavailable. Choose another file.');
     }
     if (albumIds.length && await tx.album.count({ where: { id: { in: albumIds }, status: { not: 'ARCHIVED' } } }) !== albumIds.length) {
       throw new MediaError(409, 'A selected album is unavailable.');

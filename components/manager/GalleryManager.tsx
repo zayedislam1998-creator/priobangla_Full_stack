@@ -140,7 +140,10 @@ export const GalleryManager: React.FC<Props> = ({ notify }) => {
   const library = useMediaLibrary(displayFolderId, '', type, false, showDisplayForm);
   useEffect(() => { if (library.folderMissing) setDisplayFolderId('all'); }, [library.folderMissing]);
   const { folders, files: displayFolderFiles, loading: sourceLoading } = library;
-  const selectedIds = [...new Set([...displayFiles, ...tabSources.flatMap(tab => tab.fileIds)])].sort();
+  const selectedIds = useMemo(
+    () => [...new Set([...displayFiles, ...tabSources.flatMap(tab => tab.fileIds)])].sort(),
+    [displayFiles, tabSources],
+  );
   const selectedMedia = useQuery({
     queryKey: ['library', 'files', 'selected', selectedIds],
     queryFn: () => mediaService.getFilesByIds(selectedIds),
@@ -591,26 +594,6 @@ export const GalleryManager: React.FC<Props> = ({ notify }) => {
                     displayAutoplay={displayAutoplay} setDisplayAutoplay={setDisplayAutoplay}
                     displaySaveDisabled={displaySaveDisabled} saveDisplay={saveDisplay} busy={busy}
                     setShowDisplayForm={setShowDisplayForm} setEditingDisplayId={setEditingDisplayId}
-                    sliderStyle={sliderStyle} setSliderStyle={setSliderStyle} sliderColumns={sliderColumns} setSliderColumns={setSliderColumns}
-                    sliderAspect={sliderAspect} setSliderAspect={setSliderAspect} sliderFit={sliderFit} setSliderFit={setSliderFit}
-                    bannerHeight={bannerHeight} setBannerHeight={setBannerHeight} bannerFit={bannerFit} setBannerFit={setBannerFit} bannerStyle={bannerStyle} setBannerStyle={setBannerStyle}
-                    bannerTheme={bannerTheme} setBannerTheme={setBannerTheme}
-                    bannerSpeed={bannerSpeed} setBannerSpeed={setBannerSpeed}
-                    tabsStyle={tabsStyle} setTabsStyle={setTabsStyle}
-                    tabsPhotoLayout={tabsPhotoLayout} setTabsPhotoLayout={setTabsPhotoLayout}
-                    tabsCardFrame={tabsCardFrame} setTabsCardFrame={setTabsCardFrame}
-                    tabsColumns={tabsColumns} setTabsColumns={setTabsColumns}
-                    tabsAspect={tabsAspect} setTabsAspect={setTabsAspect} tabsFit={tabsFit} setTabsFit={setTabsFit}
-                    tabsAutoplay={tabsAutoplay} setTabsAutoplay={setTabsAutoplay}
-                    tabsAutoInterval={tabsAutoInterval} setTabsAutoInterval={setTabsAutoInterval}
-                    gridLayout={gridLayout} setGridLayout={setGridLayout}
-                    gridCardFrame={gridCardFrame} setGridCardFrame={setGridCardFrame}
-                    gridColumns={gridColumns} setGridColumns={setGridColumns}
-                    gridAspect={gridAspect} setGridAspect={setGridAspect} gridFit={gridFit} setGridFit={setGridFit}
-                    videoStyle={videoStyle} setVideoStyle={setVideoStyle}
-                    videoAspect={videoAspect} setVideoAspect={setVideoAspect}
-                    displayLimit={displayLimit} setDisplayLimit={setDisplayLimit}
-                    mobileLayout={mobileLayout} setMobileLayout={setMobileLayout}
                     wideShowAdvanced={wideShowAdvanced} setWideShowAdvanced={setWideShowAdvanced}
                   />
                 </div>

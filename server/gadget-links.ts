@@ -30,12 +30,14 @@ export function usesGadget(entries: Entry[], kind: string, id: string, active?: 
           if (!gadget) continue;
           if (kind === 'display' ? !gadget.displayKind :
               kind === 'content-gadget' ? (gadget.id !== 'text-content' && gadget.id !== 'page-banner') :
+              kind === 'event-gadget' ? gadget.id !== 'event-showcase' :
               gadget.id !== (kind === 'project-gadget' ? 'action-project' : 'post-grid')) continue;
           if (section.gadgetInstanceId) {
             if (section.gadgetInstanceId === id) return true;
           } else if (kind === 'display' ? active && active.kind === gadget.displayKind && active.placement === gadget.placement
             : kind === 'project-gadget' ? firstProject === id
             : kind === 'content-gadget' ? false
+            : kind === 'event-gadget' ? id === 'event-showcase-default'
             : id === 'post-grid-default') return true;
         }
       } else {

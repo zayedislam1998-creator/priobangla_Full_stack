@@ -1,5 +1,5 @@
 import { LibraryProvider } from '../hooks/useMediaLibrary';
-import React, { Suspense, useEffect, useState } from 'react';
+import React, { Suspense, useEffect, useRef, useState } from 'react';
 import {
   Bell, CalendarDays, ChevronDown, FileText, FolderKanban, FolderOpen, Globe, Home, Image as ImageIcon, Inbox,
   LayoutDashboard, LayoutTemplate, LogOut, Menu, Newspaper, Package, Settings, ShieldCheck, Users, X,
@@ -70,10 +70,13 @@ const ManagerDashboard: React.FC<Props> = ({ user, onLogout }) => {
   useEffect(() => syncClient.subscribeStatus(setSyncStatus), []);
 
   const { onNavigate } = useNavigation();
+  const noticeTimerRef = useRef<number | undefined>(undefined);
   const notify = (message: string, type: Notice['type'] = 'success') => {
+    window.clearTimeout(noticeTimerRef.current);
     setNotice({ message, type });
-    window.setTimeout(() => setNotice(null), 3500);
+    noticeTimerRef.current = window.setTimeout(() => setNotice(null), 3500);
   };
+  useEffect(() => () => window.clearTimeout(noticeTimerRef.current), []);
 
   useEffect(() => {
     const showCmsError = (event: Event) => notify((event as CustomEvent<string>).detail, 'error');

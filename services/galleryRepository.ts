@@ -4,7 +4,91 @@ import { libraryQuery, libraryRequest } from './libraryApi';
 
 import { cmsApi, subscribeCms } from './cmsApi';
 import { mediaRepository } from './mediaRepository';
+import { displayMediaUrls } from './mediaVariants';
 const DISPLAY_CHANGED = 'prio-displays-changed';
+
+async function buildResolvedSources(display: GalleryDisplayRecord): Promise<ResolvedDisplaySource[]> {
+  const result: ResolvedDisplaySource[] = [];
+  const labelMap = (display.behavior?.sourceLabels as Record<string, string> | undefined) || {};
+  const directSourceLabel = typeof display.behavior?.directSourceLabel === 'string' && display.behavior.directSourceLabel.trim()
+    ? display.behavior.directSourceLabel.trim()
+    : display.kind === 'video_gallery' ? 'Featured Videos' : 'Featured gallery';
+
+  if (display.sourceAlbumIds?.length) {
+    const albumResults = await Promise.all(
+      display.sourceAlbumIds.map(async (albumId, idx) => {
+        const page = await galleryRepository.listItems(albumId, 40);
+        const items: ResolvedDisplayItem[] = page.items.map(item => {
+          const urls = item.file ? displayMediaUrls(item.file) : null;
+          return {
+            id: item.id,
+            fileId: item.fileId,
+            url: urls?.cardUrl || item.externalUrl || '',
+            thumbnailUrl: urls?.thumbnailUrl,
+            cardUrl: urls?.cardUrl,
+            displayUrl: urls?.displayUrl,
+            width: urls?.width,
+            height: urls?.height,
+            caption: item.caption || '',
+            altOverride: item.altOverride || item.file?.alt || '',
+            position: item.position,
+          };
+        });
+        return {
+          albumId,
+          label: labelMap[albumId] || `Collection ${idx + 1}`,
+          items,
+        };
+      }),
+    );
+    result.push(...albumResults);
+  }
+
+  if (display.sourceFileIds?.length) {
+    const files = await mediaRepository.getFilesByIds(display.sourceFileIds);
+    const filesById = new Map(files.map(file => [file.id, file]));
+    const items: ResolvedDisplayItem[] = display.sourceFileIds.flatMap((fileId, index): ResolvedDisplayItem[] => {
+      const file = filesById.get(fileId);
+      if (!file) return [];
+      const urls = displayMediaUrls(file);
+      return [{
+        id: `direct-${file.id}`,
+        fileId: file.id,
+        url: urls.cardUrl,
+        thumbnailUrl: urls.thumbnailUrl,
+        cardUrl: urls.cardUrl,
+        displayUrl: urls.displayUrl,
+        width: urls.width,
+        height: urls.height,
+        caption: '',
+        altOverride: file.alt || '',
+        position: index,
+      }];
+    });
+    if (items.length) {
+      result.push({ albumId: 'direct', label: directSourceLabel, items });
+    }
+  }
+
+  const externalUrls = Array.isArray(display.behavior?.externalUrls)
+    ? display.behavior.externalUrls.map(String).filter(url => /^https?:\/\//i.test(url))
+    : [];
+  if (externalUrls.length) {
+    const items: ResolvedDisplayItem[] = externalUrls.map((url, index) => ({
+      id: `external-${index}`,
+      fileId: null,
+      url,
+      caption: '',
+      altOverride: '',
+      position: index,
+    }));
+    const direct = result.find(source => source.albumId === 'direct');
+    if (direct) direct.items.push(...items);
+    else result.push({ albumId: 'direct', label: directSourceLabel, items });
+  }
+
+  return result;
+}
 
 export interface RepositoryPage<T> {
   items: T[];
@@ -66,7 +150,18 @@ export const galleryRepository = {
   },
 
   async saveDisplay(display: GalleryDisplayRecord) {
-    await cmsApi.put('display', display.id, { ...display, updatedAt: new Date().toISOString() }, display.status === 'active' ? 'publish' : 'unpublish');
+    let behavior = display.behavior;
+    try {
+      const resolvedSources = await buildResolvedSources(display);
+      behavior = {
+        ...display.behavior,
+        resolvedSources,
+        manifestVersion: 2,
+      };
+    } catch {
+      // Fall back to saving without pre-resolved manifest if a source lookup fails
+    }
+    await cmsApi.put('display', display.id, { ...display, behavior, updatedAt: new Date().toISOString() }, display.status === 'active' ? 'publish' : 'unpublish');
     window.dispatchEvent(new Event(DISPLAY_CHANGED));
   },
 

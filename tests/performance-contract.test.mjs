@@ -23,9 +23,6 @@ const pageSectionFiles = [
   'components/manager/PageSectionManager.tsx',
   'components/manager/pageSections/pageSectionConstants.tsx',
   'components/manager/pageSections/homeStructure.ts',
-  'components/manager/pageSections/AlbumPicker.tsx',
-  'components/manager/pageSections/SectionForm.tsx',
-  'components/manager/pageSections/SectionCard.tsx',
   'components/manager/pageSections/PageGadgetCard.tsx',
   'components/manager/pageSections/AfterSectionControl.tsx',
 ];
@@ -355,12 +352,13 @@ test('homepage sections use explicit zero-default responsive layout controls', a
     'HomeFacebook',
     'HomeVideoGallery',
     'HomePostGrid',
+    'HomeEventShowcase',
   ]) {
     assert.match(catalog, new RegExp(`componentName: '${componentName}'`));
     assert.match(home, new RegExp(`case '${componentName}'`));
   }
   const gadgetPrefixes = [...catalog.matchAll(/codePrefix: '([^']+)'/g)].map(match => match[1]);
-  assert.deepEqual(gadgetPrefixes, ['W-SLIDER', 'S-SLIDER', 'B-GALLERY', 'T-GALLERY', 'G-GALLERY', 'V-PLAYLIST', 'S-MAGIC', 'P-GRID', 'P-ACTION', 'T-CONTENT', 'P-BANNER', 'TEAM-TABS', 'SPONSOR', 'FACEBOOK', 'E-GALLERY']);
+  assert.deepEqual(gadgetPrefixes, ['W-SLIDER', 'S-SLIDER', 'B-GALLERY', 'T-GALLERY', 'G-GALLERY', 'V-PLAYLIST', 'S-MAGIC', 'P-GRID', 'P-ACTION', 'E-SHOWCASE', 'T-CONTENT', 'P-BANNER', 'TEAM-TABS', 'SPONSOR', 'FACEBOOK', 'E-GALLERY']);
   assert.match(catalog, /HomeGadgetCategory = 'Main Gadgets' \| 'Smart Sections'/);
   assert.match(manager, /Built-in gadget/);
   for (const sourceKey of [

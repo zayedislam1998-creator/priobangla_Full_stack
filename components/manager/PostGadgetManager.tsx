@@ -13,6 +13,7 @@ import { CompactThemeDropdown } from './ui/CompactThemeDropdown';
 import { POST_DESIGN_PRESETS } from './galleryBuilder/ThemePresetPicker';
 import { MobileLayoutControls } from './ui/MobileLayoutControls';
 import { postGadgetEngine } from '../../services/postGadgetEngine';
+import { useCmsGadgetCrud } from '../../hooks/useCmsGadgetCrud';
 import { postEngine } from '../../services/postEngine';
 import { PostGridGadget } from '../post/PostGridGadget';
 
@@ -32,21 +33,18 @@ const input = 'h-9 w-full min-w-0 rounded-lg border border-slate-200/90 bg-white
 const label = 'mb-1 block text-[11.5px] font-semibold text-slate-700';
 
 export const PostGadgetManager: React.FC<Props> = ({ notify }) => {
-  const [configs, setConfigs] = useState<PostGadgetConfig[]>([]);
-  const [selectedId, setSelectedId] = useState('');
-  const [draft, setDraft] = useState<PostGadgetConfig | null>(null);
+  const { items: configs, draft, setDraft, refresh } = useCmsGadgetCrud<PostGadgetConfig>({
+    list: () => postGadgetEngine.list(),
+    changeEvent: 'prio-post-gadgets-changed',
+    loadErrorMessage: 'Could not load post gadgets.',
+    notify,
+    autoSelectFirst: true,
+  });
+  const selectedId = draft?.id ?? '';
   const [categoryOptions, setCategoryOptions] = useState<string[]>([]);
   const [tagOptions, setTagOptions] = useState<string[]>([]);
 
-  const refresh = async (preferredId?: string) => {
-    const all = await postGadgetEngine.list();
-    setConfigs(all);
-    const id = preferredId || selectedId || all[0]?.id || '';
-    setSelectedId(id);
-    setDraft(all.find(item => item.id === id) || all[0] || null);
-  };
   useEffect(() => {
-    refresh();
     Promise.all([postEngine.listTaxonomies('categories'), postEngine.listTaxonomies('tags')]).then(([categories, tags]) => {
       setCategoryOptions(categories.map(item => item.name));
       setTagOptions(tags.map(item => item.name));
@@ -54,7 +52,6 @@ export const PostGadgetManager: React.FC<Props> = ({ notify }) => {
   }, []);
 
   const choose = (id: string) => {
-    setSelectedId(id);
     setDraft(structuredClone(configs.find(item => item.id === id) || null));
   };
   const patchSource = (regionId: PostGadgetRegionId, patch: Partial<PostGadgetSource>) => {
@@ -93,7 +90,16 @@ export const PostGadgetManager: React.FC<Props> = ({ notify }) => {
     }
   };
 
-  if (!draft) return null;
+  if (!draft) {
+    return (
+      <div className="rounded-xl border border-slate-200 bg-white p-6 text-center text-xs text-slate-500">
+        No Post Grid gadget loaded yet.
+        <button type="button" onClick={() => void create()} className="ml-2 font-bold text-orange-600 hover:underline">
+          Create one
+        </button>
+      </div>
+    );
+  }
   return <div className="space-y-3">
     <header className="flex flex-wrap items-center justify-between gap-2.5 border-b border-slate-100 pb-2">
       <div><div className="flex flex-wrap items-center gap-2"><h2 className="text-lg font-bold text-slate-900">Post Grid Gadgets</h2><span className="rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-semibold text-emerald-700">Live Sync · PostgreSQL</span></div><p className="mt-0.5 text-xs text-slate-500">Four editorial designs, six post sources, mobile controls &amp; optional linked banner.</p></div>

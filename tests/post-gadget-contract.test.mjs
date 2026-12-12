@@ -23,9 +23,6 @@ const pageSectionFiles = [
   'components/manager/PageSectionManager.tsx',
   'components/manager/pageSections/pageSectionConstants.tsx',
   'components/manager/pageSections/homeStructure.ts',
-  'components/manager/pageSections/AlbumPicker.tsx',
-  'components/manager/pageSections/SectionForm.tsx',
-  'components/manager/pageSections/SectionCard.tsx',
   'components/manager/pageSections/PageGadgetCard.tsx',
   'components/manager/pageSections/AfterSectionControl.tsx',
 ];

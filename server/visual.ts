@@ -88,11 +88,12 @@ export async function visualRequest(req: Request, url: URL, name: string) {
             throw new MediaError(409, 'A selected gadget is no longer published. Choose another source.');
         }
       }
-      for (const id of ids.sort()) {
+      const uniqueIds = [...new Set(ids)].sort();
+      if (uniqueIds.length) {
         const matches = await tx.$queryRaw<
           { id: string }[]
-        >`SELECT id FROM "MediaAsset" WHERE id=${id}::uuid AND state='READY' AND kind='IMAGE' AND "trashedAt" IS NULL FOR UPDATE`;
-        if (!matches.length) throw new MediaError(409, 'An image is unavailable. Select it again.');
+        >`SELECT id FROM "MediaAsset" WHERE id = ANY(${uniqueIds}::uuid[]) AND state='READY' AND kind='IMAGE' AND "trashedAt" IS NULL ORDER BY id FOR UPDATE`;
+        if (matches.length !== uniqueIds.length) throw new MediaError(409, 'An image is unavailable. Select it again.');
       }
       await tx.cmsAsset.deleteMany({ where: { entryKey: key } });
       const assets = ids.map((assetId) => ({ assetId }));

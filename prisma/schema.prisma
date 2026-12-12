@@ -81,6 +81,65 @@ enum DonationStatus {
   FAILED
 }
 
+enum EventBookingMode {
+  DISABLED
+  GENERAL_TICKETS
+  SEAT_STALL_MAP
+  HYBRID
+}
+
+enum EventTicketCategory {
+  ENTRY_TICKET
+  VIP_PASS
+  STALL_BOOTH
+  SEAT_ZONE
+  SPONSOR_PASS
+}
+
+enum EventVenueMapType {
+  STALL_GRID
+  SEATING_CHART
+  CUSTOM_CANVAS
+}
+
+enum EventVenueUnitType {
+  SEAT
+  STALL
+  TABLE
+  BOOTH
+}
+
+enum EventVenueUnitStatus {
+  AVAILABLE
+  HELD
+  BOOKED
+  BLOCKED
+}
+
+enum EventBookingStatus {
+  PENDING_ADMIN
+  CONFIRMED
+  REJECTED
+  EXPIRED
+  CANCELLED
+}
+
+enum EventPaymentStatus {
+  NOT_REQUIRED
+  UNPAID
+  PENDING_PAYMENT
+  PAID
+  REFUND_PENDING
+  REFUNDED
+}
+
+enum EventPassStatus {
+  PENDING_APPROVAL
+  ISSUED
+  REVOKED
+  CHECKED_IN
+}
+
 model MembershipPlan {
   id           String              @id @default(uuid()) @db.Uuid
   name         String              @unique @db.VarChar(160)
@@ -497,21 +556,185 @@ model PostRevision {
 }
 
 model Event {
-  id          String            @id @default(uuid()) @db.Uuid
-  slug        String            @unique @db.VarChar(160)
-  title       String            @db.VarChar(255)
-  description String?
-  location    String?
-  startsAt    DateTime          @db.Timestamptz(3)
-  endsAt      DateTime?         @db.Timestamptz(3)
-  timeZone    String            @db.VarChar(80)
-  status      PublicationStatus @default(DRAFT)
-  coverId     String?           @db.Uuid
-  cover       MediaAsset?       @relation(fields: [coverId], references: [id], onDelete: SetNull)
-  albums      Album[]
+  id                 String             @id @default(uuid()) @db.Uuid
+  slug               String             @unique @db.VarChar(160)
+  title              String             @db.VarChar(255)
+  description        String?
+  location           String?
+  hostedBy           String?            @db.VarChar(180)
+  organizerEmail     String?            @db.VarChar(180)
+  organizerPhone     String?            @db.VarChar(40)
+  venueName          String?            @db.VarChar(200)
+  venueAddress       String?            @db.VarChar(300)
+  startsAt           DateTime           @db.Timestamptz(3)
+  endsAt             DateTime?          @db.Timestamptz(3)
+  timeZone           String             @db.VarChar(80)
+  status             PublicationStatus  @default(DRAFT)
+  bookingMode        EventBookingMode   @default(DISABLED)
+  totalCapacity      Int?
+  reservedTotal      Int                @default(0)
+  requireApproval    Boolean            @default(true)
+  pendingHoldHours   Int                @default(48)
+  salesStartAt       DateTime?          @db.Timestamptz(3)
+  salesEndAt         DateTime?          @db.Timestamptz(3)
+  isPaid             Boolean            @default(false)
+  currency           String             @default("USD") @db.VarChar(8)
+  showRemainingCount Boolean            @default(true)
+  qrPublicUrl        String?            @db.VarChar(300)
+  coverId            String?            @db.Uuid
+  cover              MediaAsset?        @relation(fields: [coverId], references: [id], onDelete: SetNull)
+  albums             Album[]
+  ticketTiers        EventTicketTier[]
+  venueMaps          EventVenueMap[]
+  bookings           EventBooking[]
 
   @@index([status, startsAt, id])
   @@index([coverId])
+}
+
+model EventTicketTier {
+  id            String              @id @default(uuid()) @db.Uuid
+  eventId       String              @db.Uuid
+  event         Event               @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  name          String              @db.VarChar(120)
+  description   String?
+  category      EventTicketCategory @default(ENTRY_TICKET)
+  priceCents    Int                 @default(0)
+  quantityTotal Int
+  quantitySold  Int                 @default(0)
+  minPerOrder   Int                 @default(1)
+  maxPerOrder   Int                 @default(10)
+  salesStartAt  DateTime?           @db.Timestamptz(3)
+  salesEndAt    DateTime?           @db.Timestamptz(3)
+  isActive      Boolean             @default(true)
+  sortOrder     Int                 @default(0)
+  colorHex      String?             @db.VarChar(16)
+  createdAt     DateTime            @default(now()) @db.Timestamptz(3)
+  updatedAt     DateTime            @updatedAt @db.Timestamptz(3)
+  venueUnits    EventVenueUnit[]
+  bookingItems  EventBookingItem[]
+  ticketPasses  EventTicketPass[]
+
+  @@index([eventId, isActive, sortOrder])
+}
+
+model EventVenueMap {
+  id         String            @id @default(uuid()) @db.Uuid
+  eventId    String            @db.Uuid
+  event      Event             @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  name       String            @db.VarChar(160)
+  mapType    EventVenueMapType @default(STALL_GRID)
+  columns    Int               @default(10)
+  rows       Int               @default(6)
+  version    Int               @default(1)
+  layoutJson Json              @default("{}")
+  createdAt  DateTime          @default(now()) @db.Timestamptz(3)
+  updatedAt  DateTime          @updatedAt @db.Timestamptz(3)
+  units      EventVenueUnit[]
+
+  @@index([eventId])
+}
+
+model EventVenueUnit {
+  id            String               @id @default(uuid()) @db.Uuid
+  venueMapId    String               @db.Uuid
+  venueMap      EventVenueMap        @relation(fields: [venueMapId], references: [id], onDelete: Cascade)
+  tierId        String?              @db.Uuid
+  tier          EventTicketTier?     @relation(fields: [tierId], references: [id], onDelete: SetNull)
+  code          String               @db.VarChar(32)
+  label         String               @db.VarChar(80)
+  unitType      EventVenueUnitType   @default(STALL)
+  posX          Int                  @default(0)
+  posY          Int                  @default(0)
+  width         Int                  @default(1)
+  height        Int                  @default(1)
+  status        EventVenueUnitStatus @default(AVAILABLE)
+  heldUntil     DateTime?            @db.Timestamptz(3)
+  heldSessionId String?              @db.VarChar(80)
+  bookingItems  EventBookingItem[]
+  ticketPasses  EventTicketPass[]
+
+  @@unique([venueMapId, code])
+  @@index([venueMapId, status])
+  @@index([tierId])
+}
+
+model EventBooking {
+  id               String             @id @default(uuid()) @db.Uuid
+  bookingCode      String             @unique @db.VarChar(24)
+  lookupTokenHash  String             @db.VarChar(64)
+  idempotencyKey   String?            @unique @db.VarChar(80)
+  eventId          String             @db.Uuid
+  event            Event              @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  accountId        String?            @db.Uuid
+  fullName         String             @db.VarChar(160)
+  email            String             @db.VarChar(180)
+  phone            String             @db.VarChar(40)
+  addressLine      String?            @db.VarChar(255)
+  zipCode          String             @db.VarChar(20)
+  city             String             @db.VarChar(120)
+  stateCode        String             @db.VarChar(16)
+  stateName        String             @db.VarChar(80)
+  country          String             @default("US") @db.VarChar(4)
+  notes            String?
+  totalQuantity    Int
+  totalCents       Int                @default(0)
+  currency         String             @default("USD") @db.VarChar(8)
+  bookingStatus    EventBookingStatus @default(PENDING_ADMIN)
+  pendingExpiresAt DateTime?          @db.Timestamptz(3)
+  paymentStatus    EventPaymentStatus @default(NOT_REQUIRED)
+  paymentProvider  String?            @db.VarChar(40)
+  paymentRef       String?            @db.VarChar(160)
+  createdAt        DateTime           @default(now()) @db.Timestamptz(3)
+  updatedAt        DateTime           @updatedAt @db.Timestamptz(3)
+  items            EventBookingItem[]
+  passes           EventTicketPass[]
+
+  @@index([eventId, bookingStatus, createdAt])
+  @@index([email])
+}
+
+model EventBookingItem {
+  id                String            @id @default(uuid()) @db.Uuid
+  bookingId         String            @db.Uuid
+  booking           EventBooking      @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+  tierId            String            @db.Uuid
+  tier              EventTicketTier   @relation(fields: [tierId], references: [id], onDelete: Restrict)
+  venueUnitId       String?           @db.Uuid
+  venueUnit         EventVenueUnit?   @relation(fields: [venueUnitId], references: [id], onDelete: SetNull)
+  isActive          Boolean           @default(true)
+  tierNameSnapshot  String            @db.VarChar(120)
+  unitCodeSnapshot  String?           @db.VarChar(32)
+  unitLabelSnapshot String?           @db.VarChar(80)
+  quantity          Int
+  unitPriceCents    Int               @default(0)
+  subtotalCents     Int               @default(0)
+  passes            EventTicketPass[]
+
+  @@index([bookingId])
+  @@index([tierId, isActive])
+  @@index([venueUnitId, isActive])
+}
+
+model EventTicketPass {
+  id                   String           @id @default(uuid()) @db.Uuid
+  bookingId            String           @db.Uuid
+  booking              EventBooking     @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+  bookingItemId        String           @db.Uuid
+  bookingItem        EventBookingItem @relation(fields: [bookingItemId], references: [id], onDelete: Cascade)
+  tierId               String           @db.Uuid
+  tier                 EventTicketTier  @relation(fields: [tierId], references: [id], onDelete: Restrict)
+  venueUnitId          String?          @db.Uuid
+  venueUnit            EventVenueUnit?  @relation(fields: [venueUnitId], references: [id], onDelete: SetNull)
+  passCode             String           @unique @db.VarChar(32)
+  qrToken              String?          @unique @db.VarChar(64)
+  passStatus           EventPassStatus  @default(PENDING_APPROVAL)
+  checkedInAt          DateTime?        @db.Timestamptz(3)
+  checkedInByAccountId String?          @db.Uuid
+  createdAt            DateTime         @default(now()) @db.Timestamptz(3)
+
+  @@index([bookingId])
+  @@index([passStatus])
 }
 
 model Team {

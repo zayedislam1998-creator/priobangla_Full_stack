@@ -21,6 +21,7 @@ import { albumRecord, editAlbum, editAlbumItems, itemRecord } from './album-data
 import { hydrateLegacyAssetIfPresent, iterateAssetChunks } from './media-blobs.ts';
 import {
   applyOptimizeAsset,
+  buildMediaEtag,
   cancelChunkUpload,
   completeChunkUpload,
   editImageAdvanced,
@@ -313,12 +314,56 @@ async function files(req: Request, url: URL, segments: string[], adminId?: strin
 
   const assetId = id(rawId);
   if ((method === 'GET' || method === 'HEAD') && command === 'content') {
+    const name = url.searchParams.get('variant');
+    const ifNoneMatch = req.headers.get('if-none-match');
+    const rangeHeader = req.headers.get('range');
+    if (ifNoneMatch && !rangeHeader) {
+      const quick = await db.mediaAsset.findUnique({
+        where: { id: assetId },
+        select: {
+          id: true,
+          state: true,
+          isPublic: true,
+          checksum: true,
+          contentRevision: true,
+          updatedAt: true,
+          ...(name ? { variants: { where: { name }, select: { name: true } } } : {}),
+        },
+      });
+      if (quick && quick.state === 'READY' && (adminId || quick.isPublic)) {
+        const variant = name && 'variants' in quick ? quick.variants[0] : undefined;
+        const etag = buildMediaEtag(
+          {
+            id: quick.id,
+            checksum: variant ? null : quick.checksum,
+            contentRevision: quick.contentRevision,
+            updatedAt: quick.updatedAt,
+          },
+          variant?.name ?? '',
+        );
+        if (ifNoneMatch === etag) {
+          const hasVersionParam = url.searchParams.has('v');
+          const cachePublic = !adminId || quick.isPublic;
+          const cacheControl = !cachePublic
+            ? 'private, no-cache'
+            : hasVersionParam
+              ? 'public, max-age=31536000, immutable'
+              : 'public, max-age=60, must-revalidate';
+          return new Response(null, {
+            status: 304,
+            headers: {
+              ETag: etag,
+              'Cache-Control': cacheControl,
+            },
+          });
+        }
+      }
+    }
     const asset = await db.mediaAsset.findFirst({
       where: { id: assetId, ...(adminId ? { state: 'READY' } : visibleAsset()) },
       include: { variants: true },
     });
     if (!asset) throw new MediaError(404, 'File was not found.');
-    const name = url.searchParams.get('variant');
     const variant = name ? asset.variants.find(item => item.name === name) : undefined;
     const rendition = variant ?? asset;
     const filename = variant ? asset.filename.replace(/\.[^.]+$/, '') + '.webp' : asset.filename;

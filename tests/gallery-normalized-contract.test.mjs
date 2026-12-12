@@ -23,9 +23,6 @@ const pageSectionFiles = [
   'components/manager/PageSectionManager.tsx',
   'components/manager/pageSections/pageSectionConstants.tsx',
   'components/manager/pageSections/homeStructure.ts',
-  'components/manager/pageSections/AlbumPicker.tsx',
-  'components/manager/pageSections/SectionForm.tsx',
-  'components/manager/pageSections/SectionCard.tsx',
   'components/manager/pageSections/PageGadgetCard.tsx',
   'components/manager/pageSections/AfterSectionControl.tsx',
 ];
@@ -237,7 +234,7 @@ test('display editor offers publish and draft actions', async () => {
 test('all five display systems expose modern configurable render contracts', async () => {
   const manager = await readGalleryManager();
   const renderer = await read('components/gallery/DisplayRenderer.tsx');
-  for (const marker of ['Banner format', 'Autoplay speed', 'Tab style', 'Grid columns', 'Image shape', 'Maximum items', 'sourceLabels']) assert.match(manager, new RegExp(marker));
+  for (const marker of ['Size / Ratio', 'BANNER_SIZE_OPTIONS', 'CARD_ASPECT_OPTIONS', 'VIDEO_ASPECT_OPTIONS', 'MobileLayoutControls', 'sourceLabels']) assert.match(manager, new RegExp(marker));
   for (const marker of ['Featured gallery', 'Previous slide', 'Modern pills', 'Minimal underline', 'hover:scale-110']) assert.match(`${manager}\n${renderer}`, new RegExp(marker));
 });
 
@@ -248,9 +245,10 @@ test('visual builders persist and restore shared smart loading and autoplay cont
   const sections = await readPageSectionManager();
   for (const marker of ["DisplayLoadStrategy = 'eager' | 'viewport' | 'interaction'", 'loadStrategy?: DisplayLoadStrategy', 'autoplay?: boolean']) assert.match(domain, new RegExp(marker.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')));
   for (const marker of ['displayLoadStrategy', 'displayAutoplay', 'loadStrategy: displayLoadStrategy', 'autoplay: displayAutoplay', 'Smart loading & autoplay']) assert.match(manager, new RegExp(marker));
-  for (const marker of ['setLoadStrategy', 'setAutoplay', 'behavior: { style, pcCols, mobCols, maxItems, autoSlide, autoplay, loadStrategy', 'Smart Loading']) assert.match(social, new RegExp(marker));
-  for (const marker of ['loadStrategy: \'viewport\'', "autoplay: true", 'Allow automatic movement']) assert.match(sections, new RegExp(marker));
-  for (const source of [manager, social, sections]) {
+  for (const marker of ['loadStrategy: draft.loadStrategy', 'autoplay: draft.autoplay', 'Smart Loading']) assert.match(social, new RegExp(marker));
+  for (const marker of ['loadStrategy: \'viewport\'', "autoplay: true"]) assert.match(sections, new RegExp(marker));
+  assert.match(manager, /Allow automatic movement/);
+  for (const source of [manager, social]) {
     assert.match(source, /Auto Off/);
     assert.match(source, /Auto On/);
   }

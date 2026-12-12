@@ -1,9 +1,6 @@
 import type { Dispatch, SetStateAction } from 'react';
 import { LayoutGrid, MonitorPlay, Save, X } from 'lucide-react';
 import type { DisplayKind, DisplayLoadStrategy, DisplayPlacement } from '../../../domain/media';
-import type { MobileLayoutConfig } from '../../../domain/mobileLayout';
-import { MobileLayoutControls } from '../ui/MobileLayoutControls';
-import { BANNER_SIZE_OPTIONS, CARD_ASPECT_OPTIONS, VIDEO_ASPECT_OPTIONS } from '../../gallery/aspectRatios';
 import { placementLabels } from './displayBuilderConstants';
 
 interface DisplayFormHeaderProps {
@@ -24,77 +21,31 @@ interface DisplayFormHeaderProps {
   busy: boolean;
   setShowDisplayForm: Dispatch<SetStateAction<boolean>>;
   setEditingDisplayId: Dispatch<SetStateAction<string | null>>;
-  setSliderStyle: Dispatch<SetStateAction<string>>;
-  sliderStyle: string;
-  setSliderColumns: Dispatch<SetStateAction<number>>;
-  sliderColumns: number;
-  sliderAspect: string;
-  setSliderAspect: Dispatch<SetStateAction<string>>;
-  sliderFit: 'cover' | 'contain';
-  setSliderFit: Dispatch<SetStateAction<'cover' | 'contain'>>;
-  setBannerHeight: Dispatch<SetStateAction<string>>;
-  bannerHeight: string;
-  bannerFit: 'smart' | 'contain';
-  setBannerFit: Dispatch<SetStateAction<'smart' | 'contain'>>;
-  setBannerStyle: Dispatch<SetStateAction<string>>;
-  bannerStyle: string;
-  setBannerTheme: Dispatch<SetStateAction<string>>;
-  bannerTheme: string;
-  setBannerSpeed: Dispatch<SetStateAction<number>>;
-  bannerSpeed: number;
-  setTabsStyle: Dispatch<SetStateAction<string>>;
-  tabsStyle: string;
-  setTabsPhotoLayout: Dispatch<SetStateAction<string>>;
-  tabsPhotoLayout: string;
-  setTabsCardFrame: Dispatch<SetStateAction<string>>;
-  tabsCardFrame: string;
-  setTabsColumns: Dispatch<SetStateAction<number>>;
-  tabsColumns: number;
-  tabsAspect: string;
-  setTabsAspect: Dispatch<SetStateAction<string>>;
-  tabsFit: 'cover' | 'contain';
-  setTabsFit: Dispatch<SetStateAction<'cover' | 'contain'>>;
-  setTabsAutoplay: Dispatch<SetStateAction<boolean>>;
-  tabsAutoplay: boolean;
-  setTabsAutoInterval: Dispatch<SetStateAction<number>>;
-  tabsAutoInterval: number;
-  setGridLayout: Dispatch<SetStateAction<string>>;
-  gridLayout: string;
-  setGridCardFrame: Dispatch<SetStateAction<string>>;
-  gridCardFrame: string;
-  setGridColumns: Dispatch<SetStateAction<number>>;
-  gridColumns: number;
-  setGridAspect: Dispatch<SetStateAction<string>>;
-  gridAspect: string;
-  gridFit: 'cover' | 'contain';
-  setGridFit: Dispatch<SetStateAction<'cover' | 'contain'>>;
-  setVideoStyle: Dispatch<SetStateAction<string>>;
-  videoStyle: string;
-  videoAspect: string;
-  setVideoAspect: Dispatch<SetStateAction<string>>;
-  setDisplayLimit: Dispatch<SetStateAction<number>>;
-  displayLimit: number;
-  mobileLayout: MobileLayoutConfig;
-  setMobileLayout: Dispatch<SetStateAction<MobileLayoutConfig>>;
   wideShowAdvanced?: boolean;
   setWideShowAdvanced?: Dispatch<SetStateAction<boolean>>;
 }
 
-export function DisplayFormHeader(p: DisplayFormHeaderProps) {
-  const {
-    displayTab, editingDisplayId, displayName, setDisplayName, displayPlacement,
-    setDisplayPlacement, displayPublished, setDisplayPublished, displayLoadStrategy,
-    setDisplayLoadStrategy, displayAutoplay, setDisplayAutoplay, displaySaveDisabled,
-    saveDisplay, busy, setShowDisplayForm, setEditingDisplayId, sliderStyle,
-    setSliderStyle, sliderColumns, setSliderColumns, sliderAspect, setSliderAspect, sliderFit, setSliderFit,
-    bannerHeight, setBannerHeight, bannerFit, setBannerFit,
-    bannerStyle, setBannerStyle, bannerTheme, setBannerTheme, bannerSpeed, setBannerSpeed, tabsStyle, setTabsStyle,
-    tabsPhotoLayout, setTabsPhotoLayout, tabsCardFrame, setTabsCardFrame,
-    tabsColumns, setTabsColumns, tabsAspect, setTabsAspect, tabsFit, setTabsFit, tabsAutoplay, setTabsAutoplay, tabsAutoInterval,
-    setTabsAutoInterval, gridLayout, setGridLayout, gridCardFrame, setGridCardFrame, gridColumns, setGridColumns,
-    gridAspect, setGridAspect, gridFit, setGridFit, videoStyle, setVideoStyle, videoAspect, setVideoAspect, displayLimit, setDisplayLimit,
-    mobileLayout, setMobileLayout, wideShowAdvanced, setWideShowAdvanced,
-  } = p;
+export function DisplayFormHeader({
+  displayTab,
+  editingDisplayId,
+  displayName,
+  setDisplayName,
+  displayPlacement,
+  setDisplayPlacement,
+  displayPublished,
+  setDisplayPublished,
+  displayLoadStrategy,
+  setDisplayLoadStrategy,
+  displayAutoplay,
+  setDisplayAutoplay,
+  displaySaveDisabled,
+  saveDisplay,
+  busy,
+  setShowDisplayForm,
+  setEditingDisplayId,
+  wideShowAdvanced,
+  setWideShowAdvanced,
+}: DisplayFormHeaderProps) {
   return (
     <>
                   {displayTab === 'wide_slider' ? (
@@ -195,23 +146,6 @@ export function DisplayFormHeader(p: DisplayFormHeaderProps) {
                               </div>
                               <p className="text-[10.5px] leading-relaxed text-slate-500">Allow automatic movement while visible. Pauses on hover, focus, background tabs and reduced-motion mode.</p>
                             </div>
-                            {displayTab === 'slider' && <><label className="block text-[11.5px] font-semibold text-slate-700">Design style<select value={sliderStyle} onChange={e => setSliderStyle(e.target.value)} className="mt-1 h-9 w-full rounded-lg border border-slate-200 bg-white px-2 text-xs font-semibold"><option value="classic">Classic clean</option><option value="glassmorphism">Frosted glass mat</option><option value="modern-card">Gallery mat cards</option><option value="cinematic">Cinematic spotlight</option><option value="3d-coverflow">3D Perspective Coverflow</option><option value="layered-polaroid">3D Layered Polaroid Deck</option></select></label><div className="grid grid-cols-2 gap-2"><label className="block text-[11.5px] font-semibold text-slate-700">Columns<select value={sliderColumns} onChange={e => setSliderColumns(Number(e.target.value))} className="mt-1 h-9 w-full rounded-lg border border-slate-200 bg-white px-2 text-xs font-semibold"><option value="4">4 columns</option><option value="5">5 columns</option><option value="6">6 columns</option></select></label><label className="block text-[11.5px] font-semibold text-slate-700">Card ratio<select value={sliderAspect} onChange={e => setSliderAspect(e.target.value)} className="mt-1 h-9 w-full rounded-lg border border-slate-200 bg-white px-2 text-xs font-semibold">{CARD_ASPECT_OPTIONS.map(opt => <option key={opt.value} value={opt.value}>{opt.label}</option>)}</select></label></div><label className="block text-[11.5px] font-semibold text-slate-700">Image fit<select value={sliderFit} onChange={e => setSliderFit(e.target.value === 'contain' ? 'contain' : 'cover')} className="mt-1 h-9 w-full rounded-lg border border-slate-200 bg-white px-2 text-xs font-semibold"><option value="cover">Fill frame (Crop edges)</option><option value="contain">Fit full image (No crop)</option></select></label></>}
-                            {displayTab === 'banner' && <><label className="block text-[11.5px] font-semibold text-slate-700">Banner theme<select value={bannerTheme} onChange={e => setBannerTheme(e.target.value)} className="mt-1 h-9 w-full rounded-lg border border-slate-200 bg-white px-2 text-xs font-semibold"><option value="clean-banner">Clean Hero Banner</option><option value="3d-elevated-card">3D Elevated Frame</option><option value="layered-ribbon">Layered Ribbon Stage</option><option value="glass-stage">Frosted Glass Stage</option><option value="split-collage-banner">3D Split Collage Banner</option></select></label><label className="block text-[11.5px] font-semibold text-slate-700">Banner format &amp; Ratio<select value={bannerHeight} onChange={e => setBannerHeight(e.target.value)} className="mt-1 h-9 w-full rounded-lg border border-slate-200 bg-white px-2 text-xs font-semibold">{BANNER_SIZE_OPTIONS.map(opt => <option key={opt.value} value={opt.value}>{opt.label}</option>)}</select></label><label className="block text-[11.5px] font-semibold text-slate-700">Image fit<select value={bannerFit} onChange={e => setBannerFit(e.target.value === 'contain' ? 'contain' : 'smart')} className="mt-1 h-9 w-full rounded-lg border border-slate-200 bg-white px-2 text-xs font-semibold"><option value="smart">Smart Auto (Zero-cut)</option><option value="contain">Fit full poster (No crop)</option></select></label><label className="block text-[11.5px] font-semibold text-slate-700">Transition<select value={bannerStyle} onChange={e => setBannerStyle(e.target.value)} className="mt-1 h-9 w-full rounded-lg border border-slate-200 bg-white px-2 text-xs font-semibold"><option value="classic">Smooth slide</option><option value="fade">Elegant fade</option><option value="cards">3D Card stack</option><option value="parallax">Ken Burns zoom</option><option value="curtain">Curtain reveal</option></select></label><label className="block text-[11.5px] font-semibold text-slate-700">Autoplay speed (ms)<input type="number" min="2000" step="500" value={bannerSpeed} onChange={e => setBannerSpeed(Number(e.target.value))} className="mt-1 h-9 w-full rounded-lg border border-slate-200 bg-white px-2 text-xs font-semibold"/></label></>}
-                            {displayTab === 'tabs' && <><label className="block text-[11.5px] font-semibold text-slate-700">Tab style<select value={tabsStyle} onChange={e => setTabsStyle(e.target.value)} className="mt-1 h-9 w-full rounded-lg border border-slate-200 bg-white px-2 text-xs font-semibold"><option value="glass-pills">Modern pills</option><option value="modern-underline">Minimal underline</option><option value="segmented">Segmented</option><option value="neon-glow">Neon glow</option></select></label><label className="block text-[11.5px] font-semibold text-slate-700">Photo collage layout<select value={tabsPhotoLayout} onChange={e => setTabsPhotoLayout(e.target.value)} className="mt-1 h-9 w-full rounded-lg border border-slate-200 bg-white px-2 text-xs font-semibold"><option value="uniform">Classic grid</option><option value="magazine-collage">Editorial magazine collage</option><option value="mosaic-story">Story mosaic</option><option value="polaroid-scatter">Polaroid scrapbook</option><option value="overlapping-showcase">3D layered frame</option><option value="arch-editorial">Sculpted arch gallery</option></select></label><div className="grid grid-cols-2 gap-2"><label className="text-[11.5px] font-semibold text-slate-700">Photos/row<select value={tabsColumns} onChange={e => setTabsColumns(Number(e.target.value))} className="mt-1 h-9 w-full rounded-lg border border-slate-200 bg-white px-2 text-xs font-semibold"><option value="3">3</option><option value="4">4</option><option value="5">5</option><option value="6">6</option></select></label><label className="text-[11.5px] font-semibold text-slate-700">Card frame<select value={tabsCardFrame} onChange={e => setTabsCardFrame(e.target.value)} className="mt-1 h-9 w-full rounded-lg border border-slate-200 bg-white px-2 text-xs font-semibold"><option value="clean">Clean</option><option value="elevated-3d-shadow">3D shadow</option><option value="glass-border">Glass mat</option><option value="polaroid-frame">Polaroid</option></select></label></div><div className="grid grid-cols-2 gap-2"><label className="text-[11.5px] font-semibold text-slate-700">Image shape<select value={tabsAspect} onChange={e => setTabsAspect(e.target.value)} className="mt-1 h-9 w-full rounded-lg border border-slate-200 bg-white px-2 text-xs font-semibold">{CARD_ASPECT_OPTIONS.map(opt => <option key={opt.value} value={opt.value}>{opt.label}</option>)}</select></label><label className="text-[11.5px] font-semibold text-slate-700">Image fit<select value={tabsFit} onChange={e => setTabsFit(e.target.value === 'contain' ? 'contain' : 'cover')} className="mt-1 h-9 w-full rounded-lg border border-slate-200 bg-white px-2 text-xs font-semibold"><option value="cover">Fill</option><option value="contain">No crop</option></select></label></div></>}
-                            {displayTab === 'grid' && <><label className="block text-[11.5px] font-semibold text-slate-700">Layout / Collage<select value={gridLayout} onChange={e => setGridLayout(e.target.value)} className="mt-1 h-9 w-full rounded-lg border border-slate-200 bg-white px-2 text-xs font-semibold"><option value="bento">Bento</option><option value="masonry">Masonry</option><option value="columns">Uniform columns</option><option value="magazine-collage">Editorial magazine collage</option><option value="mosaic-story">Story mosaic</option><option value="polaroid-scatter">Polaroid scrapbook</option><option value="overlapping-showcase">3D layered frame</option><option value="arch-editorial">Sculpted arch gallery</option></select></label><div className="grid grid-cols-2 gap-2"><label className="text-[11.5px] font-semibold text-slate-700">Grid columns<select value={gridColumns} onChange={e => setGridColumns(Number(e.target.value))} className="mt-1 h-9 w-full rounded-lg border border-slate-200 bg-white px-2 text-xs font-semibold"><option value="3">3</option><option value="4">4</option><option value="5">5</option><option value="6">6</option></select></label><label className="text-[11.5px] font-semibold text-slate-700">Image shape<select value={gridAspect} onChange={e => setGridAspect(e.target.value)} className="mt-1 h-9 w-full rounded-lg border border-slate-200 bg-white px-2 text-xs font-semibold">{CARD_ASPECT_OPTIONS.map(opt => <option key={opt.value} value={opt.value}>{opt.label}</option>)}</select></label></div><div className="grid grid-cols-2 gap-2"><label className="block text-[11.5px] font-semibold text-slate-700">Card frame<select value={gridCardFrame} onChange={e => setGridCardFrame(e.target.value)} className="mt-1 h-9 w-full rounded-lg border border-slate-200 bg-white px-2 text-xs font-semibold"><option value="clean">Clean</option><option value="elevated-3d-shadow">3D shadow</option><option value="glass-border">Glass mat</option><option value="polaroid-frame">Polaroid</option></select></label><label className="block text-[11.5px] font-semibold text-slate-700">Image fit<select value={gridFit} onChange={e => setGridFit(e.target.value === 'contain' ? 'contain' : 'cover')} className="mt-1 h-9 w-full rounded-lg border border-slate-200 bg-white px-2 text-xs font-semibold"><option value="cover">Fill</option><option value="contain">No crop</option></select></label></div></>}
-                            {displayTab === 'video_gallery' && <><label className="block text-[11.5px] font-semibold text-slate-700">Playlist style<select value={videoStyle} onChange={e => setVideoStyle(e.target.value)} className="mt-1 h-9 w-full rounded-lg border border-slate-200 bg-white px-2 text-xs font-semibold"><option value="modern-playlist">Modern playlist</option><option value="cinematic-grid">Cinematic grid</option><option value="horizontal-reel">Horizontal reel</option><option value="bento-showcase">Bento showcase</option><option value="3d-cinema-stage">3D Cinema theater stage</option><option value="video-collage-mosaic">Featured video collage</option></select></label><label className="block text-[11.5px] font-semibold text-slate-700">Video ratio<select value={videoAspect} onChange={e => setVideoAspect(e.target.value)} className="mt-1 h-9 w-full rounded-lg border border-slate-200 bg-white px-2 text-xs font-semibold">{VIDEO_ASPECT_OPTIONS.map(opt => <option key={opt.value} value={opt.value}>{opt.label}</option>)}</select></label></>}
-                            {(displayTab === 'tabs' || displayTab === 'video_gallery') && <><label className="flex items-center gap-2 text-xs font-semibold text-slate-700"><input type="checkbox" checked={tabsAutoplay} onChange={e => setTabsAutoplay(e.target.checked)} className="h-3.5 w-3.5 accent-slate-900"/>Auto-cycle</label>{tabsAutoplay && <label className="flex items-center justify-between text-xs font-semibold text-slate-600">Interval <span className="flex items-center gap-1"><input type="number" min="3" max="30" value={tabsAutoInterval} onChange={e => setTabsAutoInterval(Number(e.target.value))} className="h-8 w-16 rounded-lg border border-slate-200 px-2 text-xs font-semibold"/> sec</span></label>}</>}
-                            {(displayTab === 'tabs' || displayTab === 'grid' || displayTab === 'video_gallery') && <label className="flex items-center justify-between text-xs font-semibold text-slate-600">Maximum items <input type="number" min="4" max="30" value={displayLimit} onChange={e => setDisplayLimit(Number(e.target.value))} className="h-8 w-16 rounded-lg border border-slate-200 px-2 text-xs font-semibold"/></label>}
-                            {(displayTab === 'slider' || displayTab === 'tabs' || displayTab === 'grid' || displayTab === 'video_gallery') && (
-                              <MobileLayoutControls
-                                compact
-                                value={mobileLayout}
-                                onChange={setMobileLayout}
-                                columnOptions={displayTab === 'tabs' || displayTab === 'grid' ? [2, 3, 4] : displayTab === 'slider' ? [1, 2, 3] : [1, 2]}
-                                rowOptions={[1, 2, 3, 4, 0]}
-                                label="Mobile Layout"
-                              />
-                            )}
                           </div>
                         </details>
                         <button disabled={displaySaveDisabled} onClick={saveDisplay} className="flex h-9 items-center gap-1.5 rounded-lg bg-orange-600 px-3.5 text-xs font-bold text-white shadow-xs hover:bg-orange-700 disabled:opacity-40">{busy ? <span className="h-3.5 w-3.5 animate-spin rounded-full border-2 border-white/30 border-t-white"/> : <Save size={14}/>}Save</button>

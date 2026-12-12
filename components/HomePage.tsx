@@ -21,6 +21,9 @@ import { projectGadgetService } from '../services/projectGadgetService';
 import type { ContentGadgetConfig } from '../domain/contentGadgets';
 import { contentGadgetService } from '../services/contentGadgetService';
 import { HomeContentGadget } from './content/ContentGadgetRenderer';
+import type { EventGadgetConfig } from '../domain/eventGadgets';
+import { eventGadgetService } from '../services/eventGadgetService';
+import { HomeEventShowcase } from './event/EventShowcaseGadget';
 
 
 export const HomePage: React.FC<{ onNavigate: (p: Page) => void }> = ({ onNavigate }) => {
@@ -28,6 +31,7 @@ export const HomePage: React.FC<{ onNavigate: (p: Page) => void }> = ({ onNaviga
     const [homepageDisplays, setHomepageDisplays] = useState<GalleryDisplayRecord[]>([]);
     const [projectConfigs, setProjectConfigs] = useState<ProjectGadgetConfig[]>([]);
     const [contentConfigs, setContentConfigs] = useState<ContentGadgetConfig[]>([]);
+    const [eventConfigs, setEventConfigs] = useState<EventGadgetConfig[]>([]);
     // Live page sections for video galleries and future managed sections.
     const [homepageSections, setHomepageSections] = useState<PageSection[]>(
         () => pageSectionService.readCache('home')
@@ -78,6 +82,14 @@ export const HomePage: React.FC<{ onNavigate: (p: Page) => void }> = ({ onNaviga
         return contentGadgetService.subscribePublished(
             items => setContentConfigs(items.filter(item => item.status === 'active')),
             err => console.error('Failed to subscribe content gadgets', err),
+        );
+    }, []);
+
+    // Live published Event Showcases
+    useEffect(() => {
+        return eventGadgetService.subscribePublished(
+            items => setEventConfigs(items.filter(item => item.status === 'active')),
+            err => console.error('Failed to subscribe event showcases', err),
         );
     }, []);
 
@@ -188,6 +200,13 @@ export const HomePage: React.FC<{ onNavigate: (p: Page) => void }> = ({ onNaviga
                     case 'HomeFacebook':
                         component = <FacebookCommunitySection />;
                         break;
+                    case 'HomeEventShowcase': {
+                        const resolvedEvent = section.gadgetInstanceId
+                            ? eventConfigs.find(item => item.id === section.gadgetInstanceId) ?? null
+                            : eventConfigs[0] ?? null;
+                        component = <HomeEventShowcase config={resolvedEvent} instanceId={section.gadgetInstanceId} onNavigate={onNavigate} />;
+                        break;
+                    }
                     case 'HomePostGrid':
                         component = <HomePostGrid instanceId={section.gadgetInstanceId} />;
                         break;

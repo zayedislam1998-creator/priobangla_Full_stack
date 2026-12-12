@@ -16,6 +16,7 @@ import { FacebookCommunitySection, HomeManagementTeam } from './home/HomeContent
 import SponsorMarquee from './SponsorMarquee';
 import { HomePostGrid } from './post/PostGridGadget';
 import { HomeActionProject } from './project/ActionProjectGadget';
+import { HomeEventShowcase } from './event/EventShowcaseGadget';
 
 
 import { displayForSection, pageFrames } from '../services/pageFrames';
@@ -94,6 +95,8 @@ const PageBuilderGadget: React.FC<{
       return <SponsorMarquee />;
     case 'HomeActionProject':
       return <HomeActionProject config={section.gadgetInstanceId ? projects.find(p => p.id === section.gadgetInstanceId) : projects[0]} onNavigate={onNavigate} />;
+    case 'HomeEventShowcase':
+      return <HomeEventShowcase instanceId={section.gadgetInstanceId} onNavigate={onNavigate} />;
     case 'HomeTeamGallery':
       return <HomeManagementTeam groupId={section.gadgetInstanceId} />;
     case 'HomeFacebook':

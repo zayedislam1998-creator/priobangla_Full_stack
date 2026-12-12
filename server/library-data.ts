@@ -143,18 +143,24 @@ export async function updateAsset(assetId: string, patch: Record<string, unknown
 }
 
 export async function assetImpact(tx: Prisma.TransactionClient, id: string) {
-  const albumItems = await tx.albumItem.count({ where: { assetId: id } });
-  const albumCovers = await tx.album.count({ where: { coverId: id } });
-  const sectionMedia = await tx.sectionMedia.count({ where: { assetId: id } });
-  const postBlocks = await tx.postBlock.count({ where: { assetId: id } });
-  const posts = await tx.post.count({ where: { coverId: id } });
-  const events = await tx.event.count({ where: { coverId: id } });
-  const profiles = await tx.profile.count({ where: { avatarId: id } });
-  const teams = await tx.teamMember.count({ where: { photoId: id } });
-  const projectCovers = await tx.project.count({ where: { coverId: id } });
-  const projectImages = await tx.projectImage.count({ where: { assetId: id } });
-  const cmsUses = await tx.cmsAsset.count({ where: { assetId: id } });
-  const displays = albumCovers + sectionMedia + postBlocks + posts + events + profiles + teams + projectCovers + projectImages + cmsUses;
+  const [row] = await tx.$queryRaw<Array<{ albumItems: number; displays: number }>>`
+    SELECT
+      (SELECT COUNT(*)::int FROM "AlbumItem" WHERE "assetId" = ${id}::uuid) AS "albumItems",
+      (
+        (SELECT COUNT(*)::int FROM "Album" WHERE "coverId" = ${id}::uuid) +
+        (SELECT COUNT(*)::int FROM "SectionMedia" WHERE "assetId" = ${id}::uuid) +
+        (SELECT COUNT(*)::int FROM "PostBlock" WHERE "assetId" = ${id}::uuid) +
+        (SELECT COUNT(*)::int FROM "Post" WHERE "coverId" = ${id}::uuid) +
+        (SELECT COUNT(*)::int FROM "Event" WHERE "coverId" = ${id}::uuid) +
+        (SELECT COUNT(*)::int FROM "Profile" WHERE "avatarId" = ${id}::uuid) +
+        (SELECT COUNT(*)::int FROM "TeamMember" WHERE "photoId" = ${id}::uuid) +
+        (SELECT COUNT(*)::int FROM "Project" WHERE "coverId" = ${id}::uuid) +
+        (SELECT COUNT(*)::int FROM "ProjectImage" WHERE "assetId" = ${id}::uuid) +
+        (SELECT COUNT(*)::int FROM "CmsAsset" WHERE "assetId" = ${id}::uuid)
+      )::int AS "displays"
+  `;
+  const albumItems = row?.albumItems ?? 0;
+  const displays = row?.displays ?? 0;
   return { albumItems, displays, total: albumItems + displays };
 }
 

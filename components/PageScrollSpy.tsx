@@ -1,5 +1,4 @@
 import React, { useEffect, useState } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
 
 export interface ScrollSpySection {
   id: string;
@@ -71,9 +70,7 @@ export const PageScrollSpy: React.FC<PageScrollSpyProps> = ({ sections, position
       onMouseEnter={() => setIsHovered(true)}
       onMouseLeave={() => setIsHovered(false)}
     >
-      <motion.div
-        layout
-        transition={{ layout: { type: 'spring', stiffness: 360, damping: 32 } }}
+      <div
         className={`flex max-h-[calc(100dvh-2rem)] flex-col gap-1 overflow-y-auto rounded-xl border border-white/60 bg-white/75 p-2 shadow-[0_8px_26px_rgba(0,0,0,0.09)] backdrop-blur-xl transition-all duration-300 ease-out ${
           isHovered ? 'w-40 items-start' : 'w-8 items-center'
         }`}
@@ -87,37 +84,29 @@ export const PageScrollSpy: React.FC<PageScrollSpyProps> = ({ sections, position
               className="group relative flex h-4 w-full shrink-0 items-center rounded-full outline-none focus-visible:ring-2 focus-visible:ring-brand-400 focus-visible:ring-offset-1"
               aria-label={`Scroll to ${section.title}`}
             >
-              <motion.div
-                layout
-                transition={{ type: 'spring', stiffness: 420, damping: 30 }}
-                className={`h-1.5 rounded-full transition-colors duration-300 ${
+              <div
+                className={`h-1.5 rounded-full transition-all duration-300 ${
                   isActive
                     ? 'bg-brand-600 shadow-sm shadow-brand-500/50'
                     : 'bg-slate-300 hover:bg-brand-400'
                 } ${isHovered ? 'w-1.5 flex-shrink-0' : isActive ? 'w-full' : 'w-1.5'}`}
               />
               
-              <AnimatePresence>
-                {isHovered && (
-                  <motion.span
-                    initial={{ opacity: 0, x: position === 'right' ? 10 : -10 }}
-                    animate={{ opacity: 1, x: 0 }}
-                    exit={{ opacity: 0, x: position === 'right' ? 6 : -6 }}
-                    transition={{ duration: 0.2, ease: 'easeOut' }}
-                    className={`whitespace-nowrap text-[9px] font-bold tracking-[0.08em] uppercase transition-colors duration-200 ${
-                      position === 'right' ? 'mr-2 order-first' : 'ml-2'
-                    } ${
-                      isActive ? 'text-brand-700' : 'text-slate-600 hover:text-brand-600'
-                    }`}
-                  >
-                    {section.title}
-                  </motion.span>
-                )}
-              </AnimatePresence>
+              {isHovered && (
+                <span
+                  className={`whitespace-nowrap text-[9px] font-bold tracking-[0.08em] uppercase transition-all duration-200 ${
+                    position === 'right' ? 'mr-2 order-first' : 'ml-2'
+                  } ${
+                    isActive ? 'text-brand-700' : 'text-slate-600 hover:text-brand-600'
+                  }`}
+                >
+                  {section.title}
+                </span>
+              )}
             </button>
           );
         })}
-      </motion.div>
+      </div>
     </div>
   );
 };

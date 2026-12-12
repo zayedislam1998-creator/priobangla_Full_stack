@@ -1103,6 +1103,19 @@ export async function editImageAdvanced(
   });
 }
 
+export function buildMediaEtag(
+  asset: {
+    id: string;
+    checksum?: string | null;
+    contentRevision?: number;
+    updatedAt?: Date;
+  },
+  variantName = '',
+): string {
+  const revTag = asset.contentRevision ? `-r${asset.contentRevision}` : '';
+  return `"${asset.checksum || asset.id}${revTag}${asset.updatedAt ? '-' + asset.updatedAt.getTime() : ''}${variantName ? '-' + variantName : ''}"`;
+}
+
 export async function streamFile(
   req: Request,
   asset: {
@@ -1120,13 +1133,12 @@ export async function streamFile(
   cachePublic = false,
 ): Promise<Response> {
   const size = Number(asset.byteSize);
-  const revTag = asset.contentRevision ? `-r${asset.contentRevision}` : '';
-  const etag = `"${asset.checksum || asset.id}${revTag}${asset.updatedAt ? '-' + asset.updatedAt.getTime() : ''}${variantName ? '-' + variantName : ''}"`;
+  const etag = buildMediaEtag(asset, variantName);
   const hasVersionParam = new URL(req.url ?? '/', 'http://127.0.0.1').searchParams.has('v');
   const cacheControl = !cachePublic
     ? 'private, no-cache'
     : hasVersionParam
-      ? 'public, max-age=3600, stale-while-revalidate=86400'
+      ? 'public, max-age=31536000, immutable'
       : 'public, max-age=60, must-revalidate';
 
   const rangeHeader = req.headers.get('range');

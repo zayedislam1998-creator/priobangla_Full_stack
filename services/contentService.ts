@@ -116,16 +116,16 @@ let settings = structuredClone(defaults);
 let initialized: Promise<void> | undefined;
 const listeners = new Set<() => void>();
 let writes: Promise<unknown> = Promise.resolve();
-const value = <K extends Key>(key: K) => structuredClone(settings[key]);
+const value = <K extends Key>(key: K) => settings[key];
 
 function publish<K extends Key>(key: K, change: (previous: Settings[K]) => Settings[K]) {
   const operation = writes.catch(() => undefined).then(async () => {
     await contentService.initialize();
-    const next = change(value(key));
+    const next = change(structuredClone(settings[key]));
     await cmsApi.put('site', key, { key, value: next }, 'publish');
     settings[key] = next;
     contentService.notify();
-    return structuredClone(next);
+    return next;
   });
   writes = operation;
   return operation;
@@ -151,7 +151,11 @@ export const contentService = {
         if (Object.hasOwn(next, row.key)) Object.assign(next, { [row.key]: row.value });
       }
       next.headerFooter = normalizeHeaderFooter(next.headerFooter);
-      next.team = { ...defaults.team, ...next.team };
+      next.team = {
+        ...defaults.team,
+        ...next.team,
+        mobileLayout: normalizeMobileLayout(next.team?.mobileLayout, DEFAULT_TEAM_MOBILE_LAYOUT, [1, 2]),
+      };
       settings = next;
       this.notify();
     }).catch(error => { initialized = undefined; throw error; });
@@ -168,7 +172,7 @@ export const contentService = {
   updateTeamTabGroups: (groups: TeamTabGroup[]) => team(previous => ({...previous, groups})),
   getTeamGridColumns: () => value('team').columns,
   updateTeamGridColumns: (columns: number) => team(previous => ({...previous, columns})),
-  getTeamMobileLayout: (): MobileLayoutConfig => normalizeMobileLayout(value('team').mobileLayout, DEFAULT_TEAM_MOBILE_LAYOUT, [1, 2]),
+  getTeamMobileLayout: (): MobileLayoutConfig => value('team').mobileLayout,
   updateTeamMobileLayout: (mobileLayout: MobileLayoutConfig) => team(previous => ({
     ...previous,
     mobileLayout: normalizeMobileLayout(mobileLayout, DEFAULT_TEAM_MOBILE_LAYOUT, [1, 2]),

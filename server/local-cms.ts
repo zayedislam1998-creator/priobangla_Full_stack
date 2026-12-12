@@ -7,7 +7,7 @@ import { body, json, MediaError } from './media-http.ts';
 import { requireLocalPermission, sameLocalOrigin } from './local-auth.ts';
 import { bumpRevisions } from './sync-bus.ts';
 
-const kinds = new Set(['site', 'layout', 'sections', 'display', 'post-gadget', 'project-gadget', 'content-gadget']);
+const kinds = new Set(['site', 'layout', 'sections', 'display', 'post-gadget', 'project-gadget', 'content-gadget', 'event-gadget']);
 const uuid = '[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}';
 const fileUrlPattern = new RegExp('/api/library/files/(' + uuid + ')/content', 'gi');
 const assetId = new RegExp('^' + uuid + '$', 'i');
@@ -66,6 +66,22 @@ export async function handleCms(req: Request): Promise<Response> {
     const url = new URL(req.url ?? '/', 'http://127.0.0.1');
     const [, , , kind, name, extra] = url.pathname.split('/');
     if (kind === 'visual' && extra === undefined) return await visualRequest(req, url, name);
+    if (kind === 'bootstrap' && !name && !extra && req.method === 'GET') {
+      const db = getDatabase();
+      const bootstrapKinds = [...kinds];
+      const entries = await db.cmsEntry.findMany({
+        where: { kind: { in: bootstrapKinds }, published: { not: Db.DbNull } },
+        orderBy: { key: 'asc' },
+      });
+      const byKind: Record<string, unknown[]> = Object.fromEntries(bootstrapKinds.map(k => [k, []]));
+      const byKey: Record<string, unknown> = {};
+      for (const entry of entries) {
+        if (entry.published === null) continue;
+        byKind[entry.kind]?.push(entry.published);
+        byKey[entry.key] = entry.published;
+      }
+      return json(200, { kinds: byKind, entries: byKey });
+    }
     if (!kinds.has(kind) || extra !== undefined || (name && !/^[a-z0-9][a-z0-9_-]{0,150}$/i.test(name))) throw new MediaError(404, 'CMS entry was not found.');
     const key = kind + ':' + name;
     const managing = req.method !== 'GET' || url.searchParams.get('manage') === '1';
@@ -112,12 +128,12 @@ export async function handleCms(req: Request): Promise<Response> {
         if (publication !== 'draft') {
           await tx.cmsAsset.deleteMany({ where: { entryKey: key } });
           if (publication === 'publish') {
-            const ids = referencedAssets(snapshot);
-            for (const assetId of ids) {
-              const matches = await tx.$queryRaw<{id: string}[]>`SELECT id FROM "MediaAsset" WHERE id = ${assetId}::uuid AND state = 'READY' FOR UPDATE`;
-              if (!matches.length) throw new MediaError(409, 'A published file is unavailable. Select it again.');
+            const ids = [...new Set(referencedAssets(snapshot))].sort();
+            if (ids.length) {
+              const matches = await tx.$queryRaw<{id: string}[]>`SELECT id FROM "MediaAsset" WHERE id = ANY(${ids}::uuid[]) AND state = 'READY' ORDER BY id FOR UPDATE`;
+              if (matches.length !== ids.length) throw new MediaError(409, 'A published file is unavailable. Select it again.');
+              await tx.cmsAsset.createMany({ data: ids.map(assetId => ({entryKey:key, assetId})) });
             }
-            if (ids.length) await tx.cmsAsset.createMany({ data: ids.map(assetId => ({entryKey:key, assetId})) });
           }
         }
         await bumpRevisions(tx, [`cms:${kind}`, ...(publication !== 'draft' ? ['public_media'] : [])]);

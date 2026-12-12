@@ -9,10 +9,12 @@ import { bumpRevisions } from './sync-bus.ts';
 
 const dbStatus = { draft: 'DRAFT', published: 'PUBLISHED', archived: 'ARCHIVED' } as const;
 const postInclude = {
-  blocks: { orderBy: { position: 'asc' as const } },
+  blocks: { orderBy: { position: 'asc' as const }, include: { asset: { select: { contentRevision: true } } } },
+  cover: { select: { contentRevision: true } },
   terms: { include: { term: true } },
 } satisfies Prisma.PostInclude;
-const mediaUrl = (id: string) => '/api/library/files/' + id + '/content';
+const mediaUrl = (id: string, rev?: number | null) =>
+  '/api/library/files/' + id + '/content' + (rev && rev > 0 ? `?v=${rev}` : '');
 
 function postView(row: Prisma.PostGetPayload<{include: typeof postInclude}>): PostRecord {
   const metadata = (row.metadata ?? {}) as Partial<PostRecord>;
@@ -21,9 +23,9 @@ function postView(row: Prisma.PostGetPayload<{include: typeof postInclude}>): Po
     id: row.id, title: row.title, slug: row.slug, excerpt: row.summary ?? '', status: row.status.toLowerCase() as PostStatus,
     format: metadata.format ?? 'article', blocks: row.blocks.map(block => {
       const value = block.content as unknown as PostBlock;
-      return { ...value, ...(block.assetId && { mediaId: block.assetId, url: mediaUrl(block.assetId) }) };
+      return { ...value, ...(block.assetId && { mediaId: block.assetId, url: mediaUrl(block.assetId, block.asset?.contentRevision) }) };
     }),
-    featuredMediaId: row.coverId ?? '', featuredImageUrl: row.coverId ? mediaUrl(row.coverId) : metadata.featuredImageUrl ?? '',
+    featuredMediaId: row.coverId ?? '', featuredImageUrl: row.coverId ? mediaUrl(row.coverId, row.cover?.contentRevision) : metadata.featuredImageUrl ?? '',
     featuredImageAlt: metadata.featuredImageAlt ?? '', categoryId: category?.id ?? '', categoryName: category?.label ?? '', categorySlug: category?.slug ?? '',
     authorId: row.authorId, authorName: metadata.authorName ?? 'Prio Bangla',
     tags: row.terms.filter(link => link.term.kind === 'tags').map(link => link.term.label),
@@ -103,9 +105,9 @@ async function savePost(postId: string | null, input: Record<string,unknown>, ac
       if (!old) throw new MediaError(404, 'Post was not found.');
     }
     const mediaIds = [...new Set([draft.featuredMediaId, ...draft.blocks.map(block => block.mediaId ?? '')].filter(Boolean))].sort();
-    for (const id of mediaIds) {
-      const rows = await tx.$queryRaw<{ id: string }[]>`SELECT id FROM "MediaAsset" WHERE id = ${id}::uuid AND kind = 'IMAGE' AND state = 'READY' FOR UPDATE`;
-      if (!rows.length) throw new MediaError(409, 'A post image is unavailable.');
+    if (mediaIds.length) {
+      const rows = await tx.$queryRaw<{ id: string }[]>`SELECT id FROM "MediaAsset" WHERE id = ANY(${mediaIds}::uuid[]) AND kind = 'IMAGE' AND state = 'READY' ORDER BY id FOR UPDATE`;
+      if (rows.length !== mediaIds.length) throw new MediaError(409, 'A post image is unavailable.');
     }
     const category = draft.categoryId ? await tx.taxonomyTerm.findFirst({ where: { id: draft.categoryId, kind: 'categories' } }) : null;
     if (draft.categoryId && !category) throw new MediaError(409, 'The selected category is unavailable.');

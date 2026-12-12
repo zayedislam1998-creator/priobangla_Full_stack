@@ -14,6 +14,7 @@ export const PUBLIC_SYNC_SCOPES = new Set([
   'cms:post-gadget',
   'cms:project-gadget',
   'cms:content-gadget',
+  'cms:event-gadget',
   'cms:visual',
   'posts',
   'projects',

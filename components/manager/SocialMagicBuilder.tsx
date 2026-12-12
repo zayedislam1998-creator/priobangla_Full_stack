@@ -58,119 +58,128 @@ interface Props {
   onRefresh: () => void;
 }
 
+interface SocialMagicDraft {
+  editingId: string | null;
+  name: string;
+  placement: DisplayPlacement;
+  published: boolean;
+  style: string;
+  pcCols: number;
+  mobCols: number;
+  mobileLayout: MobileLayoutConfig;
+  maxItems: number;
+  autoSlide: boolean;
+  loadStrategy: DisplayLoadStrategy;
+  autoplay: boolean;
+  slideInterval: number;
+  slideAnimation: string;
+  platformTheme: 'auto' | 'youtube' | 'facebook';
+  links: SocialLink[];
+  bulkUrls: string;
+}
+
+const createDefaultSocialDraft = (): SocialMagicDraft => ({
+  editingId: null,
+  name: '',
+  placement: 'home_social_magic',
+  published: true,
+  style: 'social-followers',
+  pcCols: 4,
+  mobCols: 2,
+  mobileLayout: { mode: 'grid', columns: 2, rows: 1 },
+  maxItems: 4,
+  autoSlide: true,
+  loadStrategy: 'viewport',
+  autoplay: true,
+  slideInterval: 5,
+  slideAnimation: 'smart-animated',
+  platformTheme: 'auto',
+  links: [],
+  bulkUrls: '',
+});
+
+const buildLinksFromUrls = (urls: string[], currentLinks: SocialLink[]): SocialLink[] => {
+  const existingByUrl = new Map<string, SocialLink>(currentLinks.map(link => [link.url, link]));
+  const seen = new Set<string>();
+  return urls
+    .map(url => url.trim())
+    .filter(url => {
+      if (!/^https?:\/\//i.test(url) || seen.has(url)) return false;
+      seen.add(url);
+      return true;
+    })
+    .map((url, index) => {
+      const existing = existingByUrl.get(url);
+      return {
+        id: existing?.id || id('link'),
+        url,
+        thumbnailUrl: existing?.thumbnailUrl || autoThumbnail(url),
+        title: existing?.title || platformTitle(url, index),
+        channelName: existing?.channelName || '',
+        views: existing?.views || '',
+        type: /shorts|reel|fb\.watch|instagram/i.test(url) ? 'reel' : (existing?.type || 'general'),
+      };
+    });
+};
+
 export const SocialMagicBuilder: React.FC<Props> = ({ notify, displays, onRefresh }) => {
   const [showForm, setShowForm] = useState(false);
   const [busy, setBusy] = useState(false);
-  
-  const [editingId, setEditingId] = useState<string | null>(null);
-  const [name, setName] = useState('');
-  const [placement, setPlacement] = useState<DisplayPlacement>('home_social_magic');
-  const [published, setPublished] = useState(true);
-  
-  const [style, setStyle] = useState('social-followers');
-  const [pcCols, setPcCols] = useState(4);
-  const [mobCols, setMobCols] = useState(2);
-  const [mobileLayout, setMobileLayout] = useState<MobileLayoutConfig>({ mode: 'grid', columns: 2, rows: 1 });
-  const [maxItems, setMaxItems] = useState(4);
-  const [autoSlide, setAutoSlide] = useState(true);
-  const [loadStrategy, setLoadStrategy] = useState<DisplayLoadStrategy>('viewport');
-  const [autoplay, setAutoplay] = useState(true);
-  const [slideInterval, setSlideInterval] = useState(5);
-  const [slideAnimation, setSlideAnimation] = useState('smart-animated');
-  const [platformTheme, setPlatformTheme] = useState<'auto' | 'youtube' | 'facebook'>('auto');
-  
-  const [links, setLinks] = useState<SocialLink[]>([]);
-  const [bulkUrls, setBulkUrls] = useState('');
+  const [draft, setDraft] = useState<SocialMagicDraft>(createDefaultSocialDraft);
+
+  const patchDraft = (patch: Partial<SocialMagicDraft>) =>
+    setDraft(current => ({ ...current, ...patch }));
 
   const socialDisplays = useMemo(() => displays.filter(d => d.kind === 'social_magic'), [displays]);
 
   const openCreate = () => {
-    setEditingId(null);
-    setName('');
-    setPlacement('home_social_magic');
-    setPublished(true);
-    setStyle('social-followers');
-    setPcCols(4);
-    setMobCols(2);
-    setMobileLayout({ mode: 'grid', columns: 2, rows: 1 });
-    setMaxItems(4);
-    setAutoSlide(true);
-    setLoadStrategy('viewport');
-    setAutoplay(true);
-    setSlideInterval(5);
-    setSlideAnimation('smart-animated');
-    setPlatformTheme('auto');
-    setLinks([]);
-    setBulkUrls('');
+    setDraft(createDefaultSocialDraft());
     setShowForm(true);
   };
 
   const openEdit = (d: GalleryDisplayRecord) => {
-    setEditingId(d.id);
-    setName(d.name);
-    setPlacement(d.placement);
-    setPublished(d.status === 'active');
-    setStyle((d.behavior?.style as string) || 'social-followers');
-    setPcCols((d.behavior?.pcCols as number) || 4);
     const nextMob = normalizeMobileLayout(
       (d.behavior?.mobile as Record<string, unknown> | undefined) ?? d.behavior,
       { mode: 'grid', columns: ((d.behavior?.mobCols as number) === 1 ? 1 : 2), rows: 1 },
       [1, 2],
     );
-    setMobCols(nextMob.columns);
-    setMobileLayout(nextMob);
-    setMaxItems((d.behavior?.maxItems as number) || 4);
-    setAutoSlide(d.behavior?.autoSlide !== false);
     const savedLoadStrategy = d.behavior?.loadStrategy;
-    setLoadStrategy(savedLoadStrategy === 'eager' || savedLoadStrategy === 'viewport' || savedLoadStrategy === 'interaction' ? savedLoadStrategy : 'viewport');
-    setAutoplay(d.behavior?.autoplay !== false);
-    setSlideInterval((d.behavior?.slideInterval as number) || 5);
-    setSlideAnimation((d.behavior?.slideAnimation as string) || 'smart-animated');
-    setPlatformTheme((d.behavior?.platformTheme as 'auto' | 'youtube' | 'facebook') || 'auto');
     const savedLinks = (d.behavior?.links as SocialLink[]) || [];
-    setLinks(savedLinks);
-    setBulkUrls(savedLinks.map(link => link.url).filter(Boolean).join('\n'));
+    setDraft({
+      editingId: d.id,
+      name: d.name,
+      placement: d.placement,
+      published: d.status === 'active',
+      style: (d.behavior?.style as string) || 'social-followers',
+      pcCols: (d.behavior?.pcCols as number) || 4,
+      mobCols: nextMob.columns,
+      mobileLayout: nextMob,
+      maxItems: (d.behavior?.maxItems as number) || 4,
+      autoSlide: d.behavior?.autoSlide !== false,
+      loadStrategy: savedLoadStrategy === 'eager' || savedLoadStrategy === 'viewport' || savedLoadStrategy === 'interaction' ? savedLoadStrategy : 'viewport',
+      autoplay: d.behavior?.autoplay !== false,
+      slideInterval: (d.behavior?.slideInterval as number) || 5,
+      slideAnimation: (d.behavior?.slideAnimation as string) || 'smart-animated',
+      platformTheme: (d.behavior?.platformTheme as 'auto' | 'youtube' | 'facebook') || 'auto',
+      links: savedLinks,
+      bulkUrls: savedLinks.map(link => link.url).filter(Boolean).join('\n'),
+    });
     setShowForm(true);
   };
 
-  const buildLinksFromUrls = (urls: string[], currentLinks = links): SocialLink[] => {
-    const existingByUrl = new Map<string, SocialLink>(currentLinks.map(link => [link.url, link]));
-    const seen = new Set<string>();
-    return urls
-      .map(url => url.trim())
-      .filter(url => {
-        if (!/^https?:\/\//i.test(url) || seen.has(url)) return false;
-        seen.add(url);
-        return true;
-      })
-      .map((url, index) => {
-        const existing = existingByUrl.get(url);
-        return {
-          id: existing?.id || id('link'),
-          url,
-          thumbnailUrl: existing?.thumbnailUrl || autoThumbnail(url),
-          title: existing?.title || platformTitle(url, index),
-          channelName: existing?.channelName || '',
-          views: existing?.views || '',
-          type: /shorts|reel|fb\.watch|instagram/i.test(url) ? 'reel' : (existing?.type || 'general'),
-        };
-      });
-  };
-
-  const applyBulkUrls = async (value = bulkUrls) => {
+  const applyBulkUrls = (value = draft.bulkUrls) => {
     const urls = extractUrls(value);
-    const nextLinks = buildLinksFromUrls(urls);
-    setLinks(nextLinks);
-    setBulkUrls(urls.join('\n'));
+    const nextLinks = buildLinksFromUrls(urls, draft.links);
+    patchDraft({ links: nextLinks, bulkUrls: urls.join('\n') });
     return nextLinks;
   };
 
   const save = async () => {
-    if (!name.trim()) {
+    if (!draft.name.trim()) {
       notify('Display name is required.', 'error');
       return;
     }
-    const sourceLinks = await applyBulkUrls(bulkUrls);
+    const sourceLinks = applyBulkUrls(draft.bulkUrls);
     const seen = new Set<string>();
     const cleanLinks = sourceLinks
       .map((link, index) => {
@@ -191,24 +200,40 @@ export const SocialMagicBuilder: React.FC<Props> = ({ notify, displays, onRefres
       });
     setBusy(true);
     try {
-      const existingDisplay = editingId ? displays.find(display => display.id === editingId) : undefined;
+      const existingDisplay = draft.editingId ? displays.find(display => display.id === draft.editingId) : undefined;
       const instanceCode = existingDisplay
         ? getDisplayInstanceCode(existingDisplay, displays)
         : nextDisplayInstanceCode('social_magic', displays);
       await galleryRepository.saveDisplay({
-        id: editingId || id('display'),
+        id: draft.editingId || id('display'),
         instanceCode,
-        name: name.trim(),
+        name: draft.name.trim(),
         kind: 'social_magic',
         sourceAlbumIds: [], 
         sourceFileIds: [],
-        placement,
-        behavior: { style, pcCols, mobCols, maxItems, autoSlide, autoplay, loadStrategy, slideInterval, slideAnimation, platformTheme, links: cleanLinks, mobile: mobileLayout, mobileLayout: mobileLayout.mode, mobileColumns: mobileLayout.columns, mobileRows: mobileLayout.rows },
-        status: published ? 'active' : 'inactive'
+        placement: draft.placement,
+        behavior: {
+          style: draft.style,
+          pcCols: draft.pcCols,
+          mobCols: draft.mobCols,
+          maxItems: draft.maxItems,
+          autoSlide: draft.autoSlide,
+          autoplay: draft.autoplay,
+          loadStrategy: draft.loadStrategy,
+          slideInterval: draft.slideInterval,
+          slideAnimation: draft.slideAnimation,
+          platformTheme: draft.platformTheme,
+          links: cleanLinks,
+          mobile: draft.mobileLayout,
+          mobileLayout: draft.mobileLayout.mode,
+          mobileColumns: draft.mobileLayout.columns,
+          mobileRows: draft.mobileLayout.rows,
+        },
+        status: draft.published ? 'active' : 'inactive',
       });
       setShowForm(false);
       onRefresh();
-      notify(editingId ? 'Display updated.' : 'Display created.', 'success');
+      notify(draft.editingId ? 'Display updated.' : 'Display created.', 'success');
     } catch (e) {
       notify(e instanceof Error ? e.message : 'Error saving display', 'error');
     } finally {
@@ -248,15 +273,15 @@ export const SocialMagicBuilder: React.FC<Props> = ({ notify, displays, onRefres
           <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 bg-white px-3 py-2.5">
             <h3 className="flex items-center gap-2 text-sm font-bold text-slate-900">
               <LayoutTemplate size={16} className="text-slate-700" />
-              {editingId ? 'Edit' : 'New'} Social Magic
+              {draft.editingId ? 'Edit' : 'New'} Social Magic
             </h3>
             <div className="flex flex-wrap items-center gap-2">
               <label className="flex h-8 cursor-pointer items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-2.5 text-xs font-semibold text-slate-700">
-                <input type="checkbox" checked={published} onChange={e => setPublished(e.target.checked)} className="h-3.5 w-3.5 accent-slate-900" />
+                <input type="checkbox" checked={draft.published} onChange={e => patchDraft({ published: e.target.checked })} className="h-3.5 w-3.5 accent-slate-900" />
                 Published
               </label>
               <button disabled={busy} onClick={save} className="flex h-8 items-center gap-1.5 rounded-lg bg-orange-600 px-3.5 text-xs font-bold text-white shadow-xs transition hover:bg-orange-700 disabled:opacity-50">
-                <Save size={14} /> {editingId ? 'Save Changes' : 'Save Display'}
+                <Save size={14} /> {draft.editingId ? 'Save Changes' : 'Save Display'}
               </button>
               <button onClick={() => setShowForm(false)} className="rounded-lg p-1.5 text-slate-500 hover:bg-slate-100 hover:text-slate-800" aria-label="Close">
                 <X size={16} />
@@ -270,11 +295,11 @@ export const SocialMagicBuilder: React.FC<Props> = ({ notify, displays, onRefres
               <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
                 <label className="block min-w-0">
                   <span className="mb-1 block text-[11.5px] font-semibold text-slate-700">Display Name</span>
-                  <input value={name} onChange={e => setName(e.target.value)} placeholder="e.g. Social Follower Cards" className="h-9 w-full rounded-lg border border-slate-200/90 bg-white px-3 text-xs font-semibold text-slate-800 outline-none focus:border-slate-900" />
+                  <input value={draft.name} onChange={e => patchDraft({ name: e.target.value })} placeholder="e.g. Social Follower Cards" className="h-9 w-full rounded-lg border border-slate-200/90 bg-white px-3 text-xs font-semibold text-slate-800 outline-none focus:border-slate-900" />
                 </label>
                 <label className="block min-w-0">
                   <span className="mb-1 block text-[11.5px] font-semibold text-slate-700">Homepage Slot</span>
-                  <select value={placement} onChange={e => setPlacement(e.target.value as DisplayPlacement)} className="h-9 w-full rounded-lg border border-slate-200/90 bg-white px-2.5 text-xs font-semibold text-slate-800 outline-none focus:border-slate-900">
+                  <select value={draft.placement} onChange={e => patchDraft({ placement: e.target.value as DisplayPlacement })} className="h-9 w-full rounded-lg border border-slate-200/90 bg-white px-2.5 text-xs font-semibold text-slate-800 outline-none focus:border-slate-900">
                     {(['home_social_magic', 'home_hero', 'home_showcase', 'home_banner', 'home_tabs', 'home_grid', 'home_video_gallery'] as DisplayPlacement[]).map(slot => (
                       <option key={slot} value={slot}>{placementLabels[slot]}</option>
                     ))}
@@ -283,7 +308,7 @@ export const SocialMagicBuilder: React.FC<Props> = ({ notify, displays, onRefres
                 </label>
                 <label className="block min-w-0">
                   <span className="mb-1 block text-[11.5px] font-semibold text-slate-700">Sliding Animation</span>
-                  <select value={slideAnimation} onChange={e => setSlideAnimation(e.target.value)} className="h-9 w-full rounded-lg border border-slate-200/90 bg-white px-2.5 text-xs font-semibold text-slate-800 outline-none focus:border-slate-900">
+                  <select value={draft.slideAnimation} onChange={e => patchDraft({ slideAnimation: e.target.value })} className="h-9 w-full rounded-lg border border-slate-200/90 bg-white px-2.5 text-xs font-semibold text-slate-800 outline-none focus:border-slate-900">
                     <option value="smart-animated">Smart Animated</option>
                     <option value="cinematic-slide">Cinematic Slide</option>
                     <option value="soft-fade-lift">Soft Fade Lift</option>
@@ -293,7 +318,7 @@ export const SocialMagicBuilder: React.FC<Props> = ({ notify, displays, onRefres
                   </select>
                 </label>
               </div>
-              {placement !== 'unassigned' && published && (
+              {draft.placement !== 'unassigned' && draft.published && (
                 <p className="mt-2 text-[11px] font-semibold text-amber-700">Note: Saving will activate this component in the selected homepage slot.</p>
               )}
             </section>
@@ -302,15 +327,15 @@ export const SocialMagicBuilder: React.FC<Props> = ({ notify, displays, onRefres
             <ThemePresetPicker
               mode="dropdown"
               label="Social Showcase Style"
-              activeValue={style}
+              activeValue={draft.style}
               options={SOCIAL_MAGIC_PRESETS}
-              onChange={setStyle}
+              onChange={style => patchDraft({ style })}
               dropdownGridClass="grid-cols-1 sm:grid-cols-2 lg:grid-cols-5"
               extraControls={
                 <>
                   <label className="block min-w-0">
                     <span className="mb-1 block text-[11.5px] font-semibold text-slate-700">PC Columns</span>
-                    <select value={pcCols} onChange={e => setPcCols(parseInt(e.target.value))} className="h-9 w-full rounded-lg border border-slate-200/90 bg-white px-2.5 text-xs font-semibold text-slate-800 outline-none focus:border-slate-900">
+                    <select value={draft.pcCols} onChange={e => patchDraft({ pcCols: parseInt(e.target.value) })} className="h-9 w-full rounded-lg border border-slate-200/90 bg-white px-2.5 text-xs font-semibold text-slate-800 outline-none focus:border-slate-900">
                       <option value="3">3 Columns</option>
                       <option value="4">4 Columns</option>
                       <option value="5">5 Columns</option>
@@ -319,7 +344,7 @@ export const SocialMagicBuilder: React.FC<Props> = ({ notify, displays, onRefres
                   </label>
                   <label className="block min-w-0">
                     <span className="mb-1 block text-[11.5px] font-semibold text-slate-700">Platform Theme</span>
-                    <select value={platformTheme} onChange={e => setPlatformTheme(e.target.value as 'auto' | 'youtube' | 'facebook')} className="h-9 w-full rounded-lg border border-slate-200/90 bg-white px-2.5 text-xs font-semibold text-slate-800 outline-none focus:border-slate-900">
+                    <select value={draft.platformTheme} onChange={e => patchDraft({ platformTheme: e.target.value as 'auto' | 'youtube' | 'facebook' })} className="h-9 w-full rounded-lg border border-slate-200/90 bg-white px-2.5 text-xs font-semibold text-slate-800 outline-none focus:border-slate-900">
                       <option value="auto">Auto Detect</option>
                       <option value="youtube">YouTube</option>
                       <option value="facebook">Facebook</option>
@@ -327,11 +352,11 @@ export const SocialMagicBuilder: React.FC<Props> = ({ notify, displays, onRefres
                   </label>
                   <label className="block min-w-0">
                     <span className="mb-1 block text-[11.5px] font-semibold text-slate-700">Total Items</span>
-                    <input type="number" min="1" max="24" value={maxItems} onChange={e => setMaxItems(parseInt(e.target.value))} className="h-9 w-full rounded-lg border border-slate-200/90 bg-white px-2.5 text-xs font-semibold text-slate-800 outline-none focus:border-slate-900" />
+                    <input type="number" min="1" max="24" value={draft.maxItems} onChange={e => patchDraft({ maxItems: parseInt(e.target.value) })} className="h-9 w-full rounded-lg border border-slate-200/90 bg-white px-2.5 text-xs font-semibold text-slate-800 outline-none focus:border-slate-900" />
                   </label>
                   <label className="block min-w-0">
                     <span className="mb-1 block text-[11.5px] font-semibold text-slate-700">Interval (sec)</span>
-                    <input type="number" min="2" max="30" value={slideInterval} disabled={!autoSlide} onChange={e => setSlideInterval(parseInt(e.target.value))} className="h-9 w-full rounded-lg border border-slate-200/90 bg-white px-2.5 text-xs font-semibold text-slate-800 outline-none disabled:opacity-50 focus:border-slate-900" />
+                    <input type="number" min="2" max="30" value={draft.slideInterval} disabled={!draft.autoSlide} onChange={e => patchDraft({ slideInterval: parseInt(e.target.value) })} className="h-9 w-full rounded-lg border border-slate-200/90 bg-white px-2.5 text-xs font-semibold text-slate-800 outline-none disabled:opacity-50 focus:border-slate-900" />
                   </label>
                 </>
               }
@@ -339,18 +364,15 @@ export const SocialMagicBuilder: React.FC<Props> = ({ notify, displays, onRefres
                 <div className="grid gap-2.5 lg:grid-cols-3 lg:items-end">
                   <MobileLayoutControls
                     compact
-                    value={mobileLayout}
-                    onChange={next => {
-                      setMobileLayout(next);
-                      setMobCols(next.columns);
-                    }}
+                    value={draft.mobileLayout}
+                    onChange={next => patchDraft({ mobileLayout: next, mobCols: next.columns })}
                     columnOptions={[1, 2]}
                     rowOptions={[1, 2, 3, 0]}
                     label="Mobile Reels Layout (< 768px)"
                   />
                   <label className="block min-w-0">
                     <span className="mb-1 block text-[11.5px] font-semibold text-slate-700">Smart Loading</span>
-                    <select value={loadStrategy} onChange={e => setLoadStrategy(e.target.value as DisplayLoadStrategy)} className="h-9 w-full rounded-lg border border-slate-200/90 bg-white px-2.5 text-xs font-semibold text-slate-800 outline-none focus:border-slate-900">
+                    <select value={draft.loadStrategy} onChange={e => patchDraft({ loadStrategy: e.target.value as DisplayLoadStrategy })} className="h-9 w-full rounded-lg border border-slate-200/90 bg-white px-2.5 text-xs font-semibold text-slate-800 outline-none focus:border-slate-900">
                       <option value="viewport">Load near the screen</option>
                       <option value="eager">Load immediately</option>
                       <option value="interaction">Load after visitor clicks</option>
@@ -360,15 +382,15 @@ export const SocialMagicBuilder: React.FC<Props> = ({ notify, displays, onRefres
                     <div>
                       <span className="mb-1 block text-[11.5px] font-semibold text-slate-700">Auto-slide</span>
                       <label className="flex h-9 cursor-pointer items-center justify-between rounded-lg border border-slate-200/90 bg-white px-2.5 text-xs font-semibold text-slate-700">
-                        <span>{autoSlide ? 'On' : 'Manual'}</span>
-                        <input type="checkbox" checked={autoSlide} onChange={e => setAutoSlide(e.target.checked)} className="h-3.5 w-3.5 accent-slate-900" />
+                        <span>{draft.autoSlide ? 'On' : 'Manual'}</span>
+                        <input type="checkbox" checked={draft.autoSlide} onChange={e => patchDraft({ autoSlide: e.target.checked })} className="h-3.5 w-3.5 accent-slate-900" />
                       </label>
                     </div>
                     <div>
                       <span className="mb-1 block text-[11.5px] font-semibold text-slate-700">Movement</span>
                       <div role="group" aria-label="Social gallery automatic movement" className="grid h-9 grid-cols-2 rounded-lg border border-slate-200/90 bg-white p-0.5">
-                        <button type="button" aria-pressed={!autoplay} onClick={() => setAutoplay(false)} className={`rounded-md px-1.5 text-[10.5px] font-bold transition ${!autoplay ? 'bg-slate-900 text-white' : 'text-slate-600'}`}>Auto Off</button>
-                        <button type="button" aria-pressed={autoplay} onClick={() => setAutoplay(true)} className={`rounded-md px-1.5 text-[10.5px] font-bold transition ${autoplay ? 'bg-emerald-600 text-white' : 'text-slate-600'}`}>Auto On</button>
+                        <button type="button" aria-pressed={!draft.autoplay} onClick={() => patchDraft({ autoplay: false })} className={`rounded-md px-1.5 text-[10.5px] font-bold transition ${!draft.autoplay ? 'bg-slate-900 text-white' : 'text-slate-600'}`}>Auto Off</button>
+                        <button type="button" aria-pressed={draft.autoplay} onClick={() => patchDraft({ autoplay: true })} className={`rounded-md px-1.5 text-[10.5px] font-bold transition ${draft.autoplay ? 'bg-emerald-600 text-white' : 'text-slate-600'}`}>Auto On</button>
                       </div>
                     </div>
                   </div>
@@ -379,29 +401,28 @@ export const SocialMagicBuilder: React.FC<Props> = ({ notify, displays, onRefres
             {/* Row 3: Content Links & Preview */}
             <section className="rounded-xl border border-slate-200/90 bg-white p-3">
               <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2">
-                <h4 className="text-xs font-bold text-slate-900">Content Links &amp; Media ({links.length})</h4>
-                <button type="button" onClick={() => applyBulkUrls(bulkUrls)} className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-slate-900 px-3 text-xs font-semibold text-white transition hover:bg-slate-800">
+                <h4 className="text-xs font-bold text-slate-900">Content Links &amp; Media ({draft.links.length})</h4>
+                <button type="button" onClick={() => applyBulkUrls(draft.bulkUrls)} className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-slate-900 px-3 text-xs font-semibold text-white transition hover:bg-slate-800">
                   <Wand2 size={13} /> Update Preview
                 </button>
               </div>
 
               <div className="space-y-2.5">
                 <textarea
-                  value={bulkUrls}
+                  value={draft.bulkUrls}
                   onChange={e => {
                     const value = e.target.value;
-                    setBulkUrls(value);
-                    setLinks(buildLinksFromUrls(extractUrls(value)));
+                    patchDraft({ bulkUrls: value, links: buildLinksFromUrls(extractUrls(value), draft.links) });
                   }}
-                  onBlur={() => applyBulkUrls(bulkUrls)}
+                  onBlur={() => applyBulkUrls(draft.bulkUrls)}
                   rows={4}
                   placeholder={`One YouTube/Facebook/Instagram/TikTok URL per line\nhttps://www.youtube.com/watch?v=...`}
                   className="w-full rounded-lg border border-slate-200/90 bg-slate-50 px-3 py-2 text-xs leading-5 text-slate-800 outline-none focus:border-slate-900 focus:bg-white"
                 />
 
-                {links.length > 0 && (
+                {draft.links.length > 0 && (
                   <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-4">
-                    {links.slice(0, Math.min(links.length, 8)).map((link, index) => (
+                    {draft.links.slice(0, Math.min(draft.links.length, 8)).map((link, index) => (
                       <div key={link.id} className="rounded-lg border border-slate-200 bg-slate-50/50 p-1.5">
                         <div className="aspect-video overflow-hidden rounded bg-slate-100">
                           {link.thumbnailUrl ? (
@@ -418,16 +439,16 @@ export const SocialMagicBuilder: React.FC<Props> = ({ notify, displays, onRefres
                   </div>
                 )}
 
-                {links.length === 0 && (
+                {draft.links.length === 0 && (
                   <div className="rounded-lg border border-dashed border-slate-200 bg-slate-50/60 py-6 text-center">
                     <Video size={20} className="mx-auto mb-1 text-slate-300" />
                     <p className="text-xs font-semibold text-slate-600">No links detected — paste video links above</p>
                   </div>
                 )}
-                {links.length > maxItems && (
+                {draft.links.length > draft.maxItems && (
                   <div className="flex items-center gap-2 rounded-lg border border-amber-200 bg-amber-50 p-2.5 text-xs font-semibold text-amber-800">
                     <AlertCircle size={14} className="shrink-0" />
-                    Added {links.length} links; "Total Items" is set to {maxItems} so only the first {maxItems} will display.
+                    Added {draft.links.length} links; "Total Items" is set to {draft.maxItems} so only the first {draft.maxItems} will display.
                   </div>
                 )}
               </div>

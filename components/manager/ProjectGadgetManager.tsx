@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { ArrowDown, ArrowLeft, ArrowUp, Copy, Edit3, Image as ImageIcon, Layers, Plus, Save, Trash2, X } from 'lucide-react';
 import { Page } from '../../types';
 import {
@@ -56,6 +56,8 @@ export const ProjectGadgetManager: React.FC<Props> = ({ notify }) => {
   const [configs, setConfigs] = useState<ProjectGadgetConfig[]>([]);
   const [projects, setProjects] = useState<ProjectRecord[]>([]);
   const [selectedId, setSelectedId] = useState('');
+  const selectedIdRef = useRef(selectedId);
+  selectedIdRef.current = selectedId;
   const [draft, setDraft] = useState<ProjectGadgetConfig | null>(null);
   const [viewMode, setViewMode] = useState<'list' | 'edit'>('list');
   const [loading, setLoading] = useState(true);
@@ -74,7 +76,7 @@ export const ProjectGadgetManager: React.FC<Props> = ({ notify }) => {
       ]);
       setConfigs(all);
       setProjects(projectPage.items);
-      const nextId = preferredId !== undefined ? preferredId : selectedId;
+      const nextId = preferredId !== undefined ? preferredId : selectedIdRef.current;
       const selected = nextId ? all.find(item => item.id === nextId) || null : null;
       setSelectedId(selected?.id || '');
       setDraft(selected ? structuredClone(selected) : null);

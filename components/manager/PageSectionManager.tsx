@@ -1,10 +1,5 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { LayoutTemplate, Plus, Sparkles } from 'lucide-react';
-import {
-  pageSectionService,
-  type PageSection,
-  type SectionInput,
-} from '../../services/pageSectionService';
 import {
   normalizeSectionLayout,
   normalizeSectionSeparator,
@@ -26,6 +21,8 @@ import type { GalleryDisplayRecord } from '../../domain/media';
 import { postGadgetChangeEvent, postGadgetEngine } from '../../services/postGadgetEngine';
 import type { PostGadgetConfig } from '../../domain/postGadgets';
 import { projectGadgetChangeEvent, projectGadgetService } from '../../services/projectGadgetService';
+import type { EventGadgetConfig } from '../../domain/eventGadgets';
+import { eventGadgetChangeEvent, eventGadgetService } from '../../services/eventGadgetService';
 import type { ProjectGadgetConfig } from '../../domain/projectGadgets';
 import { contentGadgetChangeEvent, contentGadgetService } from '../../services/contentGadgetService';
 import {
@@ -49,14 +46,8 @@ interface Props {
 export const PageSectionManager: React.FC<Props> = ({ notify }) => {
   const send = notify ?? ((m: string) => console.log(m));
 
-  const [sections, setSections] = useState<PageSection[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [showForm, setShowForm] = useState(false);
-  const [editing, setEditing] = useState<PageSection | null>(null);
-  const [busy, setBusy] = useState(false);
   const [pageCategory, setPageCategory] = useState<PageCategoryId>('visual');
   const [filterPage, setFilterPage] = useState<string>('home');
-  const [error, setError] = useState<string | null>(null);
   const [pageStructure, setPageStructure] = useState<HomeStructureItem[]>(() => (
     buildHomeStructure(sectionService.getPageBuilderSections(Page.HOME))
   ));
@@ -67,24 +58,10 @@ export const PageSectionManager: React.FC<Props> = ({ notify }) => {
   const [postGadgetInstances, setPostGadgetInstances] = useState<PostGadgetConfig[] | null>(null);
   const [projectGadgetInstances, setProjectGadgetInstances] = useState<ProjectGadgetConfig[] | null>(null);
   const [contentGadgetInstances, setContentGadgetInstances] = useState<ContentGadgetConfig[] | null>(null);
+  const [eventGadgetInstances, setEventGadgetInstances] = useState<EventGadgetConfig[] | null>(null);
   const [importingLegacy, setImportingLegacy] = useState(false);
   const activePageCategory = PAGE_CATEGORIES.find(category => category.id === pageCategory) ?? PAGE_CATEGORIES[0];
   const activePageId = PAGE_VALUE_TO_PAGE[filterPage] ?? Page.HOME;
-
-  const load = useCallback(async () => {
-    setLoading(true);
-    setError(null);
-    try {
-      const all = await pageSectionService.listAll();
-      setSections(all);
-    } catch (e) {
-      const msg = e instanceof Error ? e.message : 'Failed to load sections';
-      setError(msg);
-      send(msg, 'error');
-    } finally {
-      setLoading(false);
-    }
-  }, []);
 
   useEffect(() => {
     let mounted = true;
@@ -124,6 +101,15 @@ export const PageSectionManager: React.FC<Props> = ({ notify }) => {
     void refreshContentGadgets();
     window.addEventListener(contentGadgetChangeEvent, refreshContentGadgets);
     return () => window.removeEventListener(contentGadgetChangeEvent, refreshContentGadgets);
+  }, []);
+
+  useEffect(() => {
+    const refreshEventGadgets = () => {
+      eventGadgetService.list().then(setEventGadgetInstances).catch(() => setEventGadgetInstances([]));
+    };
+    void refreshEventGadgets();
+    window.addEventListener(eventGadgetChangeEvent, refreshEventGadgets);
+    return () => window.removeEventListener(eventGadgetChangeEvent, refreshEventGadgets);
   }, []);
 
   useEffect(() => {
@@ -178,6 +164,11 @@ export const PageSectionManager: React.FC<Props> = ({ notify }) => {
         .sort((a, b) => a.instanceCode.localeCompare(b.instanceCode))
         .map(item => ({ id: item.id, code: item.instanceCode, name: item.name, status: item.status }));
     }
+    if (gadget.id === 'event-showcase') {
+      return [...(eventGadgetInstances ?? [])]
+        .sort((a, b) => a.code.localeCompare(b.code))
+        .map(item => ({ id: item.id, code: item.code, name: item.name, status: item.status === 'active' ? 'active' : 'inactive' }));
+    }
     if (gadget.id === 'text-content' || gadget.id === 'page-banner') {
       const targetKind = gadget.id === 'page-banner' ? 'page-banner' : 'text-section';
       return [...(contentGadgetInstances ?? [])]
@@ -225,6 +216,16 @@ export const PageSectionManager: React.FC<Props> = ({ notify }) => {
         ? projectGadgetInstances.find(item => item.id === slot.gadgetInstanceId)
         : projectGadgetInstances.find(item => item.status === 'active');
       if (!instance) return { state: 'missing', label: 'No instance' };
+      return instance.status === 'active'
+        ? { state: 'ready', label: 'Published' }
+        : { state: 'missing', label: 'Inactive' };
+    }
+    if (slot.gadgetId === 'event-showcase') {
+      if (eventGadgetInstances === null) return { state: 'checking', label: 'Checking' };
+      const instance = slot.gadgetInstanceId
+        ? eventGadgetInstances.find(item => item.id === slot.gadgetInstanceId)
+        : eventGadgetInstances.find(item => item.status === 'active');
+      if (!instance) return { state: 'ready', label: 'Auto Upcoming' };
       return instance.status === 'active'
         ? { state: 'ready', label: 'Published' }
         : { state: 'missing', label: 'Inactive' };
@@ -506,84 +507,6 @@ export const PageSectionManager: React.FC<Props> = ({ notify }) => {
     setExpandedSubSectionId(null);
     send('Sub-section removed.', 'info');
   };
-
-  const handleSave = async (input: SectionInput) => {
-    setBusy(true);
-    try {
-      await Promise.race([
-        pageSectionService.save(input),
-        new Promise<never>((_, rej) => setTimeout(() => rej(new Error('Save timed out')), 12000)),
-      ]);
-      send(input.id ? 'Section updated.' : 'Section created.', 'success');
-      setShowForm(false);
-      setEditing(null);
-      await load();
-    } catch (e) {
-      const code = (e as { code?: string }).code ?? '';
-      const base = e instanceof Error ? e.message : 'Unknown error';
-      const msg = code.includes('permission-denied')
-        ? 'Permission denied — check your account role (editor or above required).'
-        : base;
-      send(`Section was not saved: ${msg}`, 'error');
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  const handleDelete = async (id: string, _title: string) => {
-    try {
-      await pageSectionService.remove(id);
-      send('Section deleted.', 'info');
-      await load();
-    } catch (e) {
-      send('Delete failed — check your permissions.', 'error');
-    }
-  };
-
-  const handleDuplicate = async (sec: PageSection) => {
-    const input: SectionInput = {
-      ...sec,
-      id: undefined,
-      title: `${sec.title} (Copy)`,
-      status: 'draft',
-      order: sec.order + 1,
-    };
-    await handleSave(input);
-  };
-
-  const handleMove = async (id: string, direction: -1 | 1) => {
-    const idx = sections.findIndex(s => s.id === id);
-    if (idx < 0) return;
-    const next = [...sections];
-    const target = idx + direction;
-    if (target < 0 || target >= next.length) return;
-    [next[idx].order, next[target].order] = [next[target].order, next[idx].order];
-    // Save both
-    await Promise.all([
-      pageSectionService.save({ ...next[idx] }),
-      pageSectionService.save({ ...next[target] }),
-    ]).catch(() => send('Reorder failed', 'error'));
-    await load();
-  };
-
-  // ── Filtered / sorted view ──
-  const displayed = useMemo(() => {
-    const filtered = sections.filter(s => s.page === filterPage);
-    return [...filtered].sort((a, b) => a.order - b.order);
-  }, [sections, filterPage]);
-
-  // ── Group by page for overview ──
-  const grouped = useMemo(() => {
-    const map: Record<string, PageSection[]> = {};
-    for (const s of displayed) {
-      (map[s.page] ??= []).push(s);
-    }
-    return map;
-  }, [displayed]);
-
-  const openNew = () => { setEditing(null); setShowForm(true); };
-  const openEdit = (sec: PageSection) => { setEditing(sec); setShowForm(true); };
-  const closeForm = () => { setShowForm(false); setEditing(null); };
 
   return (
     <div className="space-y-1">

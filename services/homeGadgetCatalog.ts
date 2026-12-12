@@ -149,6 +149,18 @@ export const HOME_GADGET_CATALOG: readonly HomeGadgetDefinition[] = [
     note: 'Reusable project showcase and gallery cards built in Projects → Project Visualizer.',
   },
   {
+    id: 'event-showcase',
+    title: 'Event & Ticket Showcase',
+    codePrefix: 'E-SHOWCASE',
+    componentName: 'HomeEventShowcase',
+    sectionType: 'event-showcase',
+    sourceKey: 'eventGadgetService',
+    adminLocation: 'Events → Event Visualizer',
+    category: 'Main Gadgets',
+    source: 'Main Gadgets',
+    note: 'Reusable event banner, countdown, and ticket/stall booking gadget built in Events → Event Visualizer.',
+  },
+  {
     id: 'text-content',
     title: 'Text & Content Section',
     codePrefix: 'T-CONTENT',

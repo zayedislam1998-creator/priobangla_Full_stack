@@ -11,6 +11,7 @@ import {
 } from '../../domain/contentGadgets';
 import { formatMobileLayoutBadge, normalizeMobileLayout } from '../../domain/mobileLayout';
 import { contentGadgetChangeEvent, contentGadgetService } from '../../services/contentGadgetService';
+import { useCmsGadgetCrud } from '../../hooks/useCmsGadgetCrud';
 import { ContentGadgetView } from '../content/ContentGadgetRenderer';
 import { MediaPicker } from '../ui/MediaPicker';
 import { MobileLayoutControls } from './ui/MobileLayoutControls';
@@ -25,35 +26,15 @@ const inputClass = 'h-9 w-full min-w-0 rounded-lg border border-slate-200/90 bg-
 const labelClass = 'mb-1 block text-[11.5px] font-semibold text-slate-700';
 
 export const ContentGadgetManager: React.FC<Props> = ({ notify }) => {
-  const [items, setItems] = useState<ContentGadgetConfig[]>([]);
+  const { items, draft, setDraft, loading, busy, setBusy, refresh } = useCmsGadgetCrud<ContentGadgetConfig>({
+    list: () => contentGadgetService.list(),
+    changeEvent: contentGadgetChangeEvent,
+    loadErrorMessage: 'Could not load content gadgets.',
+    notify,
+  });
   const [filterKind, setFilterKind] = useState<'all' | ContentGadgetKind>('all');
-  const [draft, setDraft] = useState<ContentGadgetConfig | null>(null);
   const [viewMode, setViewMode] = useState<'list' | 'edit'>('list');
-  const [loading, setLoading] = useState(true);
-  const [busy, setBusy] = useState(false);
   const [pickerOpen, setPickerOpen] = useState(false);
-
-  const refresh = async (preferredId?: string) => {
-    try {
-      const all = await contentGadgetService.list();
-      setItems(all);
-      if (preferredId) {
-        const matched = all.find(item => item.id === preferredId) || null;
-        if (matched) setDraft(structuredClone(matched));
-      }
-    } catch (error) {
-      notify?.(error instanceof Error ? error.message : 'Could not load content gadgets.', 'error');
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  useEffect(() => {
-    void refresh();
-    const onChanged = () => { void refresh(); };
-    window.addEventListener(contentGadgetChangeEvent, onChanged);
-    return () => window.removeEventListener(contentGadgetChangeEvent, onChanged);
-  }, []);
 
   const create = async (kind: ContentGadgetKind) => {
     setBusy(true);

@@ -1,7 +1,7 @@
 import { localRequest } from './libraryApi.ts';
 import { syncClient } from './syncClient.ts';
 
-export type CmsKind = 'site' | 'layout' | 'sections' | 'display' | 'post-gadget' | 'project-gadget' | 'content-gadget';
+export type CmsKind = 'site' | 'layout' | 'sections' | 'display' | 'post-gadget' | 'project-gadget' | 'content-gadget' | 'event-gadget';
 type Publication = 'publish' | 'draft' | 'unpublish';
 const route = (kind: CmsKind, id?: string, manage?: boolean) =>
   '/api/cms/' + kind + (id ? '/' + encodeURIComponent(id) : '') + (manage ? '?manage=1' : '');
@@ -14,6 +14,7 @@ const kindSyncEvent: Record<CmsKind, string> = {
   'post-gadget': 'prio-post-gadgets-changed',
   'project-gadget': 'prio-project-gadgets-changed',
   'content-gadget': 'prio-content-gadgets-changed',
+  'event-gadget': 'prio-event-gadgets-changed',
 };
 
 const eventToScope: Record<string, string[]> = {
@@ -24,6 +25,7 @@ const eventToScope: Record<string, string[]> = {
   'prio-post-gadgets-changed': ['cms:post-gadget'],
   'prio-project-gadgets-changed': ['cms:project-gadget'],
   'prio-content-gadgets-changed': ['cms:content-gadget'],
+  'prio-event-gadgets-changed': ['cms:event-gadget'],
   'prio-visual-changed': ['cms:visual'],
   'prio-posts-changed': ['posts'],
   'prio-projects-changed': ['projects'],
@@ -39,6 +41,7 @@ const scopeWindowEvents: Record<string, string[]> = {
   'cms:post-gadget': ['prio-post-gadgets-changed'],
   'cms:project-gadget': ['prio-project-gadgets-changed'],
   'cms:content-gadget': ['prio-content-gadgets-changed'],
+  'cms:event-gadget': ['prio-event-gadgets-changed'],
   'cms:visual': ['prio-visual-changed'],
   posts: ['prio-post-gadgets-changed', 'prio-posts-changed'],
   projects: ['prio-projects-changed'],
@@ -47,6 +50,25 @@ const scopeWindowEvents: Record<string, string[]> = {
 };
 
 let bridgeRegistered = false;
+
+interface CmsBootstrapPayload {
+  kinds: Record<string, unknown[]>;
+  entries: Record<string, unknown>;
+}
+
+let bootstrapPromise: Promise<CmsBootstrapPayload | null> | null = null;
+let bootstrapData: CmsBootstrapPayload | null = null;
+const invalidatedKinds = new Set<string>();
+
+function invalidateBootstrapKind(kind: CmsKind) {
+  invalidatedKinds.add(kind);
+  if (bootstrapData) {
+    delete bootstrapData.kinds[kind];
+    for (const key of Object.keys(bootstrapData.entries)) {
+      if (key.startsWith(`${kind}:`)) delete bootstrapData.entries[key];
+    }
+  }
+}
 
 function dispatchLocalEvent(eventName: string) {
   if (typeof window === 'undefined' || !eventName) return;
@@ -57,6 +79,11 @@ function ensureSyncBridge() {
   if (typeof window === 'undefined' || bridgeRegistered) return;
   bridgeRegistered = true;
   syncClient.subscribeScope(Object.keys(scopeWindowEvents), scope => {
+    for (const [k, ev] of Object.entries(kindSyncEvent)) {
+      if (scope === `cms:${k}` || (scopeWindowEvents[scope] ?? []).includes(ev)) {
+        invalidateBootstrapKind(k as CmsKind);
+      }
+    }
     for (const eventName of scopeWindowEvents[scope] ?? []) {
       dispatchLocalEvent(eventName);
     }
@@ -74,10 +101,44 @@ export function emitCmsSync(eventName: string) {
 }
 
 export const cmsApi = {
-  list: <T>(kind: CmsKind, manage = false) => localRequest<T[]>(route(kind, undefined, manage)),
-  get: <T>(kind: CmsKind, id: string, manage = false) => localRequest<T | null>(route(kind, id, manage)),
+  async bootstrap(): Promise<void> {
+    if (bootstrapData) return;
+    if (!bootstrapPromise) {
+      bootstrapPromise = localRequest<CmsBootstrapPayload>('/api/cms/bootstrap')
+        .then(payload => {
+          bootstrapData = payload;
+          return payload;
+        })
+        .catch(() => null);
+    }
+    await bootstrapPromise;
+  },
+  async list<T>(kind: CmsKind, manage = false): Promise<T[]> {
+    if (!manage && !invalidatedKinds.has(kind) && (bootstrapData || bootstrapPromise)) {
+      if (!bootstrapData && bootstrapPromise) await bootstrapPromise;
+      const seeded = bootstrapData?.kinds[kind];
+      if (seeded) {
+        delete bootstrapData!.kinds[kind];
+        return seeded as T[];
+      }
+    }
+    return localRequest<T[]>(route(kind, undefined, manage));
+  },
+  async get<T>(kind: CmsKind, id: string, manage = false): Promise<T | null> {
+    const fullKey = `${kind}:${id}`;
+    if (!manage && !invalidatedKinds.has(kind) && (bootstrapData || bootstrapPromise)) {
+      if (!bootstrapData && bootstrapPromise) await bootstrapPromise;
+      if (bootstrapData && Object.hasOwn(bootstrapData.entries, fullKey)) {
+        const seeded = bootstrapData.entries[fullKey];
+        delete bootstrapData.entries[fullKey];
+        return (seeded ?? null) as T | null;
+      }
+    }
+    return localRequest<T | null>(route(kind, id, manage));
+  },
   async put<T>(kind: CmsKind, id: string, data: T, publication: Publication) {
     ensureSyncBridge();
+    invalidateBootstrapKind(kind);
     const result = await localRequest<T>(route(kind, id), 'PUT', { data, publication });
     dispatchLocalEvent(kindSyncEvent[kind]);
     syncClient.commitLocal(`cms:${kind}`);
@@ -85,6 +146,7 @@ export const cmsApi = {
   },
   async remove(kind: CmsKind, id: string) {
     ensureSyncBridge();
+    invalidateBootstrapKind(kind);
     const result = await localRequest<null>(route(kind, id), 'DELETE');
     dispatchLocalEvent(kindSyncEvent[kind]);
     syncClient.commitLocal(`cms:${kind}`);
